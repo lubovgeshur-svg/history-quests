@@ -1,0 +1,8 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.warm-card {
+  @apply bg-white border border-line rounded-2xl;
+  box-shadow: 0 2px 12px -4px rgba(68, 52, 32, 0.06);
+}
