@@ -5,7 +5,7 @@ import { gradeBadgeClass } from '../lib/questUtils';
 import TeacherClassesTab from './TeacherClassesTab';
 import TeacherTrafficLightTab from './TeacherTrafficLightTab';
 
-export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest, onOpenProjector }) {
+export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest, onOpenProjector, onStartLive }) {
   const [tab, setTab] = useState('classes'); // 'classes' | 'traffic' | 'quests'
   const [attempts, setAttempts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -90,7 +90,7 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
       </div>
 
       {tab === 'classes' ? (
-        <TeacherClassesTab teacherId={teacherId} onOpenProjector={onOpenProjector} />
+        <TeacherClassesTab teacherId={teacherId} onOpenProjector={onOpenProjector} onStartLive={onStartLive} />
       ) : tab === 'traffic' ? (
         <TeacherTrafficLightTab teacherId={teacherId} />
       ) : (

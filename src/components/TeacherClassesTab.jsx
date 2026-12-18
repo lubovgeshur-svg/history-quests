@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { CLIO_SUBJECTS, generateJoinCode } from '../lib/clioSession';
 import { parseAndValidateLessonPack } from '../lib/lessonPack';
+import { extractLiveQuestions, generateLivePin } from '../lib/liveGame';
 import ProjectorQrModal from './ProjectorQrModal';
 import TopicAccessModal from './TopicAccessModal';
 import LessonMediaModal from './LessonMediaModal';
 
 const TRACK_LABELS = { basic: 'Базовий', standard: 'Стандарт', pro: 'Профі' };
 
-export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
+export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartLive }) {
   const [classes, setClasses] = useState([]);
   const [topicsByClass, setTopicsByClass] = useState({});
   const [studentsByClass, setStudentsByClass] = useState({});
@@ -32,6 +33,8 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
   const [confirmDeleteTopic, setConfirmDeleteTopic] = useState(null);
   const [accessModalTopic, setAccessModalTopic] = useState(null); // { topic, students }
   const [mediaModalTopic, setMediaModalTopic] = useState(null); // { topicId, title }
+  const [liveModalTopic, setLiveModalTopic] = useState(null); // { classId, topicId, title }
+  const [startingLive, setStartingLive] = useState(false);
   const [qrClass, setQrClass] = useState(null);
 
   function flashNotice(text) {
@@ -239,6 +242,46 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
       setJsonError(err.message || 'Не вдалося зберегти JSON-урок.');
     } finally {
       setUploadingJson(false);
+    }
+  }
+
+  async function handleLaunchLiveGame(mode) {
+    if (!liveModalTopic) return;
+    setStartingLive(true);
+    setError('');
+    try {
+      const { data: packRow } = await supabase
+        .from('clio_lesson_packs')
+        .select('pack_json')
+        .eq('topic_id', liveModalTopic.topicId)
+        .maybeSingle();
+
+      const qList = extractLiveQuestions(packRow?.pack_json);
+      const bossMaxHp = Math.max(5, qList.length) * 100;
+      const pinCode = generateLivePin();
+
+      const { data: liveSession, error: lErr } = await supabase
+        .from('clio_live_sessions')
+        .insert({
+          teacher_id: teacherId,
+          class_id: liveModalTopic.classId,
+          topic_id: liveModalTopic.topicId,
+          mode,
+          pin_code: pinCode,
+          status: 'lobby',
+          boss_max_hp: bossMaxHp,
+          boss_hp: bossMaxHp,
+        })
+        .select('id')
+        .single();
+
+      if (lErr) throw lErr;
+      setLiveModalTopic(null);
+      onStartLive?.(liveSession.id);
+    } catch (e) {
+      setError(e.message || 'Не вдалося запустити живу гру.');
+    } finally {
+      setStartingLive(false);
     }
   }
 
@@ -587,6 +630,15 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
                                 🖼️ Додати фото
                               </button>
                             )}
+                            {packTopicIds.has(topic.topic_id) && onStartLive && (
+                              <button
+                                type="button"
+                                onClick={() => setLiveModalTopic({ classId: cls.id, topicId: topic.topic_id, title: topic.title })}
+                                className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 text-xs font-extrabold transition"
+                              >
+                                🎮 Жива гра
+                              </button>
+                            )}
                             {packTopicIds.has(topic.topic_id) && onOpenProjector && (
                               <button
                                 type="button"
@@ -739,6 +791,65 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
           topicTitle={mediaModalTopic.title}
           onClose={() => setMediaModalTopic(null)}
         />
+      )}
+
+      {liveModalTopic && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !startingLive && setLiveModalTopic(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#fffdf9] rounded-3xl border border-line shadow-2xl max-w-md w-full p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-editorial text-lg font-bold text-stone-900">🎮 Оберіть режим живої гри</h3>
+                <p className="text-xs text-stone-500 mt-0.5">{liveModalTopic.title}</p>
+              </div>
+              <button
+                type="button"
+                disabled={startingLive}
+                onClick={() => setLiveModalTopic(null)}
+                className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={startingLive}
+                onClick={() => handleLaunchLiveGame('boss')}
+                className="w-full p-4 rounded-2xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-left space-y-1 transition"
+              >
+                <div className="font-editorial text-base font-bold text-stone-900">🐉 Спільний Бос теми</div>
+                <p className="text-xs text-stone-600">
+                  Увесь клас об’єднується в одну команду й правильними відповідями знімає HP у Боса на проєкторі.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                disabled={startingLive}
+                onClick={() => handleLaunchLiveGame('tower')}
+                className="w-full p-4 rounded-2xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-left space-y-1 transition"
+              >
+                <div className="font-editorial text-base font-bold text-stone-900">🏰 Командна вежа</div>
+                <p className="text-xs text-stone-600">
+                  Учні автоматично діляться на 3 команди (🔴, 🔵, 🟢), і кожна правильна відповідь додає поверх їхній вежі!
+                </p>
+              </button>
+            </div>
+
+            {startingLive && (
+              <p className="text-xs text-center text-stone-500">Створюємо кімнату живої гри…</p>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Модальне вікно завантаження JSON-уроку */}

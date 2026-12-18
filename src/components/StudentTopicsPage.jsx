@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-export default function StudentTopicsPage({ studentSession, onLogout, onOpenLesson }) {
+export default function StudentTopicsPage({ studentSession, onLogout, onOpenLesson, onGoLiveJoin }) {
   const [topics, setTopics] = useState([]);
   const [packIds, setPackIds] = useState(() => new Set());
   const [progressByTopic, setProgressByTopic] = useState({});
@@ -127,13 +127,24 @@ export default function StudentTopicsPage({ studentSession, onLogout, onOpenLess
                   {studentSession.className} • Код класу: <span className="font-mono font-semibold">{studentSession.joinCode}</span>
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={loadTopics}
-                className="px-3.5 py-1.5 rounded-xl bg-white border border-line hover:bg-[#f5efe6] text-xs font-semibold text-stone-700"
-              >
-                ↻ Оновити теми
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {onGoLiveJoin && (
+                  <button
+                    type="button"
+                    onClick={onGoLiveJoin}
+                    className="px-4 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 text-xs font-extrabold transition shadow-sm"
+                  >
+                    🎮 Увійти в живу гру
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={loadTopics}
+                  className="px-3.5 py-1.5 rounded-xl bg-white border border-line hover:bg-[#f5efe6] text-xs font-semibold text-stone-700"
+                >
+                  ↻ Оновити теми
+                </button>
+              </div>
             </div>
 
             {error && (

@@ -8,8 +8,12 @@ import QuestEditor from './components/QuestEditor';
 import StudentJoinPage from './components/StudentJoinPage';
 import StudentTopicsPage from './components/StudentTopicsPage';
 import LessonPage from './components/LessonPage';
+import LiveHostPage from './components/live/LiveHostPage';
+import LiveJoinPage from './components/live/LiveJoinPage';
+import LivePlayPage from './components/live/LivePlayPage';
 import { clearStudentSession, getCodeFromUrl, loadStudentSession } from './lib/clioSession';
 import { parseLessonRoute } from './lib/lessonPack';
+import { parseLiveRoute } from './lib/liveGame';
 
 function isJoinRoute() {
   return window.location.pathname === '/join' || Boolean(getCodeFromUrl());
@@ -20,6 +24,7 @@ export default function App() {
   const [studentSession, setStudentSession] = useState(() => loadStudentSession());
   const [joinView, setJoinView] = useState(() => isJoinRoute());
   const [lessonRoute, setLessonRoute] = useState(() => parseLessonRoute());
+  const [liveRoute, setLiveRoute] = useState(() => parseLiveRoute());
   const [teacherAuthView, setTeacherAuthView] = useState(false);
   const [profile, setProfile] = useState(null);
   const [quests, setQuests] = useState([]);
@@ -65,6 +70,7 @@ export default function App() {
     const onPop = () => {
       setJoinView(isJoinRoute());
       setLessonRoute(parseLessonRoute());
+      setLiveRoute(parseLiveRoute());
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -78,6 +84,7 @@ export default function App() {
     }
     setJoinView(path.startsWith('/join'));
     setLessonRoute(parseLessonRoute());
+    setLiveRoute(parseLiveRoute());
   }
 
   function handleStudentJoined(data) {
@@ -94,6 +101,26 @@ export default function App() {
   }
 
   if (session === undefined) return <p className="p-6 text-stone-500">Завантаження…</p>;
+
+  // Маршрути живих ігор: /live/host/:id, /live/join, /live/play/:id
+  if (liveRoute) {
+    if (liveRoute.view === 'host') {
+      return <LiveHostPage sessionId={liveRoute.sessionId} onExit={() => navigateTo('/')} />;
+    }
+    if (liveRoute.view === 'join') {
+      return (
+        <LiveJoinPage
+          initialPin={liveRoute.pin}
+          studentSession={studentSession}
+          onJoined={(sid) => navigateTo(`/live/play/${encodeURIComponent(sid)}`)}
+          onBack={() => navigateTo(studentSession ? '/' : '/join')}
+        />
+      );
+    }
+    if (liveRoute.view === 'play') {
+      return <LivePlayPage sessionId={liveRoute.sessionId} onExit={() => navigateTo('/')} />;
+    }
+  }
 
   // Маршрут інтерактивного уроку: /lesson/:topicId або /lesson/:topicId?mode=projector
   if (lessonRoute) {
@@ -124,6 +151,7 @@ export default function App() {
       return (
         <StudentJoinPage
           onJoined={handleStudentJoined}
+          onGoLiveJoin={() => navigateTo('/live/join')}
           onTeacherLogin={() => {
             setTeacherAuthView(true);
             navigateTo('/');
@@ -136,6 +164,7 @@ export default function App() {
         <StudentTopicsPage
           studentSession={studentSession}
           onLogout={handleStudentLogout}
+          onGoLiveJoin={() => navigateTo('/live/join')}
           onOpenLesson={(tid, track) =>
             navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
           }
@@ -213,6 +242,7 @@ export default function App() {
             onEditQuest={(q) => setEditingQuest(q)}
             onCreateQuest={() => setEditingQuest(null)}
             onOpenProjector={(tid) => navigateTo(`/lesson/${encodeURIComponent(tid)}?mode=projector`)}
+            onStartLive={(sid) => navigateTo(`/live/host/${encodeURIComponent(sid)}`)}
           />
         ) : (
           <>

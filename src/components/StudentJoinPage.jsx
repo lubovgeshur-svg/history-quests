@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { EMOJI_GRID, getCodeFromUrl, saveStudentSession } from '../lib/clioSession';
 
-export default function StudentJoinPage({ onJoined, onTeacherLogin }) {
+export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin }) {
   const [step, setStep] = useState(1); // 1 = код класу, 2 = вибір учня + 2-емодзі PIN
   const [codeInput, setCodeInput] = useState('');
   const [classInfo, setClassInfo] = useState(null);
@@ -381,7 +381,16 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin }) {
           </div>
         )}
 
-        <div className="text-center">
+        <div className="flex items-center justify-center gap-4">
+          {onGoLiveJoin && (
+            <button
+              type="button"
+              onClick={onGoLiveJoin}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold transition"
+            >
+              🎮 Увійти в живу гру
+            </button>
+          )}
           <button
             type="button"
             onClick={onTeacherLogin}

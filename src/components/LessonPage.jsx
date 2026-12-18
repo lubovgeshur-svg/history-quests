@@ -97,6 +97,7 @@ export default function LessonPage({ topicId, mode = 'student', trackLevel = 'st
         .from('clio_lesson_progress')
         .upsert(
           {
+            class_id: studentSession.classId,
             student_id: studentSession.studentId,
             topic_id: topicId,
             completed_stations: nextCompleted,

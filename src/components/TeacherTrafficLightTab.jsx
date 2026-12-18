@@ -131,6 +131,7 @@ export default function TeacherTrafficLightTab({ teacherId }) {
     setError('');
     const { student, topic, prog } = activeCell;
     const payload = {
+      class_id: selectedClassId,
       student_id: student.id,
       topic_id: topic.topic_id,
       completed_stations: prog?.completed_stations || [],
