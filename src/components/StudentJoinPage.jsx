@@ -179,17 +179,24 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin }) {
             className="warm-card p-6 space-y-4"
           >
             <div>
-              <label className="block text-xs font-semibold text-stone-600 mb-1.5">Код класу</label>
+              <label className="block text-xs font-semibold text-stone-600 mb-1.5">Код класу (4 цифри)</label>
               <input
                 type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={4}
                 value={codeInput}
                 onChange={(e) => {
-                  setCodeInput(e.target.value.toUpperCase());
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                  setCodeInput(digits);
                   setError('');
+                  if (digits.length === 4 && !busy) {
+                    lookupClass(digits);
+                  }
                 }}
-                placeholder="Напр. CLIO-612"
+                placeholder="Напр. 6412"
                 autoFocus
-                className="w-full px-4 py-3.5 text-center text-2xl font-mono font-extrabold tracking-widest uppercase rounded-2xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                className="w-full px-4 py-3.5 text-center text-3xl font-mono font-extrabold tracking-[0.35em] rounded-2xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
               />
             </div>
 

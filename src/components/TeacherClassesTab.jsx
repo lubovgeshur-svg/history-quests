@@ -89,6 +89,19 @@ export default function TeacherClassesTab({ teacherId }) {
     if (teacherId) loadAll();
   }, [teacherId]);
 
+  async function generateUniqueCode(grade) {
+    for (let i = 0; i < 10; i++) {
+      const candidate = generateJoinCode(grade);
+      const { data } = await supabase
+        .from('clio_classes')
+        .select('id')
+        .eq('join_code', candidate)
+        .maybeSingle();
+      if (!data) return candidate;
+    }
+    return generateJoinCode(grade);
+  }
+
   async function handleCreateClass(e) {
     e.preventDefault();
     const cleanName = newClass.name.trim();
@@ -96,7 +109,7 @@ export default function TeacherClassesTab({ teacherId }) {
     setCreatingClass(true);
     setError('');
     try {
-      const joinCode = generateJoinCode(newClass.grade);
+      const joinCode = await generateUniqueCode(newClass.grade);
       const { data, error: insErr } = await supabase
         .from('clio_classes')
         .insert({
@@ -117,6 +130,23 @@ export default function TeacherClassesTab({ teacherId }) {
       setError(e.message || 'Не вдалося створити клас.');
     } finally {
       setCreatingClass(false);
+    }
+  }
+
+  async function handleRegenerateCode(cls) {
+    setError('');
+    try {
+      const nextCode = await generateUniqueCode(cls.grade);
+      const { error: updErr } = await supabase
+        .from('clio_classes')
+        .update({ join_code: nextCode })
+        .eq('id', cls.id);
+
+      if (updErr) throw updErr;
+      setClasses((prev) => prev.map((c) => (c.id === cls.id ? { ...c, join_code: nextCode } : c)));
+      flashNotice(`Код класу «${cls.name}» оновлено: ${nextCode}`);
+    } catch (e) {
+      setError(e.message || 'Не вдалося змінити код класу.');
     }
   }
 
@@ -319,6 +349,13 @@ export default function TeacherClassesTab({ teacherId }) {
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-extrabold bg-amber-50 text-amber-900 border border-amber-200">
                         {cls.join_code}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRegenerateCode(cls)}
+                        className="px-2.5 py-0.5 rounded-lg bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-600 hover:text-stone-900 text-[11px] font-semibold transition"
+                      >
+                        Змінити код на 4 цифри
+                      </button>
                     </div>
                     <div className="text-xs text-stone-500 mt-0.5">
                       {cls.grade} клас • {cls.subject} • Учнів: {students.length} • Тем: {topics.length}

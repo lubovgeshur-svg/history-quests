@@ -44,13 +44,14 @@ export function clearStudentSession() {
   }
 }
 
-/** Генерує читабельний код класу без кирилиці (напр. CLIO-612 або CLIO-105) */
+/** Генерує 4-значний цифровий код класу (напр. 6412 для 6 класу) */
 export function generateJoinCode(grade) {
-  const g = String(grade || '').replace(/\D/g, '').slice(0, 2);
-  const suffix = g.length >= 2
-    ? String(Math.floor(1 + Math.random() * 9))
-    : String(Math.floor(10 + Math.random() * 90));
-  return `CLIO-${g}${suffix}`;
+  const g = Number(grade);
+  if (g >= 5 && g <= 9) {
+    const tail = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+    return `${g}${tail}`;
+  }
+  return String(Math.floor(1000 + Math.random() * 9000));
 }
 
 /** Зчитує код класу з URL (?code=XXXX) */
