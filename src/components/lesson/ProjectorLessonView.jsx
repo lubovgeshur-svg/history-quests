@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import SpeakButton from '../SpeakButton';
+import ClioMascot from '../ClioMascot';
+import SnowOverlay from './SkinEffects';
+import { SKINS, STATION_META } from '../../lib/clioTheme';
 
-const STATIONS = [
-  { key: 'warmup', label: '1. Розігрів' },
-  { key: 'flashcards', label: '2. Флешкартки' },
-  { key: 'pairs', label: '3. Дати й пари' },
-  { key: 'check', label: '4. Фактчекінг + Тест' },
-];
-
-export default function ProjectorLessonView({ pack, onExit }) {
+export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin, onExit }) {
   const [station, setStation] = useState('warmup');
   const [idx, setIdx] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -28,7 +24,6 @@ export default function ProjectorLessonView({ pack, onExit }) {
     return () => clearInterval(id);
   }, [timerOn, seconds]);
 
-  // Слайди поточної станції
   const slides = useMemo(() => {
     if (station === 'warmup') {
       const odd = (pack.warmup?.odd_one_out || []).map((t) => ({ kind: 'odd', ...t }));
@@ -51,6 +46,7 @@ export default function ProjectorLessonView({ pack, onExit }) {
 
   const safeIdx = Math.min(idx, Math.max(0, slides.length - 1));
   const cur = slides[safeIdx];
+  const stMeta = STATION_META.find((s) => s.key === station) || STATION_META[0];
 
   function switchStation(key) {
     setStation(key);
@@ -60,10 +56,7 @@ export default function ProjectorLessonView({ pack, onExit }) {
   }
 
   function stepSlide(dir) {
-    setIdx((i) => {
-      const next = Math.max(0, Math.min(slides.length - 1, i + dir));
-      return next;
-    });
+    setIdx((i) => Math.max(0, Math.min(slides.length - 1, i + dir)));
     setRevealed(false);
     setClueStep(1);
   }
@@ -77,7 +70,6 @@ export default function ProjectorLessonView({ pack, onExit }) {
     setRevealed((r) => !r);
   }
 
-  // Клавіатура: Space, Left/Right, Esc
   useEffect(() => {
     function onKey(e) {
       if (e.key === 'Escape') {
@@ -111,47 +103,89 @@ export default function ProjectorLessonView({ pack, onExit }) {
               ? cur.statement
               : cur.question;
 
+  // Контрастний фон проєктора залежно від скіну (щоб текст чітко читався з останньої парти)
+  const bgCls =
+    skin === 'winter'
+      ? 'bg-[#09152a] text-sky-50'
+      : skin === 'cyber'
+        ? 'bg-[#0d0e17] text-violet-50'
+        : skin === 'storybook'
+          ? 'bg-[#103832] text-emerald-50'
+          : 'bg-stone-950 text-stone-100';
+
   return (
-    <div className="fixed inset-0 z-50 bg-stone-950 text-stone-100 flex flex-col justify-between p-4 sm:p-8 select-none">
+    <div className={`fixed inset-0 z-50 flex flex-col justify-between p-4 sm:p-8 select-none ${bgCls}`}>
+      <SnowOverlay active={skin === 'winter'} />
+
       {/* Верхня смуга */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-400">
-            Clio.UA • Проєктор 16:9 • {pack.meta?.grade ? `${pack.meta.grade} клас` : ''} {pack.meta?.paragraph || ''}
+      <div className="flex flex-wrap items-center justify-between gap-3 relative z-20">
+        <div className="flex items-center gap-3 min-w-0">
+          <ClioMascot type={stMeta.mascot} mood={revealed ? 'happy' : 'idle'} size={58} compact />
+          <div className="min-w-0">
+            <div className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-400">
+              {stMeta.icon} {stMeta.name} • Проєктор 16:9 • {pack.meta?.grade ? `${pack.meta.grade} клас` : ''} {pack.meta?.paragraph || ''}
+            </div>
+            <h1 className="font-editorial text-xl sm:text-3xl font-bold text-white truncate">
+              {pack.meta?.title}
+            </h1>
           </div>
-          <h1 className="font-editorial text-xl sm:text-3xl font-bold text-white truncate">
-            {pack.meta?.title}
-          </h1>
         </div>
+
         <div className="flex items-center gap-2 shrink-0">
+          {onChangeSkin && (
+            <div className="hidden md:flex items-center gap-1 bg-white/10 p-1 rounded-xl">
+              {SKINS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => onChangeSkin(s.id)}
+                  title={s.label}
+                  className={`px-2 py-1 rounded-lg text-sm transition ${
+                    skin === s.id ? 'bg-amber-400 text-stone-950 font-bold' : 'hover:bg-white/10'
+                  }`}
+                >
+                  {s.emoji}
+                </button>
+              ))}
+            </div>
+          )}
           {speakText && <SpeakButton text={speakText} size="lg" />}
           <button
             type="button"
             onClick={onExit}
-            className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 text-sm font-bold transition"
+            className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-bold transition"
           >
             Вийти (Esc)
           </button>
         </div>
       </div>
 
-      {/* Центральна сцена 16:9 з великими шрифтами 28–36px+ */}
-      <div className="flex-1 flex items-center justify-center my-4 overflow-y-auto">
+      {/* Центральна висококонтрастна сцена 16:9 */}
+      <div className="flex-1 flex items-center justify-center my-4 overflow-y-auto relative z-20">
         {!cur ? (
-          <div className="text-2xl text-stone-400">У цій станції немає слайдів</div>
+          <div className="text-2xl opacity-60">У цій станції немає слайдів</div>
         ) : (
           <div
             onClick={toggleReveal}
-            className="w-full max-w-5xl bg-[#fffdf9] text-stone-900 rounded-3xl p-8 sm:p-12 shadow-2xl border-2 border-amber-400/50 cursor-pointer space-y-6"
+            className="w-full max-w-5xl bg-[#fffdf9] text-stone-900 rounded-3xl p-8 sm:p-12 shadow-2xl border-2 border-amber-400/60 cursor-pointer space-y-6 relative overflow-hidden"
           >
+            {/* Штамп на проєкторі для викритого фейку */}
+            {cur.kind === 'fact' && revealed && cur.isFake && (
+              <div className="pointer-events-none absolute top-6 right-6 animate-stamp">
+                <div className="px-4 py-2 rounded-xl border-4 border-rose-600 bg-rose-50 text-rose-700 font-extrabold text-base sm:text-lg tracking-wider uppercase shadow-md">
+                  🛡️ ФЕЙК ЗНЕШКОДЖЕНО!
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between text-sm font-bold text-teal-800">
               <span>
-                {cur.kind === 'odd' && '🧩 Знайди зайве'}
-                {cur.kind === 'clues' && '🔎 Вгадай за 3 підказками'}
-                {cur.kind === 'card' && `🃏 ${cur.category || 'Флешкартка'}`}
-                {cur.kind === 'pair' && '🔗 Дата / Поняття'}
-                {cur.kind === 'fact' && '🕵️ Правда чи Фейк?'}
-                {cur.kind === 'quiz' && `⚡ Мінітест ${cur.gr ? `(${cur.gr})` : ''}`}
+                {cur.kind === 'odd' && '✨ Іскра Мозку • Знайди зайве'}
+                {cur.kind === 'clues' && '✨ Іскра Мозку • Вгадай за 3 підказками'}
+                {cur.kind === 'card' && `🦉 Скарбниця Пам’яті • ${cur.category || 'Термін'}`}
+                {cur.kind === 'pair' && '🧭 Портал Часу • Дата / Поняття'}
+                {cur.kind === 'fact' && '🔍 Детектор Правди • Правда чи Фейк?'}
+                {cur.kind === 'quiz' && `🔍 Детектор Правди • Мінітест ${cur.gr ? `(${cur.gr})` : ''}`}
               </span>
               <span className="text-stone-500">{safeIdx + 1} / {slides.length}</span>
             </div>
@@ -232,7 +266,7 @@ export default function ProjectorLessonView({ pack, onExit }) {
 
             {cur.kind === 'fact' && (
               <div className="space-y-6">
-                <div className="font-editorial text-3xl sm:text-4xl font-bold text-stone-900 leading-snug">
+                <div className="font-editorial text-3xl sm:text-4xl font-bold text-stone-900 leading-snug pr-8">
                   {cur.statement}
                 </div>
                 {revealed && (
@@ -280,19 +314,19 @@ export default function ProjectorLessonView({ pack, onExit }) {
         )}
       </div>
 
-      {/* Нижня панель: станції + навігація + таймер 60 с */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-800">
+      {/* Нижня панель: 4 ігрові станції + навігація + таймер 60 с */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/15 relative z-20">
         <div className="flex flex-wrap gap-1.5">
-          {STATIONS.map((s) => (
+          {STATION_META.map((s) => (
             <button
               key={s.key}
               type="button"
               onClick={() => switchStation(s.key)}
               className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
-                station === s.key ? 'bg-amber-500 text-stone-950' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+                station === s.key ? 'bg-amber-400 text-stone-950 shadow-sm' : 'bg-white/10 text-white/85 hover:bg-white/20'
               }`}
             >
-              {s.label}
+              {s.icon} {s.name}
             </button>
           ))}
         </div>
@@ -302,14 +336,14 @@ export default function ProjectorLessonView({ pack, onExit }) {
             type="button"
             disabled={safeIdx === 0}
             onClick={() => stepSlide(-1)}
-            className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-35 text-sm font-bold"
+            className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-35 text-sm font-bold"
           >
             ←
           </button>
           <button
             type="button"
             onClick={toggleReveal}
-            className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 text-white text-sm font-bold"
+            className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-bold"
           >
             {revealed ? 'Сховати' : 'Відповідь (Пробіл)'}
           </button>
@@ -317,14 +351,13 @@ export default function ProjectorLessonView({ pack, onExit }) {
             type="button"
             disabled={safeIdx >= slides.length - 1}
             onClick={() => stepSlide(1)}
-            className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-35 text-sm font-bold"
+            className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-35 text-sm font-bold"
           >
             →
           </button>
         </div>
 
-        {/* Таймер 60 с */}
-        <div className="flex items-center gap-2 bg-stone-900 border border-stone-700 rounded-xl px-3 py-1.5">
+        <div className="flex items-center gap-2 bg-black/30 border border-white/15 rounded-xl px-3 py-1.5">
           <span className={`font-mono text-xl font-extrabold min-w-[48px] text-center ${
             seconds <= 10 ? 'text-rose-400' : 'text-amber-300'
           }`}>
@@ -333,7 +366,7 @@ export default function ProjectorLessonView({ pack, onExit }) {
           <button
             type="button"
             onClick={() => setTimerOn((t) => !t)}
-            className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold"
+            className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold"
           >
             {timerOn ? 'Пауза' : 'Старт'}
           </button>
@@ -343,7 +376,7 @@ export default function ProjectorLessonView({ pack, onExit }) {
               setTimerOn(false);
               setSeconds(60);
             }}
-            className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-400"
+            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white/70"
           >
             60с
           </button>

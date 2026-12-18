@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import SpeakButton from '../SpeakButton';
+import ClioMascot from '../ClioMascot';
 
 function shuffle(arr) {
   const copy = [...arr];
@@ -10,15 +11,16 @@ function shuffle(arr) {
   return copy;
 }
 
-export default function Station3Pairs({ sequencePairs, onComplete }) {
+export default function Station3Pairs({ sequencePairs, combo = 0, onHit, onMiss, onComplete }) {
   const items = sequencePairs?.items || [];
   const isChronology = sequencePairs?.mode === 'chronology';
 
   const [subMode, setSubMode] = useState('pairs'); // 'pairs' | 'order'
   const [selectedLeft, setSelectedLeft] = useState(null);
   const [matchedIds, setMatchedIds] = useState([]);
-  const [wrongPair, setWrongPair] = useState(null); // { leftId, rightId }
+  const [wrongPair, setWrongPair] = useState(null);
   const [mistakes, setMistakes] = useState(0);
+  const [lastEvent, setLastEvent] = useState('idle'); // 'idle' | 'hit' | 'miss'
 
   const shuffledRight = useMemo(() => shuffle(items), [items]);
   const [orderList, setOrderList] = useState(() => shuffle(items));
@@ -26,10 +28,10 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
 
   if (items.length === 0) {
     return (
-      <div className="warm-card p-6 text-center space-y-3">
-        <p className="text-sm text-stone-600">У цьому уроці немає завдань на пари або хронологію.</p>
-        <button onClick={() => onComplete({ perfect: true })} className="px-5 py-2.5 rounded-xl bg-teal-800 text-white text-sm font-bold">
-          Далі: Фактчекінг і мінітест →
+      <div className="clio-card p-6 text-center space-y-3">
+        <p className="text-sm opacity-80">У цьому уроці немає завдань на пари або хронологію.</p>
+        <button onClick={() => onComplete({ perfect: true })} className="px-5 py-2.5 rounded-xl clio-accent-btn text-sm font-bold">
+          Далі: Детектор Правди →
         </button>
       </div>
     );
@@ -41,9 +43,13 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
       setMatchedIds((prev) => [...prev, rightItem.id]);
       setSelectedLeft(null);
       setWrongPair(null);
+      setLastEvent('hit');
+      onHit?.();
     } else {
       setMistakes((m) => m + 1);
       setWrongPair({ leftId: selectedLeft, rightId: rightItem.id });
+      setLastEvent('miss');
+      onMiss?.();
       setTimeout(() => setWrongPair(null), 450);
     }
   }
@@ -64,19 +70,39 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
   );
   const orderAllRight = orderChecked && orderList.every((it, idx) => it.id === expectedOrder[idx]?.id);
 
+  const mood = allMatched || orderAllRight
+    ? 'celebrate'
+    : lastEvent === 'hit'
+      ? 'happy'
+      : lastEvent === 'miss'
+        ? 'thinking'
+        : 'idle';
+
+  const speech = allMatched || orderAllRight
+    ? 'Портал Часу стабілізовано! Можемо стрибати далі!'
+    : lastEvent === 'hit'
+      ? combo >= 2
+        ? `Вау, комбо x${combo}! Справжній хрононавт!`
+        : 'Точне влучання в лінію часу!'
+      : lastEvent === 'miss'
+        ? 'Трохи не та епоха — спробуй іншу пару!'
+        : 'З’єднай ліву й праву картки, щоб відкрити Портал Часу.';
+
   return (
     <div className="space-y-4">
+      <ClioMascot type="fox" mood={mood} name="Лис-Хрононавт Лекс" speech={speech} />
+
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-bold text-teal-800">
-          🔗 Тренажер дат і пар ({matchedIds.length}/{items.length})
+        <span className="text-xs font-bold opacity-80">
+          🧭 Портал Часу ({matchedIds.length}/{items.length})
         </span>
         {isChronology && (
-          <div className="inline-flex p-0.5 rounded-xl bg-[#efe7da] gap-0.5">
+          <div className="inline-flex p-0.5 rounded-xl clio-card-soft gap-0.5">
             <button
               type="button"
               onClick={() => setSubMode('pairs')}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                subMode === 'pairs' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'
+                subMode === 'pairs' ? 'clio-accent-btn shadow-sm' : 'opacity-70'
               }`}
             >
               З’єднати пари
@@ -85,7 +111,7 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
               type="button"
               onClick={() => setSubMode('order')}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                subMode === 'order' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'
+                subMode === 'order' ? 'clio-accent-btn shadow-sm' : 'opacity-70'
               }`}
             >
               Хронологічний порядок
@@ -95,13 +121,8 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
       </div>
 
       {subMode === 'pairs' ? (
-        <div className="warm-card p-5 space-y-4">
-          <p className="text-xs text-stone-500">
-            Натисни на картку зліва, а потім знайди її пару справа.
-          </p>
-
+        <div className="clio-card p-5 space-y-4">
           <div className="grid grid-cols-2 gap-3">
-            {/* Ліва колонка */}
             <div className="space-y-2.5">
               {items.map((it) => {
                 const matched = matchedIds.includes(it.id);
@@ -115,9 +136,9 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
                     onClick={() => setSelectedLeft(it.id)}
                     className={`w-full p-3.5 rounded-2xl border text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 transition ${
                       shaking ? 'animate-shake border-rose-400 bg-rose-50 text-rose-900'
-                        : matched ? 'border-emerald-300 bg-emerald-50 text-emerald-900 opacity-85'
-                        : selected ? 'border-teal-700 bg-teal-50 text-teal-950 shadow-sm'
-                        : 'border-line bg-white hover:border-amber-400 text-stone-900'
+                        : matched ? 'border-emerald-400 bg-emerald-50 text-emerald-900 opacity-85'
+                        : selected ? 'border-amber-400 clio-accent-btn shadow-sm scale-[1.01]'
+                        : 'clio-card-soft hover:scale-[1.01]'
                     }`}
                   >
                     <span>{matched ? '✓ ' : ''}{it.left}</span>
@@ -127,7 +148,6 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
               })}
             </div>
 
-            {/* Права колонка */}
             <div className="space-y-2.5">
               {shuffledRight.map((it) => {
                 const matched = matchedIds.includes(it.id);
@@ -140,9 +160,9 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
                     onClick={() => handleRightClick(it)}
                     className={`w-full p-3.5 rounded-2xl border text-left text-xs sm:text-sm font-medium flex items-center justify-between gap-2 transition ${
                       shaking ? 'animate-shake border-rose-400 bg-rose-50 text-rose-900'
-                        : matched ? 'border-emerald-300 bg-emerald-50 text-emerald-900 opacity-85'
-                        : selectedLeft ? 'border-line bg-white hover:border-teal-600 hover:bg-[#faf6ef] text-stone-900'
-                        : 'border-line bg-stone-50/70 text-stone-600'
+                        : matched ? 'border-emerald-400 bg-emerald-50 text-emerald-900 opacity-85'
+                        : selectedLeft ? 'clio-card-soft hover:border-amber-400 hover:scale-[1.01]'
+                        : 'clio-card-soft opacity-60'
                     }`}
                   >
                     <span>{matched ? '✓ ' : ''}{it.right}</span>
@@ -154,23 +174,23 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
           </div>
 
           {allMatched && (
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-line">
-              <div className="text-sm font-bold text-emerald-800">
+            <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-black/10">
+              <div className="text-sm font-bold text-emerald-600">
                 ✓ Усі пари знайдено!{mistakes === 0 ? ' Жодної помилки!' : ''}
               </div>
               <button
                 type="button"
                 onClick={() => onComplete({ perfect: mistakes === 0 })}
-                className="px-6 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+                className="px-6 py-2.5 rounded-xl clio-accent-btn text-sm font-bold transition shadow-sm"
               >
-                Далі: Фактчекінг і мінітест →
+                Далі: Детектор Правди →
               </button>
             </div>
           )}
         </div>
       ) : (
-        <div className="warm-card p-5 space-y-4">
-          <p className="text-xs text-stone-500">
+        <div className="clio-card p-5 space-y-4">
+          <p className="text-xs opacity-75">
             Розташуй події від найдавнішої до найпізнішої кнопками ⬆️ та ⬇️.
           </p>
           <div className="space-y-2">
@@ -181,14 +201,14 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
                   key={it.id}
                   className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 transition ${
                     orderChecked
-                      ? isOk ? 'bg-emerald-50 border-emerald-300' : 'bg-rose-50 border-rose-200'
-                      : 'bg-white border-line'
+                      ? isOk ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : 'bg-rose-50 border-rose-200 text-rose-950'
+                      : 'clio-card-soft'
                   }`}
                 >
-                  <div className="text-sm text-stone-900">
-                    <strong className="text-teal-800 mr-2">{i + 1}.</strong>
+                  <div className="text-sm">
+                    <strong className="mr-2 opacity-75">{i + 1}.</strong>
                     {it.right}
-                    {orderChecked && <span className="ml-2 text-xs font-mono text-stone-500">({it.left})</span>}
+                    {orderChecked && <span className="ml-2 text-xs font-mono opacity-70">({it.left})</span>}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <SpeakButton text={it.right} />
@@ -196,7 +216,7 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
                       type="button"
                       disabled={i === 0}
                       onClick={() => moveOrder(i, -1)}
-                      className="px-2.5 py-1 rounded-lg bg-[#f5efe6] hover:bg-[#e7e0d4] disabled:opacity-30 text-xs font-bold"
+                      className="px-2.5 py-1 rounded-lg bg-black/5 hover:bg-black/10 disabled:opacity-30 text-xs font-bold"
                     >
                       ⬆️
                     </button>
@@ -204,7 +224,7 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
                       type="button"
                       disabled={i === orderList.length - 1}
                       onClick={() => moveOrder(i, 1)}
-                      className="px-2.5 py-1 rounded-lg bg-[#f5efe6] hover:bg-[#e7e0d4] disabled:opacity-30 text-xs font-bold"
+                      className="px-2.5 py-1 rounded-lg bg-black/5 hover:bg-black/10 disabled:opacity-30 text-xs font-bold"
                     >
                       ⬇️
                     </button>
@@ -217,7 +237,12 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <button
               type="button"
-              onClick={() => setOrderChecked(true)}
+              onClick={() => {
+                setOrderChecked(true);
+                const ok = orderList.every((it, idx) => it.id === expectedOrder[idx]?.id);
+                if (ok) onHit?.();
+                else onMiss?.();
+              }}
               className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-sm font-extrabold transition"
             >
               Перевірити порядок
@@ -226,7 +251,7 @@ export default function Station3Pairs({ sequencePairs, onComplete }) {
               <button
                 type="button"
                 onClick={() => onComplete({ perfect: mistakes === 0 })}
-                className="px-6 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+                className="px-6 py-2.5 rounded-xl clio-accent-btn text-sm font-bold transition shadow-sm"
               >
                 Ідеально! Далі →
               </button>

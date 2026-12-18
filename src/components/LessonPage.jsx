@@ -1,27 +1,29 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { pickEffortBadge } from '../lib/lessonPack';
+import { loadSkin, saveSkin, SKINS, STATION_META } from '../lib/clioTheme';
+import { loadSfxEnabled, playDing, playSoftMiss, saveSfxEnabled } from '../lib/sfx';
 import Station1Warmup from './lesson/Station1Warmup';
 import Station2Flashcards from './lesson/Station2Flashcards';
 import Station3Pairs from './lesson/Station3Pairs';
 import Station4Check from './lesson/Station4Check';
 import LessonFinish from './lesson/LessonFinish';
 import ProjectorLessonView from './lesson/ProjectorLessonView';
-
-const STATION_TABS = [
-  { id: 1, label: '1. Розігрів' },
-  { id: 2, label: '2. Картки' },
-  { id: 3, label: '3. Дати й пари' },
-  { id: 4, label: '4. Перевірка' },
-];
+import SnowOverlay from './lesson/SkinEffects';
 
 export default function LessonPage({ topicId, mode = 'student', studentSession, onBack }) {
   const [pack, setPack] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [skin, setSkin] = useState(() => loadSkin());
+  const [skinMenuOpen, setSkinMenuOpen] = useState(false);
+  const [sfxEnabled, setSfxEnabled] = useState(() => loadSfxEnabled());
+
   const [station, setStation] = useState(1); // 1..4 | 'finish'
   const [completed, setCompleted] = useState([]);
+  const [combo, setCombo] = useState(0);
+  const [maxCombo, setMaxCombo] = useState(0);
   const [stats, setStats] = useState({
     flashcardsRetries: 0,
     pairsPerfect: false,
@@ -51,6 +53,32 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
       setLoading(false);
     })();
   }, [topicId]);
+
+  function changeSkin(nextSkin) {
+    setSkin(nextSkin);
+    saveSkin(nextSkin);
+    setSkinMenuOpen(false);
+  }
+
+  function toggleSfx() {
+    const next = !sfxEnabled;
+    setSfxEnabled(next);
+    saveSfxEnabled(next);
+  }
+
+  function handleHit() {
+    playDing(sfxEnabled);
+    setCombo((c) => {
+      const next = c + 1;
+      setMaxCombo((m) => Math.max(m, next));
+      return next;
+    });
+  }
+
+  function handleMiss() {
+    playSoftMiss(sfxEnabled);
+    setCombo(0);
+  }
 
   async function persistProgress(nextCompleted, nextStats) {
     if (!studentSession?.studentId) return;
@@ -98,9 +126,11 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
     await persistProgress(completed, merged);
   }
 
+  const curSkinObj = SKINS.find((s) => s.id === skin) || SKINS[0];
+
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-paper p-6 text-stone-500 text-sm">
+      <div className="clio-skin-root min-h-screen flex items-center justify-center p-6 text-sm opacity-70" data-skin={skin}>
         Завантажуємо урок…
       </div>
     );
@@ -108,14 +138,14 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
 
   if (error || !pack) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-paper p-4">
-        <div className="warm-card p-6 max-w-md w-full space-y-4 text-center">
+      <div className="clio-skin-root min-h-screen flex items-center justify-center p-4" data-skin={skin}>
+        <div className="clio-card p-6 max-w-md w-full space-y-4 text-center">
           <div className="text-3xl">📚</div>
-          <p className="text-sm text-stone-700">{error || 'Урок не знайдено.'}</p>
+          <p className="text-sm">{error || 'Урок не знайдено.'}</p>
           <button
             type="button"
             onClick={onBack}
-            className="px-5 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold"
+            className="px-5 py-2.5 rounded-xl clio-accent-btn text-sm font-bold"
           >
             ← Повернутися назад
           </button>
@@ -125,71 +155,160 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
   }
 
   if (mode === 'projector') {
-    return <ProjectorLessonView pack={pack} onExit={onBack} />;
+    return (
+      <ProjectorLessonView
+        pack={pack}
+        skin={skin}
+        onChangeSkin={changeSkin}
+        onExit={onBack}
+      />
+    );
   }
 
+  const progressRatio = station === 'finish' ? 100 : Math.round((completed.length / 4) * 100);
+
   return (
-    <div className="min-h-screen flex flex-col bg-paper">
-      <header className="bg-[#fffdf9]/95 backdrop-blur border-b border-line sticky top-0 z-30">
-        <div className="max-w-3xl mx-auto px-4 py-3 space-y-2.5">
+    <div className="clio-skin-root min-h-screen flex flex-col relative" data-skin={skin}>
+      <SnowOverlay active={skin === 'winter'} />
+
+      <header
+        className="backdrop-blur border-b sticky top-0 z-30"
+        style={{ backgroundColor: 'var(--clio-header)', borderColor: 'var(--clio-border)' }}
+      >
+        <div className="max-w-3xl mx-auto px-4 py-3 space-y-3">
+          {/* Верхній рядок: Назад, Назва, Комбо, Звук, Скін */}
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={onBack}
-              className="text-xs sm:text-sm font-semibold text-stone-600 hover:text-stone-900"
+              className="text-xs sm:text-sm font-semibold opacity-75 hover:opacity-100 shrink-0"
             >
               ← До тем
             </button>
-            <div className="text-xs sm:text-sm font-bold text-stone-900 truncate max-w-[60%]">
+
+            <div className="text-xs sm:text-sm font-bold truncate text-center flex-1 px-1">
               {pack.meta?.title}
             </div>
-            <span className="text-[11px] font-semibold text-stone-500 shrink-0">
-              {pack.meta?.paragraph || (pack.meta?.estimated_minutes ? `~${pack.meta.estimated_minutes} хв` : '')}
-            </span>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {combo >= 2 && (
+                <span
+                  key={combo}
+                  className="animate-combo px-2.5 py-1 rounded-full bg-orange-500 text-white text-xs font-extrabold shadow-sm"
+                >
+                  🔥 x{combo}
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={toggleSfx}
+                title={sfxEnabled ? 'Вимкнути звукові ефекти' : 'Увімкнути звукові ефекти'}
+                className="px-2.5 py-1 rounded-xl clio-card-soft text-xs font-bold transition hover:scale-105"
+              >
+                {sfxEnabled ? '🔊' : '🔇'}
+              </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setSkinMenuOpen((o) => !o)}
+                  title="Змінити скін"
+                  className="px-2.5 py-1 rounded-xl clio-card-soft text-xs font-bold flex items-center gap-1 transition hover:scale-105"
+                >
+                  <span>{curSkinObj.emoji}</span>
+                  <span className="hidden sm:inline">{curSkinObj.label.split(' ')[0]}</span>
+                </button>
+                {skinMenuOpen && (
+                  <div className="absolute right-0 mt-1.5 w-48 clio-card p-1.5 shadow-xl z-40 space-y-1">
+                    {SKINS.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => changeSkin(s.id)}
+                        className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 transition ${
+                          skin === s.id ? 'clio-accent-btn' : 'hover:bg-black/5'
+                        }`}
+                      >
+                        <span>{s.emoji}</span>
+                        <span>{s.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
-          {/* Верхня смуга прогресу з 4 станціями */}
-          <div className="grid grid-cols-4 gap-1.5">
-            {STATION_TABS.map((t) => {
-              const isCur = station === t.id;
-              const isDone = completed.includes(t.id);
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setStation(t.id)}
-                  className={`py-1.5 px-2 rounded-xl text-[11px] sm:text-xs font-bold border transition truncate ${
-                    isCur
-                      ? 'bg-teal-800 text-white border-teal-800 shadow-sm'
-                      : isDone
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                        : 'bg-white text-stone-600 border-line hover:bg-[#f5efe6]'
-                  }`}
-                >
-                  {isDone && !isCur ? '✓ ' : ''}{t.label}
-                </button>
-              );
-            })}
+          {/* Горизонтальний анімований шлях із 4 порталами */}
+          <div className="relative pt-1 pb-0.5">
+            <div className="absolute top-5 left-8 right-8 h-1 rounded-full bg-black/10 overflow-hidden">
+              <div
+                className="h-full transition-all duration-500 rounded-full"
+                style={{ width: `${progressRatio}%`, backgroundColor: 'var(--clio-gold)' }}
+              />
+            </div>
+
+            <div className="grid grid-cols-4 gap-1 relative z-10">
+              {STATION_META.map((st) => {
+                const isCur = station === st.id;
+                const isDone = completed.includes(st.id);
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setStation(st.id)}
+                    className="flex flex-col items-center gap-1 group"
+                  >
+                    <div
+                      className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-extrabold border-2 transition-transform duration-200 ${
+                        isDone
+                          ? 'bg-amber-400 border-amber-500 text-stone-950 shadow-[0_0_14px_rgba(251,191,36,0.65)] scale-105'
+                          : isCur
+                            ? 'clio-accent-btn border-amber-300 scale-110 shadow-md'
+                            : 'clio-card-soft opacity-80 group-hover:scale-105'
+                      }`}
+                    >
+                      {isDone ? '✓' : st.icon}
+                    </div>
+                    <span
+                      className={`text-[10px] sm:text-xs font-bold leading-tight text-center truncate max-w-full ${
+                        isCur ? 'opacity-100' : isDone ? 'text-amber-500' : 'opacity-65'
+                      }`}
+                    >
+                      {st.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-6">
+      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-6 relative z-20">
         {station === 1 && (
           <Station1Warmup
             warmup={pack.warmup}
+            combo={combo}
+            onHit={handleHit}
+            onMiss={handleMiss}
             onComplete={() => markStationDone(1)}
           />
         )}
         {station === 2 && (
           <Station2Flashcards
             flashcards={pack.flashcards}
+            onHit={handleHit}
             onComplete={({ retries }) => markStationDone(2, { flashcardsRetries: retries })}
           />
         )}
         {station === 3 && (
           <Station3Pairs
             sequencePairs={pack.sequence_pairs}
+            combo={combo}
+            onHit={handleHit}
+            onMiss={handleMiss}
             onComplete={({ perfect }) => markStationDone(3, { pairsPerfect: perfect })}
           />
         )}
@@ -197,6 +316,9 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
           <Station4Check
             factcheck={pack.factcheck}
             quickQuiz={pack.quick_quiz}
+            combo={combo}
+            onHit={handleHit}
+            onMiss={handleMiss}
             onComplete={({ quizPct, factPerfect }) => markStationDone(4, { quizPct, factPerfect })}
           />
         )}
@@ -205,6 +327,8 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
             title={pack.meta?.title}
             quizPct={stats.quizPct}
             badge={stats.badge}
+            maxCombo={maxCombo}
+            sfxEnabled={sfxEnabled}
             savedReflection={stats.reflection}
             onSelectReflection={handleReflection}
             onBack={onBack}

@@ -1,25 +1,24 @@
 import { useState } from 'react';
 import SpeakButton from '../SpeakButton';
+import ClioMascot from '../ClioMascot';
 
-export default function Station4Check({ factcheck = [], quickQuiz = [], onComplete }) {
+export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 0, onHit, onMiss, onComplete }) {
   const [phase, setPhase] = useState(factcheck.length > 0 ? 'fact' : 'quiz');
   const [idx, setIdx] = useState(0);
 
-  // Фактчекінг
-  const [factChoice, setFactChoice] = useState(null); // true (fake) | false (truth)
+  const [factChoice, setFactChoice] = useState(null);
   const [factCorrect, setFactCorrect] = useState(0);
 
-  // Мінітест
   const [quizChoice, setQuizChoice] = useState(null);
   const [quizCorrect, setQuizCorrect] = useState(0);
 
   if (factcheck.length === 0 && quickQuiz.length === 0) {
     return (
-      <div className="warm-card p-6 text-center space-y-3">
-        <p className="text-sm text-stone-600">Завершуємо урок!</p>
+      <div className="clio-card p-6 text-center space-y-3">
+        <p className="text-sm opacity-80">Завершуємо урок!</p>
         <button
           onClick={() => onComplete({ quizPct: 100, factPerfect: true })}
-          className="px-6 py-2.5 rounded-xl bg-teal-800 text-white text-sm font-bold"
+          className="px-6 py-2.5 rounded-xl clio-accent-btn text-sm font-bold"
         >
           До результатів →
         </button>
@@ -31,12 +30,27 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], onComple
     const item = factcheck[idx];
     const answered = factChoice !== null;
     const isRight = answered && factChoice === Boolean(item.isFake);
+    const bustedFake = isRight && Boolean(item.isFake);
+
+    const mood = !answered ? 'idle' : isRight ? 'happy' : 'thinking';
+    const speech = bustedFake
+      ? combo >= 2
+        ? `Фейк знешкоджено! Комбо x${combo} — Шерлок у захваті!`
+        : 'Штамп поставлено — цей фейк нас не проведе!'
+      : isRight
+        ? 'Точно! Цей історичний факт — чиста правда.'
+        : answered
+          ? 'Хитрюга-факт! Запам’ятай правильну версію нижче.'
+          : 'Беремо лупу! Перевір твердження: це правда чи фейк?';
 
     function pickFact(chosenIsFake) {
       if (answered) return;
       setFactChoice(chosenIsFake);
       if (chosenIsFake === Boolean(item.isFake)) {
         setFactCorrect((c) => c + 1);
+        onHit?.();
+      } else {
+        onMiss?.();
       }
     }
 
@@ -56,14 +70,25 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], onComple
 
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between text-xs text-stone-500">
-          <span className="font-bold text-teal-800">🕵️ Раунд 1: Правда чи Фейк?</span>
+        <ClioMascot type="raccoon" mood={mood} name="Єнот-Детектив Шерлок" speech={speech} />
+
+        <div className="flex items-center justify-between text-xs opacity-75">
+          <span className="font-bold">🔍 Детектор Правди • Правда чи Фейк?</span>
           <span>{idx + 1} з {factcheck.length}</span>
         </div>
 
-        <div className="warm-card p-6 space-y-5">
+        <div className="clio-card p-6 space-y-5 relative overflow-hidden">
+          {/* Штамп «ФЕЙК ЗНЕШКОДЖЕНО!» */}
+          {bustedFake && (
+            <div className="pointer-events-none absolute top-4 right-4 z-20 animate-stamp">
+              <div className="px-3.5 py-1.5 rounded-xl border-[3px] border-rose-600 bg-rose-50/95 text-rose-700 font-extrabold text-xs sm:text-sm tracking-wider uppercase shadow-md">
+                🛡️ ФЕЙК ЗНЕШКОДЖЕНО!
+              </div>
+            </div>
+          )}
+
           <div className="flex items-start justify-between gap-3">
-            <p className="font-editorial text-lg sm:text-xl font-bold text-stone-900 leading-snug">
+            <p className="font-editorial text-lg sm:text-xl font-bold leading-snug pr-4">
               {item.statement}
             </p>
             <SpeakButton text={item.statement} />
@@ -78,8 +103,8 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], onComple
                 answered && !item.isFake
                   ? 'border-emerald-400 bg-emerald-50 text-emerald-900'
                   : answered && factChoice === false
-                    ? 'border-rose-300 bg-rose-50 text-rose-900'
-                    : 'border-line bg-white hover:border-emerald-400 hover:bg-emerald-50/40 text-stone-800'
+                    ? 'border-rose-300 bg-rose-50 text-rose-900 animate-shake'
+                    : 'clio-card-soft hover:border-emerald-400'
               }`}
             >
               ✓ Правда
@@ -92,8 +117,8 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], onComple
                 answered && item.isFake
                   ? 'border-emerald-400 bg-emerald-50 text-emerald-900'
                   : answered && factChoice === true
-                    ? 'border-rose-300 bg-rose-50 text-rose-900'
-                    : 'border-line bg-white hover:border-rose-400 hover:bg-rose-50/40 text-stone-800'
+                    ? 'border-rose-300 bg-rose-50 text-rose-900 animate-shake'
+                    : 'clio-card-soft hover:border-rose-400'
               }`}
             >
               🚩 Фейк
@@ -117,9 +142,9 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], onComple
                 <button
                   type="button"
                   onClick={nextFact}
-                  className="px-6 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+                  className="px-6 py-2.5 rounded-xl clio-accent-btn text-sm font-bold transition shadow-sm"
                 >
-                  {idx < factcheck.length - 1 ? 'Далі →' : quickQuiz.length > 0 ? 'До мінітесту →' : 'Завершити урок →'}
+                  {idx < factcheck.length - 1 ? 'Далі →' : quickQuiz.length > 0 ? 'До фінального тесту →' : 'Фініш уроку 🏆'}
                 </button>
               </div>
             </div>
@@ -134,10 +159,24 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], onComple
   const answered = quizChoice !== null;
   const isRight = answered && quizChoice === q.correct;
 
+  const mood = !answered ? 'idle' : isRight ? 'happy' : 'thinking';
+  const speech = !answered
+    ? 'Останній ривок! Обери точну відповідь.'
+    : isRight
+      ? combo >= 2
+        ? `Вау, комбо x${combo}! Ти непереможний детектив!`
+        : 'У самісіньку ціль!'
+      : 'Не хвилюйся — прочитай підказку, і ти це запам’ятаєш надовго.';
+
   function pickQuiz(i) {
     if (answered) return;
     setQuizChoice(i);
-    if (i === q.correct) setQuizCorrect((c) => c + 1);
+    if (i === q.correct) {
+      setQuizCorrect((c) => c + 1);
+      onHit?.();
+    } else {
+      onMiss?.();
+    }
   }
 
   function nextQuiz() {
@@ -157,14 +196,16 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], onComple
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between text-xs text-stone-500">
-        <span className="font-bold text-teal-800">⚡ Раунд 2: Мінітест {q.gr ? `(${q.gr})` : ''}</span>
+      <ClioMascot type="raccoon" mood={mood} name="Єнот-Детектив Шерлок" speech={speech} />
+
+      <div className="flex items-center justify-between text-xs opacity-75">
+        <span className="font-bold">⚡ Детектор Правди • Мінітест {q.gr ? `(${q.gr})` : ''}</span>
         <span>{idx + 1} з {quickQuiz.length}</span>
       </div>
 
-      <div className="warm-card p-6 space-y-4">
+      <div className="clio-card p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-editorial text-lg font-bold text-stone-900 leading-snug">{q.question}</h2>
+          <h2 className="font-editorial text-lg font-bold leading-snug">{q.question}</h2>
           <SpeakButton text={q.question} />
         </div>
 
@@ -172,11 +213,11 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], onComple
           {(q.options || []).map((opt, i) => {
             const isCorrectOpt = i === q.correct;
             const chosen = quizChoice === i;
-            let cls = 'border-line bg-white hover:border-teal-600 hover:bg-[#faf6ef] text-stone-800';
+            let cls = 'clio-card-soft hover:scale-[1.01]';
             if (answered) {
               if (isCorrectOpt) cls = 'border-emerald-400 bg-emerald-50 text-emerald-950 font-bold';
-              else if (chosen) cls = 'border-rose-300 bg-rose-50 text-rose-900';
-              else cls = 'border-line bg-stone-50 text-stone-400';
+              else if (chosen) cls = 'border-rose-300 bg-rose-50 text-rose-900 animate-shake';
+              else cls = 'clio-card-soft opacity-45';
             }
             return (
               <button
@@ -208,7 +249,7 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], onComple
               <button
                 type="button"
                 onClick={nextQuiz}
-                className="px-6 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+                className="px-6 py-2.5 rounded-xl clio-accent-btn text-sm font-bold transition shadow-sm"
               >
                 {idx < quickQuiz.length - 1 ? 'Далі →' : 'Фініш уроку 🏆'}
               </button>

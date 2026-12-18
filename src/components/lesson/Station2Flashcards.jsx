@@ -1,18 +1,20 @@
 import { useState } from 'react';
 import SpeakButton from '../SpeakButton';
+import ClioMascot from '../ClioMascot';
 
-export default function Station2Flashcards({ flashcards = [], onComplete }) {
+export default function Station2Flashcards({ flashcards = [], onHit, onComplete }) {
   const [queue, setQueue] = useState(() => flashcards.map((_, i) => i));
   const [flipped, setFlipped] = useState(false);
   const [knownCount, setKnownCount] = useState(0);
   const [retries, setRetries] = useState(0);
+  const [lastAction, setLastAction] = useState('start'); // 'start' | 'known' | 'again'
 
   if (flashcards.length === 0) {
     return (
-      <div className="warm-card p-6 text-center space-y-3">
-        <p className="text-sm text-stone-600">У цьому уроці немає флешкарток.</p>
-        <button onClick={() => onComplete({ retries: 0 })} className="px-5 py-2.5 rounded-xl bg-teal-800 text-white text-sm font-bold">
-          Далі: Тренажер дат і пар →
+      <div className="clio-card p-6 text-center space-y-3">
+        <p className="text-sm opacity-80">У цьому уроці немає флешкарток.</p>
+        <button onClick={() => onComplete({ retries: 0 })} className="px-5 py-2.5 rounded-xl clio-accent-btn text-sm font-bold">
+          Далі: Портал Часу →
         </button>
       </div>
     );
@@ -20,18 +22,27 @@ export default function Station2Flashcards({ flashcards = [], onComplete }) {
 
   if (queue.length === 0) {
     return (
-      <div className="warm-card p-8 text-center space-y-4">
-        <div className="text-4xl">🧠</div>
-        <h2 className="font-editorial text-2xl font-bold text-stone-900">Усі картки вивчено!</h2>
-        <p className="text-sm text-stone-600">
+      <div className="clio-card p-8 text-center space-y-5">
+        <div className="flex justify-center">
+          <ClioMascot
+            type="owl"
+            mood="celebrate"
+            size={84}
+            compact
+            name="Совеня Кліо"
+            speech="Блискуче! Уся Скарбниця Пам’яті тепер у твоїй голові!"
+          />
+        </div>
+        <h2 className="font-editorial text-2xl font-bold">Усі картки вивчено!</h2>
+        <p className="text-sm opacity-75">
           Ти перевів усі {flashcards.length} карток у «Знаю!»{retries > 0 ? ` (повторень: ${retries})` : ''}.
         </p>
         <button
           type="button"
           onClick={() => onComplete({ retries })}
-          className="px-6 py-3 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+          className="px-6 py-3 rounded-xl clio-accent-btn text-sm font-bold transition shadow-sm"
         >
-          Далі: Тренажер дат і пар →
+          Далі: Портал Часу →
         </button>
       </div>
     );
@@ -43,29 +54,43 @@ export default function Station2Flashcards({ flashcards = [], onComplete }) {
     setRetries((r) => r + 1);
     setQueue((q) => [...q.slice(1), q[0]]);
     setFlipped(false);
+    setLastAction('again');
   }
 
   function handleKnown() {
-    const nextKnown = knownCount + 1;
-    setKnownCount(nextKnown);
+    setKnownCount((c) => c + 1);
     setQueue((q) => q.slice(1));
     setFlipped(false);
+    setLastAction('known');
+    onHit?.();
   }
 
   const pct = Math.round((knownCount / flashcards.length) * 100);
+  const mood = lastAction === 'known' ? 'happy' : lastAction === 'again' ? 'thinking' : 'idle';
+  const speech =
+    lastAction === 'again'
+      ? 'Повторимо цю картку ще раз — і вона точно твоя!'
+      : lastAction === 'known'
+        ? 'Чудова пам’ять! Так тримати!'
+        : 'Натисни на картку, щоб перевернути її в 3D і перевірити себе.';
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between text-xs text-stone-500">
-        <span className="font-bold text-teal-800">🃏 Флешкартки Лейтнера</span>
-        <span>Вивчено: {knownCount} з {flashcards.length} • Залишилось у колоді: {queue.length}</span>
+      <ClioMascot type="owl" mood={mood} name="Совеня Кліо" speech={speech} />
+
+      <div className="flex items-center justify-between text-xs opacity-75">
+        <span className="font-bold">🦉 Скарбниця Пам’яті</span>
+        <span>Вивчено: {knownCount} з {flashcards.length} • У колоді: {queue.length}</span>
       </div>
 
-      <div className="h-2 rounded-full bg-line overflow-hidden">
-        <div className="h-full bg-teal-700 transition-all duration-300" style={{ width: `${pct}%` }} />
+      <div className="h-2.5 rounded-full bg-black/10 overflow-hidden">
+        <div
+          className="h-full transition-all duration-300 rounded-full"
+          style={{ width: `${pct}%`, backgroundColor: 'var(--clio-accent)' }}
+        />
       </div>
 
-      {/* Інтерактивна картка */}
+      {/* Справжній 3D Flip картки з градієнтним відблиском */}
       <div
         role="button"
         tabIndex={0}
@@ -76,31 +101,50 @@ export default function Station2Flashcards({ flashcards = [], onComplete }) {
             setFlipped((f) => !f);
           }
         }}
-        className={`warm-card p-6 sm:p-8 min-h-[240px] flex flex-col justify-between cursor-pointer select-none transition-all duration-300 ${
-          flipped ? 'bg-[#fffdf7] border-teal-500 shadow-md' : 'bg-white hover:border-amber-400'
-        }`}
+        className="flip-scene cursor-pointer select-none"
       >
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#f5efe6] text-stone-700">
-            {card.category || 'Термін'}
-          </span>
-          <div className="flex items-center gap-2">
-            {card.ref && <span className="text-[11px] text-stone-400">{card.ref}</span>}
-            <SpeakButton text={flipped ? `${card.back}. ${card.mnemonic || ''}` : card.front} />
-          </div>
-        </div>
+        <div className={`flip-inner min-h-[260px] ${flipped ? 'is-flipped' : ''}`}>
+          {/* Лицьовий бік */}
+          <div className="flip-face clio-card p-6 sm:p-8 min-h-[260px] flex flex-col justify-between relative overflow-hidden">
+            <div
+              className="pointer-events-none absolute inset-0 opacity-20"
+              style={{ background: 'linear-gradient(135deg, rgba(255,255,255,0.7) 0%, transparent 48%, rgba(251,191,36,0.25) 100%)' }}
+            />
+            <div className="flex items-center justify-between gap-2 relative z-10">
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full clio-card-soft">
+                {card.category || 'Термін'}
+              </span>
+              <div className="flex items-center gap-2">
+                {card.ref && <span className="text-[11px] opacity-60">{card.ref}</span>}
+                <SpeakButton text={card.front} />
+              </div>
+            </div>
 
-        <div className="py-6 text-center space-y-3">
-          {!flipped ? (
-            <>
-              <div className="font-editorial text-2xl sm:text-3xl font-bold text-stone-900 leading-snug">
+            <div className="py-6 text-center space-y-2 relative z-10">
+              <div className="font-editorial text-2xl sm:text-3xl font-bold leading-snug">
                 {card.front}
               </div>
-              <div className="text-xs text-stone-400">Натисни на картку, щоб перевернути</div>
-            </>
-          ) : (
-            <>
-              <div className="text-base sm:text-lg font-semibold text-stone-900 leading-relaxed">
+              <div className="text-xs opacity-55">Натисни, щоб перевернути ↻</div>
+            </div>
+
+            <div className="text-center text-[11px] opacity-50 relative z-10">Лицьовий бік</div>
+          </div>
+
+          {/* Зворотний бік */}
+          <div className="flip-face flip-back clio-card p-6 sm:p-8 min-h-[260px] absolute inset-0 flex flex-col justify-between overflow-hidden">
+            <div
+              className="pointer-events-none absolute inset-0 opacity-25"
+              style={{ background: 'linear-gradient(135deg, rgba(20,184,166,0.25) 0%, transparent 55%, rgba(251,191,36,0.2) 100%)' }}
+            />
+            <div className="flex items-center justify-between gap-2 relative z-10">
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full clio-card-soft">
+                Пояснення
+              </span>
+              <SpeakButton text={`${card.back}. ${card.mnemonic || ''}`} />
+            </div>
+
+            <div className="py-4 text-center space-y-3 relative z-10">
+              <div className="text-base sm:text-lg font-semibold leading-relaxed">
                 {card.back}
               </div>
               {card.mnemonic && (
@@ -108,12 +152,10 @@ export default function Station2Flashcards({ flashcards = [], onComplete }) {
                   💡 <strong>Асоціація:</strong> {card.mnemonic}
                 </div>
               )}
-            </>
-          )}
-        </div>
+            </div>
 
-        <div className="text-center text-[11px] text-stone-400">
-          {flipped ? 'Зворотний бік' : 'Лицьовий бік'}
+            <div className="text-center text-[11px] opacity-50 relative z-10">Зворотний бік</div>
+          </div>
         </div>
       </div>
 
@@ -129,7 +171,7 @@ export default function Station2Flashcards({ flashcards = [], onComplete }) {
         <button
           type="button"
           onClick={handleKnown}
-          className="py-3.5 rounded-2xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition shadow-sm"
+          className="py-3.5 rounded-2xl clio-accent-btn text-sm font-bold transition shadow-sm"
         >
           ✓ Знаю!
         </button>

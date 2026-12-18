@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import SpeakButton from '../SpeakButton';
+import ClioMascot from '../ClioMascot';
 
-export default function Station1Warmup({ warmup, onComplete }) {
+export default function Station1Warmup({ warmup, combo = 0, onHit, onMiss, onComplete }) {
   const tasks = useMemo(() => {
     const odd = (warmup?.odd_one_out || []).map((t) => ({ kind: 'odd', ...t }));
     const clues = (warmup?.three_clues || []).map((t) => ({ kind: 'clues', ...t }));
@@ -15,10 +16,10 @@ export default function Station1Warmup({ warmup, onComplete }) {
 
   if (tasks.length === 0) {
     return (
-      <div className="warm-card p-6 text-center space-y-3">
-        <p className="text-sm text-stone-600">У цьому уроці немає завдань розігріву.</p>
-        <button onClick={() => onComplete()} className="px-5 py-2.5 rounded-xl bg-teal-800 text-white text-sm font-bold">
-          Далі: Флешкартки →
+      <div className="clio-card p-6 text-center space-y-3">
+        <p className="text-sm opacity-80">У цьому уроці немає завдань розігріву.</p>
+        <button onClick={() => onComplete()} className="px-5 py-2.5 rounded-xl clio-accent-btn text-sm font-bold">
+          Далі: Скарбниця Пам’яті →
         </button>
       </div>
     );
@@ -26,6 +27,34 @@ export default function Station1Warmup({ warmup, onComplete }) {
 
   const cur = tasks[idx];
   const isLast = idx >= tasks.length - 1;
+
+  const isOddRight = cur.kind === 'odd' && pickedOdd !== null && pickedOdd === cur.oddIndex;
+  const isOddWrong = cur.kind === 'odd' && pickedOdd !== null && pickedOdd !== cur.oddIndex;
+
+  const mood = isOddRight || revealedAnswer
+    ? 'happy'
+    : isOddWrong
+      ? 'thinking'
+      : 'idle';
+
+  const speech = isOddRight
+    ? combo >= 2
+      ? `Вау, комбо x${combo}! Твій мозок іскрить на повну!`
+      : 'Бінго! Зайве знайдено з першого погляду!'
+    : isOddWrong
+      ? 'Ой, цікава спроба! Прочитай пояснення — і наступного разу влучиш.'
+      : revealedAnswer
+        ? 'Ось і розгадка! Запам’ятай цю підказку.'
+        : cur.kind === 'odd'
+          ? 'Розігріємо думки! Знайди одне зайве поняття серед чотирьох.'
+          : 'Спробуй вгадати відповідь ще до третьої підказки!';
+
+  function handlePickOdd(i) {
+    if (pickedOdd !== null) return;
+    setPickedOdd(i);
+    if (i === cur.oddIndex) onHit?.();
+    else onMiss?.();
+  }
 
   function goNext() {
     if (isLast) {
@@ -40,17 +69,19 @@ export default function Station1Warmup({ warmup, onComplete }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between text-xs text-stone-500">
-        <span className="font-bold text-teal-800">
-          {cur.kind === 'odd' ? '🧩 Знайди зайве' : '🔎 Вгадай за 3 підказками'}
+      <ClioMascot type="firefly" mood={mood} name="Світлячок Іскорка" speech={speech} />
+
+      <div className="flex items-center justify-between text-xs opacity-75">
+        <span className="font-bold">
+          {cur.kind === 'odd' ? '✨ Іскра Мозку • Знайди зайве' : '✨ Іскра Мозку • 3 підказки'}
         </span>
         <span>{idx + 1} з {tasks.length}</span>
       </div>
 
       {cur.kind === 'odd' ? (
-        <div className="warm-card p-6 space-y-4">
+        <div className="clio-card p-6 space-y-4">
           <div className="flex items-start justify-between gap-3">
-            <h2 className="font-editorial text-lg font-bold text-stone-900">
+            <h2 className="font-editorial text-lg font-bold">
               Одне з цих 4 понять — зайве. Яке саме?
             </h2>
             <SpeakButton text={`Знайди зайве: ${(cur.items || []).join(', ')}`} />
@@ -60,18 +91,18 @@ export default function Station1Warmup({ warmup, onComplete }) {
             {(cur.items || []).map((item, i) => {
               const isOdd = i === cur.oddIndex;
               const chosen = pickedOdd === i;
-              let cls = 'border-line bg-white hover:border-teal-600 hover:bg-[#faf6ef] text-stone-900';
+              let cls = 'clio-card-soft hover:scale-[1.01]';
               if (pickedOdd !== null) {
                 if (isOdd) cls = 'border-emerald-400 bg-emerald-50 text-emerald-950 font-bold';
-                else if (chosen) cls = 'border-rose-300 bg-rose-50 text-rose-900';
-                else cls = 'border-line bg-stone-50 text-stone-400';
+                else if (chosen) cls = 'border-rose-300 bg-rose-50 text-rose-900 animate-shake';
+                else cls = 'opacity-45 clio-card-soft';
               }
               return (
                 <button
                   key={i}
                   type="button"
                   disabled={pickedOdd !== null}
-                  onClick={() => setPickedOdd(i)}
+                  onClick={() => handlePickOdd(i)}
                   className={`p-4 rounded-2xl border text-left text-sm sm:text-base font-semibold transition ${cls}`}
                 >
                   {item}
@@ -83,12 +114,12 @@ export default function Station1Warmup({ warmup, onComplete }) {
           {pickedOdd !== null && (
             <div className="space-y-3 pt-1">
               <div className={`p-4 rounded-2xl border text-sm flex items-start justify-between gap-3 ${
-                pickedOdd === cur.oddIndex
+                isOddRight
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
                   : 'bg-amber-50 border-amber-200 text-amber-950'
               }`}>
                 <div>
-                  <strong>{pickedOdd === cur.oddIndex ? '✓ Точно! ' : 'Пояснення: '}</strong>
+                  <strong>{isOddRight ? '✓ Точно! ' : 'Пояснення: '}</strong>
                   {cur.explanation}
                 </div>
                 <SpeakButton text={cur.explanation} />
@@ -97,18 +128,18 @@ export default function Station1Warmup({ warmup, onComplete }) {
                 <button
                   type="button"
                   onClick={goNext}
-                  className="px-6 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+                  className="px-6 py-2.5 rounded-xl clio-accent-btn text-sm font-bold transition shadow-sm"
                 >
-                  {isLast ? 'Завершити розігрів →' : 'Наступне →'}
+                  {isLast ? 'До Скарбниці Пам’яті →' : 'Наступне →'}
                 </button>
               </div>
             </div>
           )}
         </div>
       ) : (
-        <div className="warm-card p-6 space-y-4">
+        <div className="clio-card p-6 space-y-4">
           <div className="flex items-start justify-between gap-3">
-            <h2 className="font-editorial text-lg font-bold text-stone-900">
+            <h2 className="font-editorial text-lg font-bold">
               Спробуй вгадати з першої підказки!
             </h2>
             <SpeakButton text={(cur.clues || []).slice(0, clueStep).join('. ')} />
@@ -116,9 +147,9 @@ export default function Station1Warmup({ warmup, onComplete }) {
 
           <div className="space-y-2.5">
             {(cur.clues || []).slice(0, clueStep).map((clue, i) => (
-              <div key={i} className="p-4 rounded-2xl bg-[#faf6ef] border border-line flex items-start justify-between gap-3">
-                <div className="text-sm sm:text-base text-stone-800">
-                  <span className="font-bold text-teal-800 mr-2">Підказка {i + 1}:</span>
+              <div key={i} className="clio-card-soft p-4 flex items-start justify-between gap-3">
+                <div className="text-sm sm:text-base">
+                  <span className="font-extrabold mr-2 opacity-75">Підказка {i + 1}:</span>
                   {clue}
                 </div>
                 <SpeakButton text={clue} />
@@ -132,18 +163,21 @@ export default function Station1Warmup({ warmup, onComplete }) {
                 <button
                   type="button"
                   onClick={() => setClueStep((s) => s + 1)}
-                  className="px-4 py-2.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-sm font-bold transition"
+                  className="px-4 py-2.5 rounded-xl clio-card-soft text-sm font-bold transition"
                 >
                   Наступна підказка ({clueStep}/{(cur.clues || []).length})
                 </button>
               ) : (
-                <span className="text-xs text-stone-400">Усі підказки відкрито</span>
+                <span className="text-xs opacity-60">Усі підказки відкрито</span>
               )}
 
               <button
                 type="button"
-                onClick={() => setRevealedAnswer(true)}
-                className="px-5 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+                onClick={() => {
+                  setRevealedAnswer(true);
+                  onHit?.();
+                }}
+                className="px-5 py-2.5 rounded-xl clio-accent-btn text-sm font-bold transition shadow-sm"
               >
                 Показати відповідь
               </button>
@@ -161,9 +195,9 @@ export default function Station1Warmup({ warmup, onComplete }) {
                 <button
                   type="button"
                   onClick={goNext}
-                  className="px-6 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+                  className="px-6 py-2.5 rounded-xl clio-accent-btn text-sm font-bold transition shadow-sm"
                 >
-                  {isLast ? 'Завершити розігрів →' : 'Наступне →'}
+                  {isLast ? 'До Скарбниці Пам’яті →' : 'Наступне →'}
                 </button>
               </div>
             </div>

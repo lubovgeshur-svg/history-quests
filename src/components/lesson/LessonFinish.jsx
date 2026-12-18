@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
+import ClioMascot from '../ClioMascot';
+import { playFanfare } from '../../lib/sfx';
 
 const REFLECTIONS = [
   { key: 'easy', emoji: '🟢', label: 'Легко, можу пояснити другу', cls: 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-950' },
@@ -7,15 +9,19 @@ const REFLECTIONS = [
   { key: 'help', emoji: '🟠', label: 'Потрібна підказка вчителя', cls: 'border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-950' },
 ];
 
-export default function LessonFinish({ title, quizPct, badge, savedReflection, onSelectReflection, onBack }) {
+export default function LessonFinish({ title, quizPct, badge, maxCombo = 0, sfxEnabled = true, savedReflection, onSelectReflection, onBack }) {
   const [picked, setPicked] = useState(savedReflection || null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    playFanfare(sfxEnabled);
     try {
-      confetti({ particleCount: 90, spread: 75, origin: { y: 0.65 } });
+      confetti({ particleCount: 95, spread: 80, origin: { y: 0.62 } });
+      setTimeout(() => {
+        confetti({ particleCount: 55, spread: 100, origin: { y: 0.55 } });
+      }, 320);
     } catch {
-      // Ігноруємо помилки canvas у headless-середовищі
+      // Ігноруємо помилки canvas
     }
   }, []);
 
@@ -27,29 +33,43 @@ export default function LessonFinish({ title, quizPct, badge, savedReflection, o
   }
 
   return (
-    <div className="warm-card p-6 sm:p-8 text-center space-y-6">
-      <div className="space-y-2">
-        <div className="text-5xl">🏆</div>
-        <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-stone-900">
-          Урок пройдено!
-        </h1>
-        <p className="text-sm text-stone-500">{title}</p>
+    <div className="clio-card p-6 sm:p-8 text-center space-y-6">
+      <div className="flex justify-center">
+        <ClioMascot
+          type="owl"
+          mood="celebrate"
+          size={88}
+          compact
+          name="Совеня Кліо"
+          speech="Ура! Усі 4 портали уроку пройдено — пишаюся тобою!"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <h1 className="font-editorial text-2xl sm:text-3xl font-bold">Урок пройдено!</h1>
+        <p className="text-sm opacity-70">{title}</p>
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <div className="px-5 py-3 rounded-2xl bg-[#faf6ef] border border-line">
-          <div className="text-xs text-stone-500">Результат</div>
-          <div className="text-3xl font-extrabold text-teal-900">{quizPct}%</div>
+        <div className="clio-card-soft px-5 py-3">
+          <div className="text-xs opacity-70">Результат</div>
+          <div className="text-3xl font-extrabold">{quizPct}%</div>
         </div>
-        <div className="px-5 py-3 rounded-2xl bg-amber-50 border border-amber-200">
-          <div className="text-xs text-amber-800">Твій мікробейдж</div>
-          <div className="text-base sm:text-lg font-extrabold text-amber-950">{badge}</div>
+        <div className="px-5 py-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 animate-combo shadow-sm">
+          <div className="text-xs text-amber-800 font-semibold">Твій мікробейдж</div>
+          <div className="text-base sm:text-lg font-extrabold">{badge}</div>
         </div>
+        {maxCombo >= 2 && (
+          <div className="px-4 py-3 rounded-2xl bg-orange-50 border border-orange-200 text-orange-900">
+            <div className="text-xs opacity-75">Макс. комбо</div>
+            <div className="text-2xl font-extrabold">🔥 x{maxCombo}</div>
+          </div>
+        )}
       </div>
 
       {/* 1-клікова формувальна рефлексія */}
-      <div className="pt-2 border-t border-line space-y-3 text-left max-w-md mx-auto">
-        <div className="text-sm font-bold text-stone-800 text-center">
+      <div className="pt-3 border-t border-black/10 space-y-3 text-left max-w-md mx-auto">
+        <div className="text-sm font-bold text-center">
           Як тобі сьогоднішня тема? (натисни 1 кнопку)
         </div>
         <div className="space-y-2.5">
@@ -80,7 +100,7 @@ export default function LessonFinish({ title, quizPct, badge, savedReflection, o
         <button
           type="button"
           onClick={onBack}
-          className="px-6 py-3 rounded-2xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition shadow-sm"
+          className="px-6 py-3 rounded-2xl clio-accent-btn text-sm font-bold transition shadow-sm"
         >
           ← Повернутися до карти тем
         </button>
