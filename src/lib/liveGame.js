@@ -10,15 +10,34 @@ export const TEAM_META = {
 
 export const TEAM_IDS = ['red', 'blue', 'green'];
 
-/** Генерує 4-значний PIN живої гри (1000..9999) */
+/** Генерує чистий 4-значний PIN живої гри (1000..9999) без пробілів */
 export function generateLivePin() {
-  return String(Math.floor(1000 + Math.random() * 9000));
+  return String(Math.floor(1000 + Math.random() * 9000)).replace(/\D/g, '').trim();
 }
 
-/** Розбирає маршрути /live/host/:id, /live/join?pin=XXXX, /live/play/:id */
+/** Читає ?pin= або ?code= з window.location.search та резервно з window.location.hash */
+export function getLivePinFromUrl() {
+  try {
+    const searchParams = new URLSearchParams(window.location.search);
+    let raw = searchParams.get('pin') || searchParams.get('code') || '';
+    if (!raw && window.location.hash && window.location.hash.includes('?')) {
+      const hashQuery = window.location.hash.slice(window.location.hash.indexOf('?') + 1);
+      const hashParams = new URLSearchParams(hashQuery);
+      raw = hashParams.get('pin') || hashParams.get('code') || '';
+    }
+    return String(raw).replace(/\D/g, '').trim().slice(0, 4);
+  } catch {
+    return '';
+  }
+}
+
+/** Розбирає маршрути /live/host/:id, /live/join?pin=XXXX (або ?code=XXXX), /live/play/:id */
 export function parseLiveRoute() {
   try {
-    const path = window.location.pathname;
+    const rawPath = window.location.pathname;
+    const hashPath = window.location.hash ? window.location.hash.replace(/^#/, '').split('?')[0] : '';
+    const path = rawPath.startsWith('/live/') ? rawPath : hashPath.startsWith('/live/') ? hashPath : rawPath;
+
     const hostMatch = path.match(/^\/live\/host\/([^/]+)\/?$/);
     if (hostMatch) return { view: 'host', sessionId: decodeURIComponent(hostMatch[1]) };
 
@@ -26,8 +45,7 @@ export function parseLiveRoute() {
     if (playMatch) return { view: 'play', sessionId: decodeURIComponent(playMatch[1]) };
 
     if (path === '/live/join' || path === '/live/join/') {
-      const params = new URLSearchParams(window.location.search);
-      return { view: 'join', pin: (params.get('pin') || '').replace(/\D/g, '').slice(0, 4) };
+      return { view: 'join', pin: getLivePinFromUrl() };
     }
     return null;
   } catch {

@@ -163,7 +163,8 @@ export default function LiveHostPage({ sessionId, onExit }) {
     else if (data) setSession(data);
   }
 
-  const joinUrl = session ? `${window.location.origin}/live/join?pin=${session.pin_code}` : '';
+  const cleanHostPin = session ? String(session.pin_code || '').replace(/\D/g, '').trim() : '';
+  const joinUrl = session ? `${window.location.origin}/live/join?pin=${encodeURIComponent(cleanHostPin)}` : '';
 
   async function copyLink() {
     try {

@@ -258,7 +258,23 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
 
       const qList = extractLiveQuestions(packRow?.pack_json);
       const bossMaxHp = Math.max(5, qList.length) * 100;
-      const pinCode = generateLivePin();
+
+      // Генеруємо унікальний чистий 4-значний PIN серед активних сесій
+      let pinCode = generateLivePin();
+      for (let i = 0; i < 8; i++) {
+        const candidate = generateLivePin();
+        const { data: clash } = await supabase
+          .from('clio_live_sessions')
+          .select('id')
+          .eq('pin_code', candidate)
+          .in('status', ['lobby', 'playing'])
+          .limit(1)
+          .maybeSingle();
+        if (!clash) {
+          pinCode = candidate;
+          break;
+        }
+      }
 
       const { data: liveSession, error: lErr } = await supabase
         .from('clio_live_sessions')
@@ -267,12 +283,12 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
           class_id: liveModalTopic.classId,
           topic_id: liveModalTopic.topicId,
           mode,
-          pin_code: pinCode,
+          pin_code: String(pinCode).replace(/\D/g, '').trim(),
           status: 'lobby',
           boss_max_hp: bossMaxHp,
           boss_hp: bossMaxHp,
         })
-        .select('id')
+        .select('id, pin_code, status')
         .single();
 
       if (lErr) throw lErr;
