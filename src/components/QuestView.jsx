@@ -71,11 +71,13 @@ export default function QuestView({ quest, studentId, onBack }) {
   }
 
   const modules = quest.settings?.modules || {};
+  const moduleSubs = quest.settings?.module_subtitles || {};
+  const sections = quest.settings?.sections || [];
   const tiles = [
-    { key: 'gr1', icon: '🧭', gr: 'ГР1', title: modules['ГР1'] || 'Час і простір', sub: '10 запитань • 2 спроби + бонус', grade: bestGr1 },
-    { key: 'gr2', icon: '🔍', gr: 'ГР2', title: modules['ГР2'] || 'Фактчекінг джерел', sub: 'Знайди 4 фейки з 8 • 2 спроби', grade: bestGr2 },
-    { key: 'gr3', icon: '📜', gr: 'ГР3', title: modules['ГР3'] || 'Історичні кейси', sub: 'Аналіз джерел + коротка відповідь', grade: bestGr3 },
-    { key: 'summative', icon: '🏆', gr: '1–12', title: 'Підсумкова робота', sub: '5 варіантів • 4 блоки (24 бали)', grade: bestSum },
+    { key: 'gr1', icon: '🧭', gr: 'ГР1', title: modules['ГР1'] || 'Час і простір', sub: moduleSubs['ГР1'] || '10 запитань • 2 спроби + бонус', grade: bestGr1 },
+    { key: 'gr2', icon: '🔍', gr: 'ГР2', title: modules['ГР2'] || 'Фактчекінг джерел', sub: moduleSubs['ГР2'] || 'Знайди 4 фейки з 8 • 2 спроби', grade: bestGr2 },
+    { key: 'gr3', icon: '📜', gr: 'ГР3', title: modules['ГР3'] || 'Історичні кейси', sub: moduleSubs['ГР3'] || 'Аналіз джерел + коротка відповідь', grade: bestGr3 },
+    { key: 'summative', icon: '🏆', gr: '1–12', title: 'Підсумкова робота', sub: moduleSubs.summative || '5 варіантів • 4 блоки (24 бали)', grade: bestSum },
   ];
 
   return (
@@ -87,9 +89,31 @@ export default function QuestView({ quest, studentId, onBack }) {
           <img src={quest.cover_url} alt={quest.title} className="w-full h-44 object-cover border-b border-line" />
         )}
         <div className="p-6 space-y-2">
-          <div className="text-xs font-semibold text-teal-800">{quest.grade} клас • {quest.subject}</div>
+          <div className="text-xs font-semibold text-teal-800">
+            {quest.grade} клас • {quest.subject}
+            {quest.settings?.textbook ? ` • ${quest.settings.textbook}` : ''}
+          </div>
           <h1 className="font-editorial text-2xl font-bold text-stone-900">{quest.title}</h1>
           {quest.description && <p className="text-sm text-stone-600 leading-relaxed">{quest.description}</p>}
+          {sections.length > 0 && (
+            <details className="pt-2 text-xs text-stone-600">
+              <summary className="cursor-pointer font-semibold text-teal-800 hover:text-teal-900 select-none">
+                Програма квесту: розділи й параграфи
+              </summary>
+              <div className="mt-2.5 grid sm:grid-cols-2 gap-2.5">
+                {sections.map((sec, idx) => (
+                  <div key={idx} className="p-3 rounded-xl bg-[#faf6ef] border border-line space-y-1">
+                    <div className="font-bold text-stone-800">{sec.section}</div>
+                    <ul className="space-y-0.5 list-disc list-inside text-stone-600">
+                      {(sec.paragraphs || []).map((p, pi) => (
+                        <li key={pi}>{p}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       </div>
 
