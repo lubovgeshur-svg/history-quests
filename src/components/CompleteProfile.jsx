@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-export const CLASSES = ['5', '6', '7', '8', '9', '10', '11'].flatMap((n) => [`${n}-А`, `${n}-Б`, `${n}-В`]);
+export const CLASSES = [
+  ...['5', '6', '7', '8', '9'].flatMap((n) => [`${n}-А`, `${n}-Б`, `${n}-В`]),
+  '10',
+  ...['11'].flatMap((n) => [`${n}-А`, `${n}-Б`, `${n}-В`]),
+];
 
 // Показується один раз після першого входу через Google: уточнюємо ім'я та клас
 export default function CompleteProfile({ profile, onSaved }) {

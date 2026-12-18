@@ -14,9 +14,12 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
   const [b3Marks, setB3Marks] = useState({}); // { [id]: 'true'|'fake' }
   const [b3Fixes, setB3Fixes] = useState({}); // { [id]: origIdx }
   const [b4Ans, setB4Ans] = useState({}); // { [id]: origIdx }
+  const [reflection, setReflection] = useState({}); // { [idx]: text }
   const [checked, setChecked] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const reflectionPrompts = quest.settings?.reflection_prompts || [];
 
   const items = useMemo(
     () => questions.filter((q) => q.stage === 'summative' && q.variant === variant),
@@ -35,6 +38,7 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
     setB3Marks({});
     setB3Fixes({});
     setB4Ans({});
+    setReflection({});
     setChecked(null);
   }, [variant, b2]);
 
@@ -95,7 +99,16 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
         grade12,
         durationSec,
         tabSwitches,
-        details: { track: 'Підсумкова', variant, total24, b1: s1, b2: s2, b3: s3, b4: s4 },
+        details: {
+          track: 'Підсумкова',
+          variant,
+          total24,
+          b1: s1,
+          b2: s2,
+          b3: s3,
+          b4: s4,
+          ...(reflectionPrompts.length > 0 ? { reflection } : {}),
+        },
       });
       setChecked({ keysMap, s1, s2, s3, s4, total24, grade12, saved });
       onComplete(saved);
@@ -241,6 +254,9 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
           const opts = shuffled[q.id] || [];
           return (
             <div key={q.id} className="border-t border-line pt-3 space-y-2">
+              {q.public_extra?.title && (
+                <div className="text-xs font-bold text-teal-800">{q.public_extra.title}</div>
+              )}
               <p className="text-sm font-semibold text-stone-900">{i + 1}. {q.question_text}</p>
               {opts.map((opt) => {
                 const sel = b4Ans[q.id] === opt.origIdx;
@@ -259,6 +275,27 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
           );
         })}
       </section>
+
+      {/* Блок 5: Рефлексія (необов'язковий, якщо задано в налаштуваннях квесту) */}
+      {reflectionPrompts.length > 0 && (
+        <section className="warm-card p-5 space-y-3">
+          <h3 className="font-editorial text-base font-bold text-stone-900">Блок 5. Рефлексія</h3>
+          <p className="text-xs text-stone-500">Короткі відповіді збережуться разом із результатом роботи для вчителя (на бал 1–12 не впливають).</p>
+          {reflectionPrompts.map((prompt, idx) => (
+            <div key={idx} className="border-t border-line pt-3 space-y-1.5">
+              <label className="block text-sm font-medium text-stone-800">{idx + 1}. {prompt}</label>
+              <textarea
+                rows={2}
+                disabled={!!checked}
+                value={reflection[idx] || ''}
+                onChange={(e) => setReflection({ ...reflection, [idx]: e.target.value })}
+                placeholder="Напиши свою думку…"
+                className="w-full px-3.5 py-2 text-sm rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
+              />
+            </div>
+          ))}
+        </section>
+      )}
 
       {!checked && (
         <div className="flex justify-end">

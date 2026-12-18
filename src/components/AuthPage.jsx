@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
-
-const CLASSES = ['5', '6', '7', '8', '9', '10', '11'].flatMap((n) => [`${n}-А`, `${n}-Б`, `${n}-В`]);
+import { CLASSES } from './CompleteProfile';
 
 // Переклад типових помилок Supabase українською
 function ukError(msg = '') {

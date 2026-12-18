@@ -218,7 +218,10 @@ export default function App() {
                 >
                   <div>
                     <div className="font-editorial text-lg font-bold text-stone-900">{q.title}</div>
-                    <div className="text-xs text-stone-500 mb-2">{q.grade} клас • {q.subject}</div>
+                    <div className="text-xs text-stone-500 mb-2">
+                      {q.grade} клас • {q.subject}
+                      {q.settings?.textbook ? ` • ${q.settings.textbook}` : ''}
+                    </div>
                     <p className="text-sm text-stone-600">{q.description}</p>
                   </div>
                   <span className="shrink-0 px-3.5 py-1.5 rounded-xl bg-teal-800 text-white text-xs font-bold">
