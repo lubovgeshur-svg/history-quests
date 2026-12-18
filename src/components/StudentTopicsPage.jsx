@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 export default function StudentTopicsPage({ studentSession, onLogout, onOpenLesson }) {
   const [topics, setTopics] = useState([]);
   const [packIds, setPackIds] = useState(() => new Set());
+  const [progressByTopic, setProgressByTopic] = useState({});
   const [activeTopic, setActiveTopic] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -11,18 +12,35 @@ export default function StudentTopicsPage({ studentSession, onLogout, onOpenLess
   async function loadTopics() {
     setLoading(true);
     setError('');
-    const [tRes, pRes] = await Promise.all([
+    const [tRes, pRes, prRes] = await Promise.all([
       supabase
         .from('clio_topic_access')
-        .select('id, class_id, topic_id, title, sort_order, is_unlocked')
+        .select('id, class_id, topic_id, title, sort_order, is_unlocked, track_level, target_student_ids')
         .eq('class_id', studentSession.classId)
         .order('sort_order', { ascending: true }),
       supabase.from('clio_lesson_packs').select('topic_id'),
+      supabase
+        .from('clio_lesson_progress')
+        .select('topic_id, quiz_score, badge, teacher_badge')
+        .eq('student_id', studentSession.studentId),
     ]);
 
     if (tRes.error) setError(tRes.error.message);
-    setTopics(tRes.data || []);
+    // Адресні призначення: показуємо тему лише якщо для всього класу (null) або в списку є поточний учень
+    const visibleTopics = (tRes.data || []).filter(
+      (t) =>
+        t.target_student_ids === null ||
+        !Array.isArray(t.target_student_ids) ||
+        t.target_student_ids.includes(studentSession.studentId)
+    );
+    const prMap = {};
+    (prRes.data || []).forEach((r) => {
+      prMap[r.topic_id] = r;
+    });
+
+    setTopics(visibleTopics);
     setPackIds(new Set((pRes.data || []).map((p) => p.topic_id)));
+    setProgressByTopic(prMap);
     setLoading(false);
   }
 
@@ -137,28 +155,42 @@ export default function StudentTopicsPage({ studentSession, onLogout, onOpenLess
             ) : (
               <div className="grid sm:grid-cols-2 gap-3.5">
                 {topics.map((topic, index) => {
+                  const prog = progressByTopic[topic.topic_id];
                   if (topic.is_unlocked) {
                     return (
                       <div
                         key={topic.id}
                         className="warm-card p-5 flex flex-col justify-between gap-4 border-teal-200 bg-white hover:border-teal-600 transition"
                       >
-                        <div className="space-y-1.5">
+                        <div className="space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold text-teal-800">Тема {index + 1}</span>
-                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              👁 Відкрито
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {prog?.quiz_score !== null && prog?.quiz_score !== undefined && (
+                                <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-teal-50 text-teal-900 border border-teal-200">
+                                  {prog.quiz_score}%
+                                </span>
+                              )}
+                              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                👁 Відкрито
+                              </span>
+                            </div>
                           </div>
                           <h2 className="font-editorial text-lg font-bold text-stone-900 leading-snug">
                             {topic.title}
                           </h2>
+                          {prog?.teacher_badge && (
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-950">
+                              <span>🏅 Від учителя:</span>
+                              <span>{prog.teacher_badge}</span>
+                            </div>
+                          )}
                         </div>
                         <button
                           type="button"
                           onClick={() => {
                             if (packIds.has(topic.topic_id) && onOpenLesson) {
-                              onOpenLesson(topic.topic_id);
+                              onOpenLesson(topic.topic_id, topic.track_level || 'standard');
                             } else {
                               setActiveTopic(topic);
                             }

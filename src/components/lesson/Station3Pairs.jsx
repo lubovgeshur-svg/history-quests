@@ -11,7 +11,8 @@ function shuffle(arr) {
   return copy;
 }
 
-export default function Station3Pairs({ sequencePairs, combo = 0, onHit, onMiss, onComplete }) {
+export default function Station3Pairs({ sequencePairs, combo = 0, trackLevel = 'standard', onHit, onMiss, onRecordStat, onComplete }) {
+  const isBasic = trackLevel === 'basic';
   const items = sequencePairs?.items || [];
   const isChronology = sequencePairs?.mode === 'chronology';
 
@@ -39,7 +40,15 @@ export default function Station3Pairs({ sequencePairs, combo = 0, onHit, onMiss,
 
   function handleRightClick(rightItem) {
     if (!selectedLeft || matchedIds.includes(rightItem.id)) return;
-    if (selectedLeft === rightItem.id) {
+    const leftItem = items.find((x) => x.id === selectedLeft);
+    const isMistake = selectedLeft !== rightItem.id;
+    onRecordStat?.({
+      station: 'Портал Часу',
+      questionId: leftItem?.id || selectedLeft,
+      questionText: leftItem ? `${leftItem.left} — ${leftItem.right}` : String(selectedLeft),
+      isMistake,
+    });
+    if (!isMistake) {
       setMatchedIds((prev) => [...prev, rightItem.id]);
       setSelectedLeft(null);
       setWrongPair(null);
@@ -142,7 +151,7 @@ export default function Station3Pairs({ sequencePairs, combo = 0, onHit, onMiss,
                     }`}
                   >
                     <span>{matched ? '✓ ' : ''}{it.left}</span>
-                    <SpeakButton text={it.left} />
+                    <SpeakButton highlight={isBasic} text={it.left} />
                   </button>
                 );
               })}
@@ -166,7 +175,7 @@ export default function Station3Pairs({ sequencePairs, combo = 0, onHit, onMiss,
                     }`}
                   >
                     <span>{matched ? '✓ ' : ''}{it.right}</span>
-                    <SpeakButton text={it.right} />
+                    <SpeakButton highlight={isBasic} text={it.right} />
                   </button>
                 );
               })}
@@ -211,7 +220,7 @@ export default function Station3Pairs({ sequencePairs, combo = 0, onHit, onMiss,
                     {orderChecked && <span className="ml-2 text-xs font-mono opacity-70">({it.left})</span>}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    <SpeakButton text={it.right} />
+                    <SpeakButton highlight={isBasic} text={it.right} />
                     <button
                       type="button"
                       disabled={i === 0}

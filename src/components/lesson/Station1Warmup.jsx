@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import SpeakButton from '../SpeakButton';
 import ClioMascot from '../ClioMascot';
+import MediaImage from '../MediaImage';
 
-export default function Station1Warmup({ warmup, combo = 0, onHit, onMiss, onComplete }) {
+export default function Station1Warmup({ warmup, combo = 0, trackLevel = 'standard', onHit, onMiss, onRecordStat, onComplete }) {
+  const isBasic = trackLevel === 'basic';
   const tasks = useMemo(() => {
     const odd = (warmup?.odd_one_out || []).map((t) => ({ kind: 'odd', ...t }));
     const clues = (warmup?.three_clues || []).map((t) => ({ kind: 'clues', ...t }));
@@ -11,7 +13,7 @@ export default function Station1Warmup({ warmup, combo = 0, onHit, onMiss, onCom
 
   const [idx, setIdx] = useState(0);
   const [pickedOdd, setPickedOdd] = useState(null);
-  const [clueStep, setClueStep] = useState(1);
+  const [clueStep, setClueStep] = useState(isBasic ? 2 : 1);
   const [revealedAnswer, setRevealedAnswer] = useState(false);
 
   if (tasks.length === 0) {
@@ -52,7 +54,14 @@ export default function Station1Warmup({ warmup, combo = 0, onHit, onMiss, onCom
   function handlePickOdd(i) {
     if (pickedOdd !== null) return;
     setPickedOdd(i);
-    if (i === cur.oddIndex) onHit?.();
+    const isMistake = i !== cur.oddIndex;
+    onRecordStat?.({
+      station: 'Іскра Мозку',
+      questionId: cur.id || `odd-${idx}`,
+      questionText: `Знайди зайве: ${(cur.items || []).join(', ')}`,
+      isMistake,
+    });
+    if (!isMistake) onHit?.();
     else onMiss?.();
   }
 
@@ -63,7 +72,7 @@ export default function Station1Warmup({ warmup, combo = 0, onHit, onMiss, onCom
     }
     setIdx((i) => i + 1);
     setPickedOdd(null);
-    setClueStep(1);
+    setClueStep(isBasic ? 2 : 1);
     setRevealedAnswer(false);
   }
 
@@ -80,11 +89,12 @@ export default function Station1Warmup({ warmup, combo = 0, onHit, onMiss, onCom
 
       {cur.kind === 'odd' ? (
         <div className="clio-card p-6 space-y-4">
+          <MediaImage src={cur.image_url} alt="Ілюстрація до розігріву" />
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-editorial text-lg font-bold">
               Одне з цих 4 понять — зайве. Яке саме?
             </h2>
-            <SpeakButton text={`Знайди зайве: ${(cur.items || []).join(', ')}`} />
+            <SpeakButton highlight={isBasic} text={`Знайди зайве: ${(cur.items || []).join(', ')}`} />
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
@@ -138,11 +148,12 @@ export default function Station1Warmup({ warmup, combo = 0, onHit, onMiss, onCom
         </div>
       ) : (
         <div className="clio-card p-6 space-y-4">
+          <MediaImage src={cur.image_url} alt="Ілюстрація до підказок" />
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-editorial text-lg font-bold">
               Спробуй вгадати з першої підказки!
             </h2>
-            <SpeakButton text={(cur.clues || []).slice(0, clueStep).join('. ')} />
+            <SpeakButton highlight={isBasic} text={(cur.clues || []).slice(0, clueStep).join('. ')} />
           </div>
 
           <div className="space-y-2.5">

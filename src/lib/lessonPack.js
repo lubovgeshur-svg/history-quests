@@ -25,15 +25,17 @@ export function parseAndValidateLessonPack(rawText) {
   return { ok: true, pack: obj };
 }
 
-/** Розбирає URL /lesson/:topicId?mode=projector */
+/** Розбирає URL /lesson/:topicId?mode=projector&track=basic */
 export function parseLessonRoute() {
   try {
     const m = window.location.pathname.match(/^\/lesson\/([^/]+)\/?$/);
     if (!m) return null;
     const params = new URLSearchParams(window.location.search);
+    const track = params.get('track');
     return {
       topicId: decodeURIComponent(m[1]),
       mode: params.get('mode') === 'projector' ? 'projector' : 'student',
+      trackLevel: ['basic', 'standard', 'pro'].includes(track) ? track : 'standard',
     };
   } catch {
     return null;

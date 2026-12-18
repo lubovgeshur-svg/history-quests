@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import SpeakButton from '../SpeakButton';
 import ClioMascot from '../ClioMascot';
+import MediaImage from '../MediaImage';
 
-export default function Station2Flashcards({ flashcards = [], onHit, onComplete }) {
+export default function Station2Flashcards({ flashcards = [], trackLevel = 'standard', onHit, onComplete }) {
+  const isBasic = trackLevel === 'basic';
   const [queue, setQueue] = useState(() => flashcards.map((_, i) => i));
   const [flipped, setFlipped] = useState(false);
   const [knownCount, setKnownCount] = useState(0);
@@ -116,14 +118,20 @@ export default function Station2Flashcards({ flashcards = [], onHit, onComplete 
               </span>
               <div className="flex items-center gap-2">
                 {card.ref && <span className="text-[11px] opacity-60">{card.ref}</span>}
-                <SpeakButton text={card.front} />
+                <SpeakButton highlight={isBasic} text={card.front} />
               </div>
             </div>
 
-            <div className="py-6 text-center space-y-2 relative z-10">
+            <div className="py-5 text-center space-y-3 relative z-10">
+              <MediaImage src={card.image_url} alt={card.front} maxHeight="max-h-40" />
               <div className="font-editorial text-2xl sm:text-3xl font-bold leading-snug">
                 {card.front}
               </div>
+              {isBasic && card.mnemonic && (
+                <div className="text-xs px-3 py-1 rounded-full bg-amber-50 text-amber-900 inline-block border border-amber-200">
+                  💡 Підказка: {card.mnemonic}
+                </div>
+              )}
               <div className="text-xs opacity-55">Натисни, щоб перевернути ↻</div>
             </div>
 

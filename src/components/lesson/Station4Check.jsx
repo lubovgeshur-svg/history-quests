@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import SpeakButton from '../SpeakButton';
 import ClioMascot from '../ClioMascot';
+import MediaImage from '../MediaImage';
 
-export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 0, onHit, onMiss, onComplete }) {
+export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 0, trackLevel = 'standard', onHit, onMiss, onRecordStat, onComplete }) {
+  const isBasic = trackLevel === 'basic';
+  const isPro = trackLevel === 'pro';
   const [phase, setPhase] = useState(factcheck.length > 0 ? 'fact' : 'quiz');
   const [idx, setIdx] = useState(0);
 
@@ -46,7 +49,14 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
     function pickFact(chosenIsFake) {
       if (answered) return;
       setFactChoice(chosenIsFake);
-      if (chosenIsFake === Boolean(item.isFake)) {
+      const isMistake = chosenIsFake !== Boolean(item.isFake);
+      onRecordStat?.({
+        station: 'Детектор Правди (Фактчекінг)',
+        questionId: item.id || `fact-${idx}`,
+        questionText: item.statement,
+        isMistake,
+      });
+      if (!isMistake) {
         setFactCorrect((c) => c + 1);
         onHit?.();
       } else {
@@ -87,11 +97,12 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
             </div>
           )}
 
+          <MediaImage src={item.image_url} alt="Ілюстрація до фактчекінгу" />
           <div className="flex items-start justify-between gap-3">
             <p className="font-editorial text-lg sm:text-xl font-bold leading-snug pr-4">
               {item.statement}
             </p>
-            <SpeakButton text={item.statement} />
+            <SpeakButton highlight={isBasic} text={item.statement} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -171,7 +182,14 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
   function pickQuiz(i) {
     if (answered) return;
     setQuizChoice(i);
-    if (i === q.correct) {
+    const isMistake = i !== q.correct;
+    onRecordStat?.({
+      station: 'Детектор Правди (Мінітест)',
+      questionId: q.id || `quiz-${idx}`,
+      questionText: q.question,
+      isMistake,
+    });
+    if (!isMistake) {
       setQuizCorrect((c) => c + 1);
       onHit?.();
     } else {
@@ -204,9 +222,10 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
       </div>
 
       <div className="clio-card p-6 space-y-4">
+        <MediaImage src={q.image_url} alt="Ілюстрація до запитання" />
         <div className="flex items-start justify-between gap-3">
           <h2 className="font-editorial text-lg font-bold leading-snug">{q.question}</h2>
-          <SpeakButton text={q.question} />
+          <SpeakButton highlight={isBasic} text={q.question} />
         </div>
 
         <div className="space-y-2.5">
@@ -241,6 +260,11 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
               <div>
                 <strong>{isRight ? '✓ Чудово! ' : 'Пояснення: '}</strong>
                 {q.explanation}
+                {isPro && q.gr && (
+                  <div className="text-xs font-semibold mt-1 opacity-85">
+                    🎯 Профі-фокус: Група результатів {q.gr}
+                  </div>
+                )}
                 {q.ref && <div className="text-[11px] opacity-70 mt-1">{q.ref}</div>}
               </div>
               <SpeakButton text={q.explanation} />

@@ -101,6 +101,7 @@ export default function App() {
       <LessonPage
         topicId={lessonRoute.topicId}
         mode={lessonRoute.mode}
+        trackLevel={lessonRoute.trackLevel}
         studentSession={studentSession}
         onBack={() => navigateTo('/')}
       />
@@ -135,7 +136,9 @@ export default function App() {
         <StudentTopicsPage
           studentSession={studentSession}
           onLogout={handleStudentLogout}
-          onOpenLesson={(tid) => navigateTo(`/lesson/${encodeURIComponent(tid)}`)}
+          onOpenLesson={(tid, track) =>
+            navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
+          }
         />
       );
     }

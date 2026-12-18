@@ -3,9 +3,10 @@ import { supabase } from '../lib/supabase';
 import { riskFlag } from '../lib/grading';
 import { gradeBadgeClass } from '../lib/questUtils';
 import TeacherClassesTab from './TeacherClassesTab';
+import TeacherTrafficLightTab from './TeacherTrafficLightTab';
 
 export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest, onOpenProjector }) {
-  const [tab, setTab] = useState('classes'); // 'classes' | 'quests'
+  const [tab, setTab] = useState('classes'); // 'classes' | 'traffic' | 'quests'
   const [attempts, setAttempts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -58,7 +59,7 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
       </div>
 
       {/* Вкладки кабінету вчителя */}
-      <div className="inline-flex p-1 rounded-2xl bg-[#efe7da] gap-1">
+      <div className="inline-flex flex-wrap p-1 rounded-2xl bg-[#efe7da] gap-1">
         <button
           type="button"
           onClick={() => setTab('classes')}
@@ -67,6 +68,15 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
           }`}
         >
           🏫 Мої класи та доступи
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('traffic')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+            tab === 'traffic' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
+          }`}
+        >
+          📊 Світлофор класу
         </button>
         <button
           type="button"
@@ -81,6 +91,8 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
 
       {tab === 'classes' ? (
         <TeacherClassesTab teacherId={teacherId} onOpenProjector={onOpenProjector} />
+      ) : tab === 'traffic' ? (
+        <TeacherTrafficLightTab teacherId={teacherId} />
       ) : (
         <>
 

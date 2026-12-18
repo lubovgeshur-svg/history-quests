@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { stopSpeaking, toggleSpeak } from '../lib/speech';
 
-export default function SpeakButton({ text, size = 'sm', className = '' }) {
+export default function SpeakButton({ text, size = 'sm', highlight = false, className = '' }) {
   const [speaking, setSpeaking] = useState(false);
 
   useEffect(() => () => stopSpeaking(), []);
@@ -23,7 +23,9 @@ export default function SpeakButton({ text, size = 'sm', className = '' }) {
       className={`inline-flex items-center justify-center shrink-0 border transition ${sizeCls} ${
         speaking
           ? 'bg-teal-800 border-teal-800 text-white'
-          : 'bg-[#f5efe6] border-line text-stone-700 hover:bg-[#e7e0d4]'
+          : highlight
+            ? 'bg-amber-100 border-amber-400 text-amber-950 ring-2 ring-amber-300/70'
+            : 'bg-[#f5efe6] border-line text-stone-700 hover:bg-[#e7e0d4]'
       } ${className}`}
     >
       {speaking ? '⏹' : '🔊'}

@@ -3,6 +3,10 @@ import { supabase } from '../lib/supabase';
 import { CLIO_SUBJECTS, generateJoinCode } from '../lib/clioSession';
 import { parseAndValidateLessonPack } from '../lib/lessonPack';
 import ProjectorQrModal from './ProjectorQrModal';
+import TopicAccessModal from './TopicAccessModal';
+import LessonMediaModal from './LessonMediaModal';
+
+const TRACK_LABELS = { basic: 'Базовий', standard: 'Стандарт', pro: 'Профі' };
 
 export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
   const [classes, setClasses] = useState([]);
@@ -26,6 +30,8 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
   const [uploadingJson, setUploadingJson] = useState(false);
   const [confirmDeleteStudent, setConfirmDeleteStudent] = useState(null);
   const [confirmDeleteTopic, setConfirmDeleteTopic] = useState(null);
+  const [accessModalTopic, setAccessModalTopic] = useState(null); // { topic, students }
+  const [mediaModalTopic, setMediaModalTopic] = useState(null); // { topicId, title }
   const [qrClass, setQrClass] = useState(null);
 
   function flashNotice(text) {
@@ -58,7 +64,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
       const [tRes, sRes, pRes] = await Promise.all([
         supabase
           .from('clio_topic_access')
-          .select('id, class_id, topic_id, title, sort_order, is_unlocked')
+          .select('id, class_id, topic_id, title, sort_order, is_unlocked, track_level, target_student_ids')
           .in('class_id', ids)
           .order('sort_order', { ascending: true }),
         supabase
@@ -550,9 +556,37 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
                               <span className="text-stone-400 mr-1.5">{topic.sort_order}.</span>
                               {topic.title}
                             </div>
-                            <div className="text-[11px] font-mono text-stone-400">{topic.topic_id}</div>
+                            <div className="text-[11px] font-mono text-stone-400 flex flex-wrap items-center gap-1.5">
+                              <span>{topic.topic_id}</span>
+                              {topic.track_level && topic.track_level !== 'standard' && (
+                                <span className="font-sans px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-semibold">
+                                  {TRACK_LABELS[topic.track_level] || topic.track_level}
+                                </span>
+                              )}
+                              {Array.isArray(topic.target_student_ids) && (
+                                <span className="font-sans px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-semibold">
+                                  🎯 Учнів: {topic.target_student_ids.length}
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setAccessModalTopic({ topic, students })}
+                              className="px-2.5 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-700 text-xs font-bold transition"
+                            >
+                              ⚙️ Доступ
+                            </button>
+                            {packTopicIds.has(topic.topic_id) && (
+                              <button
+                                type="button"
+                                onClick={() => setMediaModalTopic({ topicId: topic.topic_id, title: topic.title })}
+                                className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 text-xs font-bold transition"
+                              >
+                                🖼️ Додати фото
+                              </button>
+                            )}
                             {packTopicIds.has(topic.topic_id) && onOpenProjector && (
                               <button
                                 type="button"
@@ -680,6 +714,32 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
       )}
 
       {qrClass && <ProjectorQrModal cls={qrClass} onClose={() => setQrClass(null)} />}
+
+      {accessModalTopic && (
+        <TopicAccessModal
+          topic={accessModalTopic.topic}
+          students={accessModalTopic.students}
+          onSaved={(updated) => {
+            setTopicsByClass((prev) => ({
+              ...prev,
+              [updated.class_id]: (prev[updated.class_id] || []).map((t) =>
+                t.id === updated.id ? updated : t
+              ),
+            }));
+            setAccessModalTopic(null);
+            flashNotice(`Налаштування доступу для «${updated.title}» збережено.`);
+          }}
+          onClose={() => setAccessModalTopic(null)}
+        />
+      )}
+
+      {mediaModalTopic && (
+        <LessonMediaModal
+          topicId={mediaModalTopic.topicId}
+          topicTitle={mediaModalTopic.title}
+          onClose={() => setMediaModalTopic(null)}
+        />
+      )}
 
       {/* Модальне вікно завантаження JSON-уроку */}
       {jsonModalClass && (

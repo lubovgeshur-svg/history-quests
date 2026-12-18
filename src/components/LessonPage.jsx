@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { pickEffortBadge } from '../lib/lessonPack';
 import { loadSkin, saveSkin, SKINS, STATION_META } from '../lib/clioTheme';
 import { loadSfxEnabled, playDing, playSoftMiss, saveSfxEnabled } from '../lib/sfx';
+import { recordQuestionStat } from '../lib/questionStats';
 import Station1Warmup from './lesson/Station1Warmup';
 import Station2Flashcards from './lesson/Station2Flashcards';
 import Station3Pairs from './lesson/Station3Pairs';
@@ -11,7 +12,7 @@ import LessonFinish from './lesson/LessonFinish';
 import ProjectorLessonView from './lesson/ProjectorLessonView';
 import SnowOverlay from './lesson/SkinEffects';
 
-export default function LessonPage({ topicId, mode = 'student', studentSession, onBack }) {
+export default function LessonPage({ topicId, mode = 'student', trackLevel = 'standard', studentSession, onBack }) {
   const [pack, setPack] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -78,6 +79,15 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
   function handleMiss() {
     playSoftMiss(sfxEnabled);
     setCombo(0);
+  }
+
+  function handleRecordStat(stat) {
+    if (mode === 'projector' || !studentSession?.classId) return;
+    recordQuestionStat({
+      classId: studentSession.classId,
+      topicId,
+      ...stat,
+    });
   }
 
   async function persistProgress(nextCompleted, nextStats) {
@@ -291,14 +301,17 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
           <Station1Warmup
             warmup={pack.warmup}
             combo={combo}
+            trackLevel={trackLevel}
             onHit={handleHit}
             onMiss={handleMiss}
+            onRecordStat={handleRecordStat}
             onComplete={() => markStationDone(1)}
           />
         )}
         {station === 2 && (
           <Station2Flashcards
             flashcards={pack.flashcards}
+            trackLevel={trackLevel}
             onHit={handleHit}
             onComplete={({ retries }) => markStationDone(2, { flashcardsRetries: retries })}
           />
@@ -307,8 +320,10 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
           <Station3Pairs
             sequencePairs={pack.sequence_pairs}
             combo={combo}
+            trackLevel={trackLevel}
             onHit={handleHit}
             onMiss={handleMiss}
+            onRecordStat={handleRecordStat}
             onComplete={({ perfect }) => markStationDone(3, { pairsPerfect: perfect })}
           />
         )}
@@ -317,8 +332,10 @@ export default function LessonPage({ topicId, mode = 'student', studentSession, 
             factcheck={pack.factcheck}
             quickQuiz={pack.quick_quiz}
             combo={combo}
+            trackLevel={trackLevel}
             onHit={handleHit}
             onMiss={handleMiss}
+            onRecordStat={handleRecordStat}
             onComplete={({ quizPct, factPerfect }) => markStationDone(4, { quizPct, factPerfect })}
           />
         )}

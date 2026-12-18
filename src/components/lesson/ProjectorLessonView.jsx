@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import SpeakButton from '../SpeakButton';
 import ClioMascot from '../ClioMascot';
+import MediaImage from '../MediaImage';
 import SnowOverlay from './SkinEffects';
 import { SKINS, STATION_META } from '../../lib/clioTheme';
 
@@ -189,6 +190,10 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
               </span>
               <span className="text-stone-500">{safeIdx + 1} / {slides.length}</span>
             </div>
+
+            {cur.image_url && (
+              <MediaImage src={cur.image_url} alt="Ілюстрація уроку" maxHeight="max-h-64" />
+            )}
 
             {cur.kind === 'odd' && (
               <div className="space-y-6">
