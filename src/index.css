@@ -6,3 +6,13 @@
   @apply bg-white border border-line rounded-2xl;
   box-shadow: 0 2px 12px -4px rgba(68, 52, 32, 0.06);
 }
+
+@keyframes softShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+.animate-shake {
+  animation: softShake 0.28s ease-in-out;
+}

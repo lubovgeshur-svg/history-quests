@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-export default function StudentTopicsPage({ studentSession, onLogout }) {
+export default function StudentTopicsPage({ studentSession, onLogout, onOpenLesson }) {
   const [topics, setTopics] = useState([]);
+  const [packIds, setPackIds] = useState(() => new Set());
   const [activeTopic, setActiveTopic] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -10,14 +11,18 @@ export default function StudentTopicsPage({ studentSession, onLogout }) {
   async function loadTopics() {
     setLoading(true);
     setError('');
-    const { data, error: err } = await supabase
-      .from('clio_topic_access')
-      .select('id, class_id, topic_id, title, sort_order, is_unlocked')
-      .eq('class_id', studentSession.classId)
-      .order('sort_order', { ascending: true });
+    const [tRes, pRes] = await Promise.all([
+      supabase
+        .from('clio_topic_access')
+        .select('id, class_id, topic_id, title, sort_order, is_unlocked')
+        .eq('class_id', studentSession.classId)
+        .order('sort_order', { ascending: true }),
+      supabase.from('clio_lesson_packs').select('topic_id'),
+    ]);
 
-    if (err) setError(err.message);
-    setTopics(data || []);
+    if (tRes.error) setError(tRes.error.message);
+    setTopics(tRes.data || []);
+    setPackIds(new Set((pRes.data || []).map((p) => p.topic_id)));
     setLoading(false);
   }
 
@@ -151,7 +156,13 @@ export default function StudentTopicsPage({ studentSession, onLogout }) {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setActiveTopic(topic)}
+                          onClick={() => {
+                            if (packIds.has(topic.topic_id) && onOpenLesson) {
+                              onOpenLesson(topic.topic_id);
+                            } else {
+                              setActiveTopic(topic);
+                            }
+                          }}
                           className="w-full py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition shadow-sm"
                         >
                           Почати →

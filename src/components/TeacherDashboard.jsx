@@ -4,7 +4,7 @@ import { riskFlag } from '../lib/grading';
 import { gradeBadgeClass } from '../lib/questUtils';
 import TeacherClassesTab from './TeacherClassesTab';
 
-export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest }) {
+export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest, onOpenProjector }) {
   const [tab, setTab] = useState('classes'); // 'classes' | 'quests'
   const [attempts, setAttempts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -80,7 +80,7 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
       </div>
 
       {tab === 'classes' ? (
-        <TeacherClassesTab teacherId={teacherId} />
+        <TeacherClassesTab teacherId={teacherId} onOpenProjector={onOpenProjector} />
       ) : (
         <>
 

@@ -7,7 +7,9 @@ import TeacherDashboard from './components/TeacherDashboard';
 import QuestEditor from './components/QuestEditor';
 import StudentJoinPage from './components/StudentJoinPage';
 import StudentTopicsPage from './components/StudentTopicsPage';
+import LessonPage from './components/LessonPage';
 import { clearStudentSession, getCodeFromUrl, loadStudentSession } from './lib/clioSession';
+import { parseLessonRoute } from './lib/lessonPack';
 
 function isJoinRoute() {
   return window.location.pathname === '/join' || Boolean(getCodeFromUrl());
@@ -17,6 +19,7 @@ export default function App() {
   const [session, setSession] = useState(undefined); // undefined = ще перевіряємо
   const [studentSession, setStudentSession] = useState(() => loadStudentSession());
   const [joinView, setJoinView] = useState(() => isJoinRoute());
+  const [lessonRoute, setLessonRoute] = useState(() => parseLessonRoute());
   const [teacherAuthView, setTeacherAuthView] = useState(false);
   const [profile, setProfile] = useState(null);
   const [quests, setQuests] = useState([]);
@@ -59,7 +62,10 @@ export default function App() {
   }
 
   useEffect(() => {
-    const onPop = () => setJoinView(isJoinRoute());
+    const onPop = () => {
+      setJoinView(isJoinRoute());
+      setLessonRoute(parseLessonRoute());
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -71,6 +77,7 @@ export default function App() {
       // Ігноруємо обмеження history API
     }
     setJoinView(path.startsWith('/join'));
+    setLessonRoute(parseLessonRoute());
   }
 
   function handleStudentJoined(data) {
@@ -87,6 +94,18 @@ export default function App() {
   }
 
   if (session === undefined) return <p className="p-6 text-stone-500">Завантаження…</p>;
+
+  // Маршрут інтерактивного уроку: /lesson/:topicId або /lesson/:topicId?mode=projector
+  if (lessonRoute) {
+    return (
+      <LessonPage
+        topicId={lessonRoute.topicId}
+        mode={lessonRoute.mode}
+        studentSession={studentSession}
+        onBack={() => navigateTo('/')}
+      />
+    );
+  }
 
   // Якщо користувач не ввійшов через Supabase Auth:
   if (!session) {
@@ -112,7 +131,13 @@ export default function App() {
       );
     }
     if (studentSession) {
-      return <StudentTopicsPage studentSession={studentSession} onLogout={handleStudentLogout} />;
+      return (
+        <StudentTopicsPage
+          studentSession={studentSession}
+          onLogout={handleStudentLogout}
+          onOpenLesson={(tid) => navigateTo(`/lesson/${encodeURIComponent(tid)}`)}
+        />
+      );
     }
     return <AuthPage onGoJoin={() => navigateTo('/join')} />;
   }
@@ -184,6 +209,7 @@ export default function App() {
             onOpenQuest={setSelectedQuest}
             onEditQuest={(q) => setEditingQuest(q)}
             onCreateQuest={() => setEditingQuest(null)}
+            onOpenProjector={(tid) => navigateTo(`/lesson/${encodeURIComponent(tid)}?mode=projector`)}
           />
         ) : (
           <>

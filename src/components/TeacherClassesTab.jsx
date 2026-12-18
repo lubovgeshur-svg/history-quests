@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { CLIO_SUBJECTS, generateJoinCode } from '../lib/clioSession';
+import { parseAndValidateLessonPack } from '../lib/lessonPack';
 import ProjectorQrModal from './ProjectorQrModal';
 
-export default function TeacherClassesTab({ teacherId }) {
+export default function TeacherClassesTab({ teacherId, onOpenProjector }) {
   const [classes, setClasses] = useState([]);
   const [topicsByClass, setTopicsByClass] = useState({});
   const [studentsByClass, setStudentsByClass] = useState({});
+  const [packTopicIds, setPackTopicIds] = useState(() => new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -15,9 +17,13 @@ export default function TeacherClassesTab({ teacherId }) {
   const [newClass, setNewClass] = useState({ name: '6 клас', grade: 6, subject: CLIO_SUBJECTS[0] });
   const [creatingClass, setCreatingClass] = useState(false);
 
-  // Стан для кожного класу (форма додавання теми, inline-підтвердження)
+  // Стан для кожного класу (форма додавання теми, inline-підтвердження, завантаження JSON)
   const [addingTopicFor, setAddingTopicFor] = useState(null);
   const [topicForm, setTopicForm] = useState({ topic_id: '', title: '', sort_order: 1 });
+  const [jsonModalClass, setJsonModalClass] = useState(null);
+  const [jsonText, setJsonText] = useState('');
+  const [jsonError, setJsonError] = useState('');
+  const [uploadingJson, setUploadingJson] = useState(false);
   const [confirmDeleteStudent, setConfirmDeleteStudent] = useState(null);
   const [confirmDeleteTopic, setConfirmDeleteTopic] = useState(null);
   const [qrClass, setQrClass] = useState(null);
@@ -49,7 +55,7 @@ export default function TeacherClassesTab({ teacherId }) {
       }
 
       const ids = list.map((c) => c.id);
-      const [tRes, sRes] = await Promise.all([
+      const [tRes, sRes, pRes] = await Promise.all([
         supabase
           .from('clio_topic_access')
           .select('id, class_id, topic_id, title, sort_order, is_unlocked')
@@ -60,6 +66,7 @@ export default function TeacherClassesTab({ teacherId }) {
           .select('id, class_id, display_name, emoji_pin')
           .in('class_id', ids)
           .order('display_name', { ascending: true }),
+        supabase.from('clio_lesson_packs').select('topic_id'),
       ]);
 
       if (tRes.error) throw tRes.error;
@@ -78,6 +85,7 @@ export default function TeacherClassesTab({ teacherId }) {
 
       setTopicsByClass(tMap);
       setStudentsByClass(sMap);
+      setPackTopicIds(new Set((pRes.data || []).map((p) => p.topic_id)));
     } catch (e) {
       setError(e.message || 'Не вдалося завантажити класи.');
     } finally {
@@ -147,6 +155,84 @@ export default function TeacherClassesTab({ teacherId }) {
       flashNotice(`Код класу «${cls.name}» оновлено: ${nextCode}`);
     } catch (e) {
       setError(e.message || 'Не вдалося змінити код класу.');
+    }
+  }
+
+  async function handleJsonFilePick(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const content = await file.text();
+      setJsonText(content);
+      setJsonError('');
+    } catch {
+      setJsonError('Не вдалося прочитати файл.');
+    }
+  }
+
+  async function handleUploadJsonPack(e) {
+    e.preventDefault();
+    if (!jsonModalClass) return;
+    setJsonError('');
+    const validated = parseAndValidateLessonPack(jsonText);
+    if (!validated.ok) {
+      setJsonError(validated.error);
+      return;
+    }
+    const { pack } = validated;
+    const topicId = String(pack.meta.id).trim();
+    const title = String(pack.meta.title).trim();
+
+    setUploadingJson(true);
+    try {
+      const { error: packErr } = await supabase
+        .from('clio_lesson_packs')
+        .upsert(
+          {
+            topic_id: topicId,
+            title,
+            grade: pack.meta.grade ?? jsonModalClass.grade,
+            subject: pack.meta.subject ?? jsonModalClass.subject,
+            pack_json: pack,
+          },
+          { onConflict: 'topic_id' }
+        );
+
+      if (packErr) throw packErr;
+
+      // Автоматично додаємо тему в clio_topic_access для цього класу (якщо ще немає)
+      const existingTopics = topicsByClass[jsonModalClass.id] || [];
+      const alreadyExists = existingTopics.some((t) => t.topic_id === topicId);
+      if (!alreadyExists) {
+        const { data: addedTopic, error: topicErr } = await supabase
+          .from('clio_topic_access')
+          .insert({
+            class_id: jsonModalClass.id,
+            topic_id: topicId,
+            title,
+            sort_order: existingTopics.length + 1,
+            is_unlocked: false,
+          })
+          .select('id, class_id, topic_id, title, sort_order, is_unlocked')
+          .single();
+
+        if (topicErr) throw topicErr;
+        setTopicsByClass((prev) => ({
+          ...prev,
+          [jsonModalClass.id]: [...(prev[jsonModalClass.id] || []), addedTopic].sort(
+            (a, b) => a.sort_order - b.sort_order
+          ),
+        }));
+      }
+
+      setPackTopicIds((prev) => new Set([...prev, topicId]));
+      setJsonModalClass(null);
+      setJsonText('');
+      flashNotice(`JSON-урок «${title}» завантажено (тема поки закрита — відкрийте на уроці).`);
+    } catch (err) {
+      setJsonError(err.message || 'Не вдалося зберегти JSON-урок.');
+    } finally {
+      setUploadingJson(false);
     }
   }
 
@@ -372,26 +458,39 @@ export default function TeacherClassesTab({ teacherId }) {
 
                 {/* Теми класу */}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-sm font-bold text-stone-800">Теми та доступи ({topics.length})</h4>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (addingTopicFor === cls.id) {
-                          setAddingTopicFor(null);
-                        } else {
-                          setAddingTopicFor(cls.id);
-                          setTopicForm({
-                            topic_id: `topic-${cls.grade}-${topics.length + 1}`,
-                            title: '',
-                            sort_order: topics.length + 1,
-                          });
-                        }
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-bold transition"
-                    >
-                      {addingTopicFor === cls.id ? 'Скасувати' : '+ Додати тему'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setJsonModalClass(cls);
+                          setJsonText('');
+                          setJsonError('');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold transition shadow-sm"
+                      >
+                        + Завантажити JSON-урок
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (addingTopicFor === cls.id) {
+                            setAddingTopicFor(null);
+                          } else {
+                            setAddingTopicFor(cls.id);
+                            setTopicForm({
+                              topic_id: `topic-${cls.grade}-${topics.length + 1}`,
+                              title: '',
+                              sort_order: topics.length + 1,
+                            });
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-bold transition"
+                      >
+                        {addingTopicFor === cls.id ? 'Скасувати' : '+ Додати тему'}
+                      </button>
+                    </div>
                   </div>
 
                   {addingTopicFor === cls.id && (
@@ -453,7 +552,16 @@ export default function TeacherClassesTab({ teacherId }) {
                             </div>
                             <div className="text-[11px] font-mono text-stone-400">{topic.topic_id}</div>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {packTopicIds.has(topic.topic_id) && onOpenProjector && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenProjector(topic.topic_id)}
+                                className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-bold transition"
+                              >
+                                🖥️ На проєктор (16:9)
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => toggleTopicUnlock(topic)}
@@ -572,6 +680,90 @@ export default function TeacherClassesTab({ teacherId }) {
       )}
 
       {qrClass && <ProjectorQrModal cls={qrClass} onClose={() => setQrClass(null)} />}
+
+      {/* Модальне вікно завантаження JSON-уроку */}
+      {jsonModalClass && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleUploadJsonPack}
+            className="bg-[#fffdf9] rounded-3xl border border-line shadow-2xl max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-editorial text-lg font-bold text-stone-900">
+                  Завантажити JSON-урок
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Клас: {jsonModalClass.name} ({jsonModalClass.subject})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setJsonModalClass(null)}
+                className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-stone-600">
+                Виберіть .json файл із комп’ютера:
+              </label>
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleJsonFilePick}
+                className="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:bg-[#f5efe6] file:text-stone-800 file:font-bold hover:file:bg-[#e7e0d4]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-stone-600">
+                Або вставте JSON-текст пакета:
+              </label>
+              <textarea
+                rows={8}
+                required
+                value={jsonText}
+                onChange={(e) => {
+                  setJsonText(e.target.value);
+                  setJsonError('');
+                }}
+                placeholder='{"meta":{"id":"hist6-p1","title":"..."},"warmup":{...},...}'
+                className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+              />
+            </div>
+
+            {jsonError && (
+              <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
+                {jsonError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setJsonModalClass(null)}
+                className="px-4 py-2 rounded-xl bg-white border border-line text-xs font-semibold text-stone-700"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                disabled={uploadingJson}
+                className="px-5 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white text-xs font-bold"
+              >
+                {uploadingJson ? 'Зберігаємо…' : 'Зберегти урок у клас'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
