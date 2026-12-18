@@ -5,9 +5,19 @@ import CompleteProfile from './components/CompleteProfile';
 import QuestView from './components/QuestView';
 import TeacherDashboard from './components/TeacherDashboard';
 import QuestEditor from './components/QuestEditor';
+import StudentJoinPage from './components/StudentJoinPage';
+import StudentTopicsPage from './components/StudentTopicsPage';
+import { clearStudentSession, getCodeFromUrl, loadStudentSession } from './lib/clioSession';
+
+function isJoinRoute() {
+  return window.location.pathname === '/join' || Boolean(getCodeFromUrl());
+}
 
 export default function App() {
   const [session, setSession] = useState(undefined); // undefined = ще перевіряємо
+  const [studentSession, setStudentSession] = useState(() => loadStudentSession());
+  const [joinView, setJoinView] = useState(() => isJoinRoute());
+  const [teacherAuthView, setTeacherAuthView] = useState(false);
   const [profile, setProfile] = useState(null);
   const [quests, setQuests] = useState([]);
   const [selectedQuest, setSelectedQuest] = useState(null);
@@ -48,8 +58,64 @@ export default function App() {
     setQuests((prev) => prev.map((x) => (x.id === quest.id ? data : x)));
   }
 
+  useEffect(() => {
+    const onPop = () => setJoinView(isJoinRoute());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  function navigateTo(path) {
+    try {
+      window.history.pushState({}, '', path);
+    } catch {
+      // Ігноруємо обмеження history API
+    }
+    setJoinView(path.startsWith('/join'));
+  }
+
+  function handleStudentJoined(data) {
+    setStudentSession(data);
+    setTeacherAuthView(false);
+    navigateTo('/');
+  }
+
+  function handleStudentLogout() {
+    clearStudentSession();
+    setStudentSession(null);
+    setTeacherAuthView(false);
+    navigateTo('/join');
+  }
+
   if (session === undefined) return <p className="p-6 text-stone-500">Завантаження…</p>;
-  if (!session) return <AuthPage />;
+
+  // Якщо користувач не ввійшов через Supabase Auth:
+  if (!session) {
+    if (teacherAuthView) {
+      return (
+        <AuthPage
+          onGoJoin={() => {
+            setTeacherAuthView(false);
+            navigateTo('/join');
+          }}
+        />
+      );
+    }
+    if (joinView) {
+      return (
+        <StudentJoinPage
+          onJoined={handleStudentJoined}
+          onTeacherLogin={() => {
+            setTeacherAuthView(true);
+            navigateTo('/');
+          }}
+        />
+      );
+    }
+    if (studentSession) {
+      return <StudentTopicsPage studentSession={studentSession} onLogout={handleStudentLogout} />;
+    }
+    return <AuthPage onGoJoin={() => navigateTo('/join')} />;
+  }
 
   const isTeacher = profile?.role === 'teacher';
 
@@ -112,6 +178,7 @@ export default function App() {
           <QuestView quest={selectedQuest} studentId={session.user.id} onBack={() => setSelectedQuest(null)} />
         ) : isTeacher ? (
           <TeacherDashboard
+            teacherId={session.user.id}
             quests={quests}
             onToggleQuest={toggleQuestActive}
             onOpenQuest={setSelectedQuest}

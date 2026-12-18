@@ -13,7 +13,7 @@ function ukError(msg = '') {
   return msg;
 }
 
-export default function AuthPage() {
+export default function AuthPage({ onGoJoin }) {
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
   const [form, setForm] = useState({ fullName: '', className: '9-А', email: '', password: '' });
   const [busy, setBusy] = useState(false);
@@ -67,6 +67,22 @@ export default function AuthPage() {
         </div>
 
         <div className="warm-card p-6 space-y-4">
+          {onGoJoin && (
+            <>
+              <button
+                type="button"
+                onClick={onGoJoin}
+                className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-sm font-extrabold flex items-center justify-center gap-2 transition shadow-sm"
+              >
+                <span>🎓</span>
+                <span>Я учень — увійти за кодом класу</span>
+              </button>
+              <div className="flex items-center gap-3 text-[11px] text-stone-400">
+                <div className="flex-1 h-px bg-line" /> вхід для вчителя <div className="flex-1 h-px bg-line" />
+              </div>
+            </>
+          )}
+
           <button
             type="button"
             onClick={signInWithGoogle}

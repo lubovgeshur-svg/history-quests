@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { riskFlag } from '../lib/grading';
 import { gradeBadgeClass } from '../lib/questUtils';
+import TeacherClassesTab from './TeacherClassesTab';
 
-export default function TeacherDashboard({ quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest }) {
+export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest }) {
+  const [tab, setTab] = useState('classes'); // 'classes' | 'quests'
   const [attempts, setAttempts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -48,10 +50,39 @@ export default function TeacherDashboard({ quests, onToggleQuest, onOpenQuest, o
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-editorial text-2xl font-bold text-stone-900">Кабінет учителя</h1>
-        <button onClick={loadAttempts} className="px-3.5 py-1.5 rounded-xl bg-white border border-line hover:bg-[#f5efe6] text-xs font-semibold">
-          ↻ Оновити результати
+        {tab === 'quests' && (
+          <button onClick={loadAttempts} className="px-3.5 py-1.5 rounded-xl bg-white border border-line hover:bg-[#f5efe6] text-xs font-semibold">
+            ↻ Оновити результати
+          </button>
+        )}
+      </div>
+
+      {/* Вкладки кабінету вчителя */}
+      <div className="inline-flex p-1 rounded-2xl bg-[#efe7da] gap-1">
+        <button
+          type="button"
+          onClick={() => setTab('classes')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+            tab === 'classes' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
+          }`}
+        >
+          🏫 Мої класи та доступи
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('quests')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+            tab === 'quests' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
+          }`}
+        >
+          🧭 Квести та оцінки
         </button>
       </div>
+
+      {tab === 'classes' ? (
+        <TeacherClassesTab teacherId={teacherId} />
+      ) : (
+        <>
 
       {/* Статистика */}
       <div className="grid grid-cols-3 gap-3">
@@ -185,6 +216,8 @@ export default function TeacherDashboard({ quests, onToggleQuest, onOpenQuest, o
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }
