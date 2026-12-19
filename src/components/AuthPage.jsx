@@ -12,7 +12,7 @@ function ukError(msg = '') {
   return msg;
 }
 
-export default function AuthPage({ onGoJoin }) {
+export default function AuthPage({ onGoJoin, onGoNmt }) {
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
   const [form, setForm] = useState({ fullName: '', className: '9-А', email: '', password: '' });
   const [busy, setBusy] = useState(false);
@@ -76,6 +76,15 @@ export default function AuthPage({ onGoJoin }) {
                 <span>🎓</span>
                 <span>Я учень — увійти за кодом класу</span>
               </button>
+              {onGoNmt && (
+                <button
+                  type="button"
+                  onClick={onGoNmt}
+                  className="w-full py-2.5 px-3 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition"
+                >
+                  <span>⚡ Відкрита діагностика НМТ-2027 (без коду)</span>
+                </button>
+              )}
               <div className="flex items-center gap-3 text-[11px] text-stone-400">
                 <div className="flex-1 h-px bg-line" /> вхід для вчителя <div className="flex-1 h-px bg-line" />
               </div>

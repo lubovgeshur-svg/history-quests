@@ -11,6 +11,7 @@ import LessonPage from './components/LessonPage';
 import LiveHostPage from './components/live/LiveHostPage';
 import LiveJoinPage from './components/live/LiveJoinPage';
 import LivePlayPage from './components/live/LivePlayPage';
+import NmtDiagnosticPage from './pages/NmtDiagnosticPage';
 import { clearStudentSession, getCodeFromUrl, loadStudentSession } from './lib/clioSession';
 import { parseLessonRoute } from './lib/lessonPack';
 import { parseLiveRoute } from './lib/liveGame';
@@ -19,10 +20,16 @@ function isJoinRoute() {
   return window.location.pathname === '/join' || Boolean(getCodeFromUrl());
 }
 
+function isNmtRoute() {
+  const p = window.location.pathname;
+  return p === '/nmt-2027' || p === '/nmt-2027/';
+}
+
 export default function App() {
   const [session, setSession] = useState(undefined); // undefined = ще перевіряємо
   const [studentSession, setStudentSession] = useState(() => loadStudentSession());
   const [joinView, setJoinView] = useState(() => isJoinRoute());
+  const [nmtView, setNmtView] = useState(() => isNmtRoute());
   const [lessonRoute, setLessonRoute] = useState(() => parseLessonRoute());
   const [liveRoute, setLiveRoute] = useState(() => parseLiveRoute());
   const [teacherAuthView, setTeacherAuthView] = useState(false);
@@ -69,6 +76,7 @@ export default function App() {
   useEffect(() => {
     const onPop = () => {
       setJoinView(isJoinRoute());
+      setNmtView(isNmtRoute());
       setLessonRoute(parseLessonRoute());
       setLiveRoute(parseLiveRoute());
     };
@@ -83,6 +91,7 @@ export default function App() {
       // Ігноруємо обмеження history API
     }
     setJoinView(path.startsWith('/join'));
+    setNmtView(path === '/nmt-2027' || path === '/nmt-2027/');
     setLessonRoute(parseLessonRoute());
     setLiveRoute(parseLiveRoute());
   }
@@ -98,6 +107,11 @@ export default function App() {
     setStudentSession(null);
     setTeacherAuthView(false);
     navigateTo('/join');
+  }
+
+  // Повністю публічний гостьовий маршрут /nmt-2027 (без авторизації та без очікування сесії)
+  if (nmtView) {
+    return <NmtDiagnosticPage onGoHome={() => navigateTo('/')} />;
   }
 
   if (session === undefined) return <p className="p-6 text-stone-500">Завантаження…</p>;
@@ -144,6 +158,10 @@ export default function App() {
             setTeacherAuthView(false);
             navigateTo('/join');
           }}
+          onGoNmt={() => {
+            setTeacherAuthView(false);
+            navigateTo('/nmt-2027');
+          }}
         />
       );
     }
@@ -152,6 +170,7 @@ export default function App() {
         <StudentJoinPage
           onJoined={handleStudentJoined}
           onGoLiveJoin={() => navigateTo('/live/join')}
+          onGoNmt={() => navigateTo('/nmt-2027')}
           onTeacherLogin={() => {
             setTeacherAuthView(true);
             navigateTo('/');
@@ -171,7 +190,7 @@ export default function App() {
         />
       );
     }
-    return <AuthPage onGoJoin={() => navigateTo('/join')} />;
+    return <AuthPage onGoJoin={() => navigateTo('/join')} onGoNmt={() => navigateTo('/nmt-2027')} />;
   }
 
   const isTeacher = profile?.role === 'teacher';

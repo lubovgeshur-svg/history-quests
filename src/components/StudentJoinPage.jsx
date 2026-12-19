@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { EMOJI_GRID, getCodeFromUrl, saveStudentSession } from '../lib/clioSession';
 
-export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin }) {
+export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin, onGoNmt }) {
   const [step, setStep] = useState(1); // 1 = код класу, 2 = вибір учня + 2-емодзі PIN
   const [codeInput, setCodeInput] = useState('');
   const [classInfo, setClassInfo] = useState(null);
@@ -379,6 +379,16 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
               </div>
             )}
           </div>
+        )}
+
+        {onGoNmt && (
+          <button
+            type="button"
+            onClick={onGoNmt}
+            className="w-full py-3 px-4 rounded-2xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-sm font-extrabold flex items-center justify-center gap-2 transition shadow-sm"
+          >
+            <span>⚡ Відкрита діагностика НМТ-2027 (без коду)</span>
+          </button>
         )}
 
         <div className="flex items-center justify-center gap-4">
