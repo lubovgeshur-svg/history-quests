@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { EMOJI_GRID, getCodeFromUrl, saveStudentSession } from '../lib/clioSession';
+import WarmupsSection from './WarmupsSection';
 
-export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin, onGoNmt }) {
+export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin, onGoNmt, onOpenWarmup }) {
   const [step, setStep] = useState(1); // 1 = код класу, 2 = вибір учня + 2-емодзі PIN
   const [codeInput, setCodeInput] = useState('');
   const [classInfo, setClassInfo] = useState(null);
@@ -390,6 +391,8 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
             <span>⚡ Відкрита діагностика НМТ-2027 (без коду)</span>
           </button>
         )}
+
+        <WarmupsSection onOpenWarmup={onOpenWarmup} compact />
 
         <div className="flex items-center justify-center gap-4">
           {onGoLiveJoin && (

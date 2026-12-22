@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
+import WarmupsSection from './WarmupsSection';
 import { CLASSES } from './CompleteProfile';
 
 // Переклад типових помилок Supabase українською
@@ -12,7 +13,7 @@ function ukError(msg = '') {
   return msg;
 }
 
-export default function AuthPage({ onGoJoin, onGoNmt }) {
+export default function AuthPage({ onGoJoin, onGoNmt, onOpenWarmup }) {
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
   const [form, setForm] = useState({ fullName: '', className: '9-А', email: '', password: '' });
   const [busy, setBusy] = useState(false);
@@ -165,6 +166,8 @@ export default function AuthPage({ onGoJoin, onGoNmt }) {
             </button>
           </form>
         </div>
+
+        <WarmupsSection onOpenWarmup={onOpenWarmup} compact />
       </div>
     </div>
   );

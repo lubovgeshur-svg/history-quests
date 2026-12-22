@@ -4,8 +4,9 @@ import { riskFlag } from '../lib/grading';
 import { gradeBadgeClass } from '../lib/questUtils';
 import TeacherClassesTab from './TeacherClassesTab';
 import TeacherTrafficLightTab from './TeacherTrafficLightTab';
+import WarmupsSection from './WarmupsSection';
 
-export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest, onOpenProjector, onStartLive }) {
+export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest, onOpenProjector, onStartLive, onOpenWarmup }) {
   const [tab, setTab] = useState('classes'); // 'classes' | 'traffic' | 'quests'
   const [attempts, setAttempts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -113,6 +114,8 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
       </div>
 
       {/* Керування квестами */}
+      <WarmupsSection onOpenWarmup={onOpenWarmup} />
+
       <section className="warm-card p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-editorial text-base font-bold text-stone-900">Квести ({quests.length})</h2>

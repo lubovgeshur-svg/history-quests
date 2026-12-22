@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import WarmupsSection from './WarmupsSection';
 
-export default function StudentTopicsPage({ studentSession, onLogout, onOpenLesson, onGoLiveJoin }) {
+export default function StudentTopicsPage({ studentSession, onLogout, onOpenLesson, onGoLiveJoin, onOpenWarmup }) {
   const [topics, setTopics] = useState([]);
   const [packIds, setPackIds] = useState(() => new Set());
   const [progressByTopic, setProgressByTopic] = useState({});
@@ -238,6 +239,8 @@ export default function StudentTopicsPage({ studentSession, onLogout, onOpenLess
                 })}
               </div>
             )}
+
+            <WarmupsSection onOpenWarmup={onOpenWarmup} />
           </>
         )}
       </main>

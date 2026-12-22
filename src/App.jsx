@@ -12,9 +12,11 @@ import LiveHostPage from './components/live/LiveHostPage';
 import LiveJoinPage from './components/live/LiveJoinPage';
 import LivePlayPage from './components/live/LivePlayPage';
 import NmtDiagnosticPage from './pages/NmtDiagnosticPage';
+import WarmupViewer from './components/WarmupViewer';
 import { clearStudentSession, getCodeFromUrl, loadStudentSession } from './lib/clioSession';
 import { parseLessonRoute } from './lib/lessonPack';
 import { parseLiveRoute } from './lib/liveGame';
+import { parseWarmupRoute } from './data/warmupsRegistry';
 
 function isJoinRoute() {
   return window.location.pathname === '/join' || Boolean(getCodeFromUrl());
@@ -30,6 +32,7 @@ export default function App() {
   const [studentSession, setStudentSession] = useState(() => loadStudentSession());
   const [joinView, setJoinView] = useState(() => isJoinRoute());
   const [nmtView, setNmtView] = useState(() => isNmtRoute());
+  const [warmupId, setWarmupId] = useState(() => parseWarmupRoute());
   const [lessonRoute, setLessonRoute] = useState(() => parseLessonRoute());
   const [liveRoute, setLiveRoute] = useState(() => parseLiveRoute());
   const [teacherAuthView, setTeacherAuthView] = useState(false);
@@ -77,6 +80,7 @@ export default function App() {
     const onPop = () => {
       setJoinView(isJoinRoute());
       setNmtView(isNmtRoute());
+      setWarmupId(parseWarmupRoute());
       setLessonRoute(parseLessonRoute());
       setLiveRoute(parseLiveRoute());
     };
@@ -92,6 +96,7 @@ export default function App() {
     }
     setJoinView(path.startsWith('/join'));
     setNmtView(path === '/nmt-2027' || path === '/nmt-2027/');
+    setWarmupId(parseWarmupRoute());
     setLessonRoute(parseLessonRoute());
     setLiveRoute(parseLiveRoute());
   }
@@ -107,6 +112,11 @@ export default function App() {
     setStudentSession(null);
     setTeacherAuthView(false);
     navigateTo('/join');
+  }
+
+  // Повністю публічний гостьовий маршрут /warmup/:id (без авторизації, зокрема для переходу з «ДзвінОК»)
+  if (warmupId) {
+    return <WarmupViewer warmupId={warmupId} onBack={() => navigateTo('/')} />;
   }
 
   // Повністю публічний гостьовий маршрут /nmt-2027 (без авторизації та без очікування сесії)
@@ -162,6 +172,10 @@ export default function App() {
             setTeacherAuthView(false);
             navigateTo('/nmt-2027');
           }}
+          onOpenWarmup={(id) => {
+            setTeacherAuthView(false);
+            navigateTo(`/warmup/${encodeURIComponent(id)}`);
+          }}
         />
       );
     }
@@ -171,6 +185,7 @@ export default function App() {
           onJoined={handleStudentJoined}
           onGoLiveJoin={() => navigateTo('/live/join')}
           onGoNmt={() => navigateTo('/nmt-2027')}
+          onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
           onTeacherLogin={() => {
             setTeacherAuthView(true);
             navigateTo('/');
@@ -184,13 +199,20 @@ export default function App() {
           studentSession={studentSession}
           onLogout={handleStudentLogout}
           onGoLiveJoin={() => navigateTo('/live/join')}
+          onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
           onOpenLesson={(tid, track) =>
             navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
           }
         />
       );
     }
-    return <AuthPage onGoJoin={() => navigateTo('/join')} onGoNmt={() => navigateTo('/nmt-2027')} />;
+    return (
+      <AuthPage
+        onGoJoin={() => navigateTo('/join')}
+        onGoNmt={() => navigateTo('/nmt-2027')}
+        onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
+      />
+    );
   }
 
   const isTeacher = profile?.role === 'teacher';
@@ -262,6 +284,7 @@ export default function App() {
             onCreateQuest={() => setEditingQuest(null)}
             onOpenProjector={(tid) => navigateTo(`/lesson/${encodeURIComponent(tid)}?mode=projector`)}
             onStartLive={(sid) => navigateTo(`/live/host/${encodeURIComponent(sid)}`)}
+            onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
           />
         ) : (
           <>
