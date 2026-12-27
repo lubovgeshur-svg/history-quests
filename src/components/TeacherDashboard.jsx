@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { riskFlag } from '../lib/grading';
 import { gradeBadgeClass } from '../lib/questUtils';
+import { formatGradeLabel } from '../lib/clioSession';
 import TeacherClassesTab from './TeacherClassesTab';
 import TeacherTrafficLightTab from './TeacherTrafficLightTab';
 import WarmupsSection from './WarmupsSection';
@@ -30,13 +31,18 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
   useEffect(() => { loadAttempts(); }, []);
 
   const classes = useMemo(() => {
-    const s = new Set(attempts.map((a) => a.profiles?.class_name).filter(Boolean));
+    const s = new Set(
+      attempts
+        .map((a) => formatGradeLabel(a.profiles?.class_name) || a.profiles?.class_name)
+        .filter(Boolean)
+    );
     return [...s].sort();
   }, [attempts]);
 
   const filtered = useMemo(() => {
     return attempts.filter((a) => {
-      if (classFilter !== 'ALL' && a.profiles?.class_name !== classFilter) return false;
+      const lbl = formatGradeLabel(a.profiles?.class_name) || a.profiles?.class_name;
+      if (classFilter !== 'ALL' && lbl !== classFilter) return false;
       if (questFilter !== 'ALL' && a.quest_id !== questFilter) return false;
       return true;
     });
@@ -201,7 +207,7 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
                   return (
                     <tr key={a.id} className="hover:bg-[#faf6ef]">
                       <td className="py-2.5 pr-3 font-semibold text-stone-900">{a.profiles?.full_name || 'Без імені'}</td>
-                      <td className="py-2.5 pr-3">{a.profiles?.class_name || '—'}</td>
+                      <td className="py-2.5 pr-3">{formatGradeLabel(a.profiles?.class_name) || a.profiles?.class_name || '—'}</td>
                       <td className="py-2.5 pr-3">
                         <div className="font-semibold">{a.details?.track || '—'}</div>
                         <div className="text-[11px] text-stone-400">{a.quests?.title}</div>

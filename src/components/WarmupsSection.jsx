@@ -1,22 +1,38 @@
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
+import { extractGradeNumber } from '../lib/clioSession';
 
-export default function WarmupsSection({ onOpenWarmup, compact = false }) {
-  if (!onOpenWarmup || WARMUPS_REGISTRY.length === 0) return null;
+export default function WarmupsSection({ onOpenWarmup, grade = null, compact = false }) {
+  if (!onOpenWarmup) return null;
+
+  const targetGrade = grade !== null && grade !== undefined ? extractGradeNumber(grade) : null;
+  const items = targetGrade
+    ? WARMUPS_REGISTRY.filter((w) => Number(w.grade) === targetGrade)
+    : WARMUPS_REGISTRY;
+
+  if (items.length === 0) return null;
 
   return (
     <section className={compact ? 'space-y-2' : 'warm-card p-5 space-y-3'}>
       <div className="flex items-center justify-between gap-2">
-        <h2 className={compact ? 'text-xs font-bold uppercase tracking-wider text-stone-500 px-1' : 'font-editorial text-base font-bold text-stone-900'}>
+        <h2
+          className={
+            compact
+              ? 'text-xs font-bold uppercase tracking-wider text-stone-500 px-1'
+              : 'font-editorial text-base font-bold text-stone-900'
+          }
+        >
           Актуалізація до уроку
         </h2>
-        <span className="text-[11px] text-stone-400">без реєстрації</span>
+        <span className="text-[11px] text-stone-400">5–8 хв</span>
       </div>
 
       <div className="space-y-2">
-        {WARMUPS_REGISTRY.map((w) => (
+        {items.map((w) => (
           <div
             key={w.id}
-            className={`${compact ? 'warm-card p-4' : 'p-4 rounded-2xl bg-[#faf6ef] border border-line'} flex flex-wrap items-center justify-between gap-3`}
+            className={`${
+              compact ? 'warm-card p-4' : 'p-4 rounded-2xl bg-[#faf6ef] border border-line'
+            } flex flex-wrap items-center justify-between gap-3`}
           >
             <div className="space-y-1 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">

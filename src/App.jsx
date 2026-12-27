@@ -14,7 +14,15 @@ import LivePlayPage from './components/live/LivePlayPage';
 import NmtDiagnosticPage from './pages/NmtDiagnosticPage';
 import WarmupViewer from './components/WarmupViewer';
 import ClioWorldShell from './components/world/ClioWorldShell';
-import { clearStudentSession, getCodeFromUrl, loadStudentSession } from './lib/clioSession';
+import StudentLayout from './components/StudentLayout';
+import WarmupsSection from './components/WarmupsSection';
+import {
+  clearStudentSession,
+  extractGradeNumber,
+  formatGradeLabel,
+  getCodeFromUrl,
+  loadStudentSession,
+} from './lib/clioSession';
 import { parseLessonRoute } from './lib/lessonPack';
 import { parseLiveRoute } from './lib/liveGame';
 import { parseWarmupRoute } from './data/warmupsRegistry';
@@ -43,7 +51,6 @@ export default function App() {
   const [quests, setQuests] = useState([]);
   const [selectedQuest, setSelectedQuest] = useState(null);
   const [editingQuest, setEditingQuest] = useState(undefined); // undefined = не редагуємо, null = новий, obj = редагуємо
-  const [gradeFilter, setGradeFilter] = useState('ALL');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -197,6 +204,7 @@ export default function App() {
     if (teacherAuthView) {
       return (
         <AuthPage
+          initialTeacherOpen
           onGoJoin={() => {
             setTeacherAuthView(false);
             navigateTo('/join');
@@ -204,10 +212,6 @@ export default function App() {
           onGoNmt={() => {
             setTeacherAuthView(false);
             navigateTo('/nmt-2027');
-          }}
-          onOpenWarmup={(id) => {
-            setTeacherAuthView(false);
-            navigateTo(`/warmup/${encodeURIComponent(id)}`);
           }}
         />
       );
@@ -218,25 +222,10 @@ export default function App() {
           onJoined={handleStudentJoined}
           onGoLiveJoin={() => navigateTo('/live/join')}
           onGoNmt={() => navigateTo('/nmt-2027')}
-          onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
           onTeacherLogin={() => {
             setTeacherAuthView(true);
             navigateTo('/');
           }}
-        />
-      );
-    }
-    if (worldSpace && studentSession) {
-      return (
-        <ClioWorldShell
-          space={worldSpace}
-          studentSession={studentSession}
-          onNavigate={(p) => navigateTo(p)}
-          onBackToTopics={() => navigateTo('/')}
-          onGoLiveJoin={() => navigateTo('/live/join')}
-          onOpenLesson={(tid, track) =>
-            navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
-          }
         />
       );
     }
@@ -250,7 +239,6 @@ export default function App() {
           }}
           onGoLiveJoin={() => navigateTo('/live/join')}
           onGoNmt={() => navigateTo('/nmt-2027')}
-          onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
           onTeacherLogin={() => {
             setTeacherAuthView(true);
             navigateTo('/');
@@ -259,34 +247,63 @@ export default function App() {
       );
     }
     if (studentSession) {
+      const activeTab = worldSpace || 'tasks';
       return (
-        <StudentTopicsPage
-          studentSession={studentSession}
+        <StudentLayout
+          activeTab={activeTab}
+          studentName={studentSession.displayName}
+          grade={studentSession.grade || studentSession.className}
+          onNavigate={navigateTo}
           onLogout={handleStudentLogout}
-          onOpenWorld={() => navigateTo('/world')}
-          onGoLiveJoin={() => navigateTo('/live/join')}
-          onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
-          onOpenLesson={(tid, track) =>
-            navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
-          }
-        />
+        >
+          {worldSpace ? (
+            <ClioWorldShell
+              space={worldSpace}
+              studentSession={studentSession}
+              onNavigate={navigateTo}
+              onGoLiveJoin={() => navigateTo('/live/join')}
+              onOpenLesson={(tid, track) =>
+                navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
+              }
+            />
+          ) : (
+            <StudentTopicsPage
+              studentSession={studentSession}
+              onGoLiveJoin={() => navigateTo('/live/join')}
+              onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
+              onOpenTeacherLogin={() => {
+                setTeacherAuthView(true);
+                navigateTo('/');
+              }}
+              onOpenLesson={(tid, track) =>
+                navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
+              }
+            />
+          )}
+        </StudentLayout>
       );
     }
     return (
       <AuthPage
+        initialTeacherOpen={false}
         onGoJoin={() => navigateTo('/join')}
         onGoNmt={() => navigateTo('/nmt-2027')}
-        onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
       />
     );
   }
 
   const isTeacher = profile?.role === 'teacher';
+  const profileGradeNum = extractGradeNumber(profile?.class_name);
+  const profileGradeLabel = formatGradeLabel(profile?.class_name);
 
   // Новий учень (напр. після входу через Google) ще не вказав клас
   if (profile && !isTeacher && !profile.class_name) {
     return <CompleteProfile profile={profile} onSaved={setProfile} />;
   }
+
+  const visibleQuestsForAuthStudent = profileGradeNum
+    ? quests.filter((q) => Number(q.grade) === profileGradeNum)
+    : quests;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -298,12 +315,12 @@ export default function App() {
             className="flex items-center gap-2.5 text-left"
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-800 to-amber-700 text-amber-100 flex items-center justify-center">🧭</div>
-            <span className="text-sm font-bold text-stone-900 hidden sm:inline">Історичні квести</span>
+            <span className="font-editorial text-sm sm:text-base font-bold text-stone-900">Clio.UA</span>
           </button>
           <div className="flex items-center gap-2">
             <span className="px-3 py-1.5 rounded-full text-xs font-semibold border border-line bg-[#f5efe6] max-w-[200px] truncate">
               {profile?.full_name || session.user.email}
-              {profile?.class_name && !isTeacher ? ` • ${profile.class_name}` : ''}
+              {profileGradeLabel && !isTeacher ? ` • ${profileGradeLabel}` : ''}
             </span>
             {isTeacher && (
               <span className="px-2 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">Учитель</span>
@@ -353,31 +370,19 @@ export default function App() {
             onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
           />
         ) : (
-          <>
+          <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h1 className="font-editorial text-2xl font-bold">
                 Вітаємо, {profile?.full_name?.split(' ')[1] || 'учню'}!
               </h1>
-              {quests.length > 1 && (
-                <div className="flex flex-wrap gap-1">
-                  {['ALL', ...new Set(quests.map((q) => q.grade))].map((g) => (
-                    <button
-                      key={g}
-                      onClick={() => setGradeFilter(g)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
-                        gradeFilter === g ? 'bg-teal-800 text-white border-teal-800' : 'bg-white border-line text-stone-600 hover:bg-[#f5efe6]'
-                      }`}
-                    >
-                      {g === 'ALL' ? 'Усі класи' : `${g} кл.`}
-                    </button>
-                  ))}
-                </div>
+              {profileGradeLabel && (
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-900 border border-teal-200">
+                  {profileGradeLabel}
+                </span>
               )}
             </div>
             <div className="grid gap-3">
-              {quests
-                .filter((q) => gradeFilter === 'ALL' || q.grade === gradeFilter)
-                .map((q) => (
+              {visibleQuestsForAuthStudent.map((q) => (
                 <button
                   key={q.id}
                   onClick={() => setSelectedQuest(q)}
@@ -396,9 +401,12 @@ export default function App() {
                   </span>
                 </button>
               ))}
-              {quests.length === 0 && !error && <p className="text-sm text-stone-500">Поки що немає активних квестів.</p>}
+              {visibleQuestsForAuthStudent.length === 0 && !error && (
+                <p className="text-sm text-stone-500">Поки що немає активних квестів для {profileGradeLabel || 'твого класу'}.</p>
+              )}
             </div>
-          </>
+            <WarmupsSection grade={profileGradeNum} onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)} />
+          </div>
         )}
       </main>
     </div>

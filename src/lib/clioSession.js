@@ -1,5 +1,23 @@
 export const STUDENT_SESSION_KEY = 'clio_student_session';
 
+export const GRADE_OPTIONS = [5, 6, 7, 8, 9, 10, 11];
+export const CLASS_LABELS = GRADE_OPTIONS.map((n) => `${n} клас`);
+
+/** Витягує номер класу (5..11) із будь-якого формату (6, '6-А', '10 клас', '9-Б') */
+export function extractGradeNumber(val) {
+  if (val === null || val === undefined) return null;
+  const m = String(val).match(/\b(1[01]|[5-9])\b/);
+  if (m) return Number(m[1]);
+  const fallback = String(val).match(/(1[01]|[5-9])/);
+  return fallback ? Number(fallback[1]) : null;
+}
+
+/** Повертає чисту назву класу без паралелі А/Б: «6 клас», «10 клас» тощо */
+export function formatGradeLabel(val) {
+  const n = extractGradeNumber(val);
+  return n ? `${n} клас` : '';
+}
+
 export const CLIO_SUBJECTS = [
   'Історія України',
   'Всесвітня історія',

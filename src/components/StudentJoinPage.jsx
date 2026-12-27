@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   clearStudentSession,
+  formatGradeLabel,
   getCodeFromUrl,
   hashPin,
   saveStudentSession,
 } from '../lib/clioSession';
-import WarmupsSection from './WarmupsSection';
 
 const MAX_FAILED_ATTEMPTS = 3;
 const LOCK_MINUTES = 5;
@@ -19,7 +19,7 @@ function formatLockRemaining(isoString) {
   return mins === 1 ? '1 хвилину' : `${mins} хв`;
 }
 
-export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin, onGoNmt, onOpenWarmup }) {
+export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin, onGoNmt }) {
   const [step, setStep] = useState(1); // 1 = код класу, 2 = вибір учня + прихований 4-значний PIN
   const [codeInput, setCodeInput] = useState('');
   const [classInfo, setClassInfo] = useState(null);
@@ -331,7 +331,9 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
           </div>
           <h1 className="font-editorial text-2xl font-bold text-stone-900">Clio.UA • Вхід у клас</h1>
           <p className="text-sm text-stone-500">
-            {step === 1 ? 'Введи код, який показав учитель' : `${classInfo?.name} • ${classInfo?.subject}`}
+            {step === 1
+              ? 'Введи код, який показав учитель'
+              : `${formatGradeLabel(classInfo?.grade || classInfo?.name)} • ${classInfo?.subject}`}
           </p>
         </div>
 
@@ -621,11 +623,9 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
             onClick={onGoNmt}
             className="w-full py-3 px-4 rounded-2xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-sm font-extrabold flex items-center justify-center gap-2 transition shadow-sm"
           >
-            <span>⚡ Відкрита діагностика НМТ-2027 (без коду)</span>
+            <span>⚡ Відкрита діагностика НМТ-2027 (без входу)</span>
           </button>
         )}
-
-        <WarmupsSection onOpenWarmup={onOpenWarmup} compact />
 
         <div className="flex items-center justify-center gap-4">
           {onGoLiveJoin && (

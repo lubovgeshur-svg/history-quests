@@ -1,16 +1,13 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { CLASS_LABELS } from '../lib/clioSession';
 
-export const CLASSES = [
-  ...['5', '6', '7', '8', '9'].flatMap((n) => [`${n}-А`, `${n}-Б`, `${n}-В`]),
-  '10',
-  ...['11'].flatMap((n) => [`${n}-А`, `${n}-Б`, `${n}-В`]),
-];
+export const CLASSES = CLASS_LABELS;
 
 // Показується один раз після першого входу через Google: уточнюємо ім'я та клас
 export default function CompleteProfile({ profile, onSaved }) {
   const [fullName, setFullName] = useState(profile.full_name || '');
-  const [className, setClassName] = useState('9-А');
+  const [className, setClassName] = useState('9 клас');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 

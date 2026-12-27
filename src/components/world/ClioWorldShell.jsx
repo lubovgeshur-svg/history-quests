@@ -1,22 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { formatGradeLabel } from '../../lib/clioSession';
 import WorldScrollMap from './WorldScrollMap';
 import WorldCampfire from './WorldCampfire';
 import WorldWorkshop from './WorldWorkshop';
 import WorldTent from './WorldTent';
 
-const WORLD_TABS = [
-  { key: 'map', path: '/world', label: '🗺️ Шлях угору' },
-  { key: 'campfire', path: '/world/campfire', label: '🔥 Вогнище' },
-  { key: 'workshop', path: '/world/workshop', label: '🏺 Майстерня' },
-  { key: 'tent', path: '/world/tent', label: '⛺ Мій Намет' },
-];
-
 export default function ClioWorldShell({
   space,
   studentSession,
   onNavigate,
-  onBackToTopics,
   onOpenLesson,
   onGoLiveJoin,
 }) {
@@ -101,10 +94,11 @@ export default function ClioWorldShell({
   const enrichedStudents = useMemo(() => {
     return students.map((st) => {
       const cls = classesMap[st.class_id];
+      const gradeVal = cls?.grade ?? studentSession.grade ?? null;
       return {
         ...st,
-        grade: cls?.grade ?? studentSession.grade ?? null,
-        classLabel: cls?.name || '',
+        grade: gradeVal,
+        classLabel: formatGradeLabel(gradeVal || cls?.name),
       };
     });
   }, [students, classesMap, studentSession.grade]);
@@ -136,91 +130,52 @@ export default function ClioWorldShell({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-paper">
-      <header className="bg-[#fffdf9]/95 backdrop-blur border-b border-line sticky top-0 z-40">
-        <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onBackToTopics}
-              className="px-3 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-bold transition"
-            >
-              ← До тем
-            </button>
-            <span className="font-editorial text-sm sm:text-base font-bold text-stone-900 hidden md:inline">
-              🏔 Всесвіт Clio
-            </span>
-          </div>
-
-          <nav className="flex items-center gap-1 overflow-x-auto max-w-full">
-            {WORLD_TABS.map((t) => {
-              const active = space === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => onNavigate(t.path)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                    active
-                      ? 'bg-teal-800 text-white shadow-sm'
-                      : 'bg-white border border-line text-stone-700 hover:bg-[#faf6ef]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
-          </nav>
+    <div className="space-y-4">
+      {error && (
+        <div className="warm-card p-4 text-sm text-rose-700 bg-rose-50 border-rose-200">
+          {error}
         </div>
-      </header>
+      )}
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-5 space-y-4">
-        {error && (
-          <div className="warm-card p-4 text-sm text-rose-700 bg-rose-50 border-rose-200">
-            {error}
-          </div>
-        )}
-
-        {loading ? (
-          <div className="warm-card p-8 text-center text-sm text-stone-500">
-            Відкриваємо портал Всесвіту Clio.UA…
-          </div>
-        ) : (
-          <>
-            {space === 'map' && (
-              <WorldScrollMap
-                currentStudent={currentStudent}
-                classStudents={classStudents}
-                allStudents={enrichedStudents}
-                classNameLabel={studentSession.className || `${currentStudent.grade} клас`}
-                onOpenTent={() => onNavigate('/world/tent')}
-              />
-            )}
-            {space === 'campfire' && (
-              <WorldCampfire
-                currentStudent={currentStudent}
-                classStudents={classStudents}
-                todayActiveIds={todayActiveIds}
-                liveSessions={liveSessions}
-                onJoinLiveByPin={(pin) => onNavigate(`/live/join?pin=${encodeURIComponent(pin)}`)}
-                onGoLiveJoin={onGoLiveJoin}
-              />
-            )}
-            {space === 'workshop' && (
-              <WorldWorkshop topics={topics} progressList={progressList} />
-            )}
-            {space === 'tent' && (
-              <WorldTent
-                currentStudent={currentStudent}
-                progressList={progressList}
-                topics={topics}
-                onAvatarUpdated={handleAvatarUpdated}
-                onOpenLesson={onOpenLesson}
-              />
-            )}
-          </>
-        )}
-      </main>
+      {loading ? (
+        <div className="warm-card p-8 text-center text-sm text-stone-500">
+          Відкриваємо портал Всесвіту Clio.UA…
+        </div>
+      ) : (
+        <>
+          {space === 'map' && (
+            <WorldScrollMap
+              currentStudent={currentStudent}
+              classStudents={classStudents}
+              allStudents={enrichedStudents}
+              classNameLabel={formatGradeLabel(currentStudent.grade || studentSession.className)}
+              onOpenTent={() => onNavigate('/world/tent')}
+            />
+          )}
+          {space === 'campfire' && (
+            <WorldCampfire
+              currentStudent={currentStudent}
+              classStudents={classStudents}
+              todayActiveIds={todayActiveIds}
+              liveSessions={liveSessions}
+              onJoinLiveByPin={(pin) => onNavigate(`/live/join?pin=${encodeURIComponent(pin)}`)}
+              onGoLiveJoin={onGoLiveJoin}
+            />
+          )}
+          {space === 'workshop' && (
+            <WorldWorkshop topics={topics} progressList={progressList} />
+          )}
+          {space === 'tent' && (
+            <WorldTent
+              currentStudent={currentStudent}
+              progressList={progressList}
+              topics={topics}
+              onAvatarUpdated={handleAvatarUpdated}
+              onOpenLesson={onOpenLesson}
+            />
+          )}
+        </>
+      )}
     </div>
   );
 }
