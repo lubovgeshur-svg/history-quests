@@ -12,6 +12,10 @@
   box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.65);
 }
 
+.clio-surface {
+  @apply bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm text-slate-900 dark:text-slate-50;
+}
+
 /* ===== 4 СКІНИ CLIO.UA ===== */
 .clio-skin-root {
   --clio-bg: #faf7f2;

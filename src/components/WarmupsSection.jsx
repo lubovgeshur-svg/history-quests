@@ -2,7 +2,13 @@ import { ArrowRight, Clock, Zap } from 'lucide-react';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import { extractGradeNumber } from '../lib/clioSession';
 
-export default function WarmupsSection({ onOpenWarmup, grade = null, compact = false, dark = false }) {
+export default function WarmupsSection({
+  onOpenWarmup,
+  grade = null,
+  compact = false,
+  dark = false,
+  studentClean = false,
+}) {
   if (!onOpenWarmup) return null;
 
   const targetGrade = grade !== null && grade !== undefined ? extractGradeNumber(grade) : null;
@@ -11,6 +17,36 @@ export default function WarmupsSection({ onOpenWarmup, grade = null, compact = f
     : WARMUPS_REGISTRY;
 
   if (items.length === 0) return null;
+
+  if (studentClean) {
+    return (
+      <div className="space-y-3">
+        {items.map((w) => (
+          <div
+            key={w.id}
+            className="clio-surface p-4 flex items-center justify-between gap-3"
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                {w.title}
+              </div>
+              <span className="inline-block text-xs font-medium text-slate-600 dark:text-slate-300">
+                {w.grade} клас · {w.paragraph}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onOpenWarmup(w.id)}
+              className="shrink-0 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-sm font-semibold transition"
+            >
+              Відкрити
+            </button>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   if (dark) {
     return (

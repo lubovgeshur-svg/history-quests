@@ -1,48 +1,54 @@
 # AGENTS.md — Clio.UA 3.0 Engineering & Design Constitution
 
-You are building **Clio.UA 3.0** (`history-quests.vercel.app`, `history-platform/quest-app`), a world-class Ukrainian EdTech platform for History, Civic Education, and Art.
+You are building **Clio.UA 3.0** (`history-quests.vercel.app`, `history-platform/quest-app`), a calm, crystal-clear Ukrainian EdTech platform for History, Civic Education, and Art.
 **Stack:** React + Vite + TypeScript + Tailwind CSS + Supabase (PostgreSQL, RPC, RLS) + Vercel.
 
-Every UI change and feature MUST meet the quality bar of **Brilliant.org**, **Duolingo**, **Linear**, and **Kahoot**.
+Every UI change and feature MUST meet the readability and simplicity bar of **Duolingo**, **Brilliant.org**, and **Linear**.
 
 ---
 
-## 1. Design System (Zero "Frankenstein UI")
-- **Unified Theme:** Strictly cohesive Dark Emerald / Slate aesthetic across the ENTIRE app (header, cards, modals, and bottom navigation). NEVER mix a white/light header or light bottom bar with dark content cards.
-  - App Background: `#060E0B`
-  - Surface / Cards: `#0D1915` with subtle border `border-emerald-500/15`
-  - Primary Accent: Warm Amber Gold (`#F59E0B` / `amber-400`) — ONLY for the single primary action, active states, and elevation/honesty highlights.
-  - Secondary Accent: Emerald (`#10B981` / `emerald-400`) — for progress, streaks, and success states.
-  - Text: Crisp `#F8FAFC` (primary), `#94A3B8` (secondary).
-- **Iconography:** Use **`lucide-react`** exclusively (consistent `strokeWidth={1.75}`). **NEVER** use system emojis (📚, 🏔️, 🔥, 🎨, ⛺) in navigation bars, buttons, headers, or UI chrome.
-- **Visual Hierarchy (Rule of 1):** One primary action per screen. Generous whitespace. No cluttered borders, nested capsules, or decorative noise.
+## 1. Design System (Light-First + Soft Dark Toggle)
+- **Light Theme (DEFAULT):**
+  - App Background: `#F6F8F7`
+  - Surfaces / Cards / Header / Bottom Nav / Modals: `#FFFFFF`, subtle border `border-slate-200`, soft shadow `shadow-sm`
+  - Primary Text: `#0F172A` (`text-slate-900`)
+  - Secondary Text: `#475569` (`text-slate-600`)
+  - Primary Accent: `emerald-600` (primary buttons & completed states)
+  - Progress / Highlight Accent: `amber-600` (elevation, streaks, stars)
+- **Soft Dark Theme (via 1-click `Sun` / `Moon` toggle saved in `localStorage` key `clio_theme`):**
+  - App Background: `#0F172A` (`slate-900`) — NEVER harsh black `#060E0B`
+  - Surfaces / Cards / Menus / Modals: `#1E293B` (`slate-800`), border `border-slate-700`
+  - Primary Text: `#F8FAFC` (`text-slate-50`)
+  - Secondary Text: `#CBD5E1` (`text-slate-300`) — **NEVER use dark or muted green text on dark backgrounds!**
+  - Accents: `emerald-500`, `amber-400`
+- **Iconography:** Use **`lucide-react`** exclusively (`strokeWidth={1.75}`), minimally and purposefully. **NEVER** use system emojis in navigation bars, buttons, headers, or UI chrome.
 
 ---
 
-## 2. Mobile-First (Duolingo) vs. Projector-First (Kahoot)
-Never squeeze a desktop/projector layout onto a phone screen. Build two intentional layouts:
-- **Mobile (`< 768px`):**
-  - Progression/Map view MUST default to a clean, thumb-friendly **vertical progression path** (Duolingo-style nodes from Station 1 to Station 6), NOT a clipped horizontal image.
-  - Never put fixed heights (`min-h-[420px]`) on `aspect-video` images.
-  - Interactive 3D Map on mobile is accessed via a dedicated button using **`react-zoom-pan-pinch`** (native pinch-to-zoom & pan, no brittle custom CSS zoom/rotation hacks).
-- **Desktop & Classroom Projector (`16:9` mode):**
-  - High contrast, zero visual clutter, readable from the back of the classroom (minimum `24px–28px` for key headings/metrics).
-  - Full-bleed 3D map (`/clio-world/world-map-16x9.jpg`) with crisp, legible station markers.
+## 2. Zero Clutter (3-Second Rule)
+Every screen must be immediately understandable within 3 seconds:
+- **Student Bottom Navigation — EXACTLY 3 Tabs:**
+  1. `Завдання` (`BookOpen`) — clean segmented hub: `Уроки` | `Розминки` | `Ігри`.
+  2. `Прогрес` (`Mountain`) — vertical 6-station path + `3D-карта` button.
+  3. `Профіль` (`User`) — character card (with modal picker), 2 key metrics (`Висота`, `Серія`), completed topics list.
+- **Clean Card Rule (max 3 elements):** Topic/task title + compact status/score badge + 1 action button (`Почати` / `Перепройти`). No long decorative banners behind text, no cluttered tag clouds, no unnecessary descriptions.
+- **3D Map Markers:** NEVER place long text plaques over the 3D map image (`/clio-world/world-map-16x9.jpg`). Render ONLY compact circular numbered pins `1`–`6` (`w-8 h-8 rounded-full`) with a tiny count badge when `count > 0`. Clicking a pin opens a clean bottom sheet / modal with the full station name and student list.
+- **Strict Role Separation:** NEVER show teacher buttons, links, settings, or editors inside the student interface.
 
 ---
 
 ## 3. Product & Pedagogical Rules (Non-Negotiable)
 - **No Class Parallels:** Never add A/B class splits (school has single classes 5–11).
-- **Student Auth:** Preserve 4-digit hidden PIN + "Remember Device" + anti-sabotage logic.
-- **5-Tab Student Navigation:** Завдання, Карта, Вогнище, Майстерня, Мій Намет.
-- **Anti-Toxic Elevation:** Elevation (`elevation_m`) NEVER decreases. Base formula: `20 m` guaranteed + up to `80 m` for accuracy, multiplied by Honesty Multiplier (`×1.2` / `×1.0` / `×0.5`).
-- **24-Hour Rematch:** 1 retry within 24h; awards only the positive delta (`MAX(0, new - prev)`).
+- **Student Auth:** Preserve 4-digit hidden PIN (SHA-256) + "Remember Device" + 3-attempt / 5-min lock + `session_version`.
+- **Anti-Toxic Elevation:** Elevation (`elevation_m`) NEVER decreases. Formula: `20 m` guaranteed + up to `80 m` for accuracy, multiplied by Honesty Multiplier (`×1.2` / `×1.0` / `×0.5`).
+- **24-Hour Rematch:** 1 retry within 24h; awards only positive delta (`MAX(0, new - prev)`).
 - **UI Language:** All user-facing text must be natural, concise Ukrainian.
 
 ---
 
 ## 4. Engineering Guardrails
-- **Do Not Break Existing Flows:** Never alter existing 12-point grading storage, working quests, or Supabase RLS policies without explicit instruction.
-- **Use Proven Libraries:** Prefer lightweight industry standards (`lucide-react`, `react-zoom-pan-pinch`) over fragile custom CSS/JS workarounds.
-- **Offline & Weak-Network Resilience:** Assume students may have slow mobile internet or air-raid interruptions. Always handle loading/error states gracefully without losing progress.
-- **Definition of Done:** Always run `npm run build` and verify zero TypeScript or Vite build errors before completing any task.
+- **Do Not Break Existing Flows:** Preserve existing 12-point grading storage, `LessonPage` (and its 4 lesson skins), working quests, and Supabase RLS policies / RPCs.
+- **Use Proven Libraries:** `lucide-react`, `react-zoom-pan-pinch`.
+- **No Browser Dialogs:** Never use `alert()`, `confirm()`, or `prompt()`.
+- **PIN Security:** Never query or leak `pin_hash` in public student lists or UI.
+- **Definition of Done:** Always run `npm run build` and verify zero TypeScript/Vite errors (`BUILD_EXIT=0`).

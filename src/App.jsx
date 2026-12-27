@@ -268,7 +268,8 @@ export default function App() {
       );
     }
     if (studentSession) {
-      const activeTab = worldSpace || 'tasks';
+      const activeTab =
+        worldSpace === 'tent' ? 'profile' : worldSpace === 'map' ? 'progress' : 'tasks';
       return (
         <StudentLayout
           activeTab={activeTab}
@@ -277,7 +278,7 @@ export default function App() {
           onNavigate={navigateTo}
           onLogout={handleStudentLogout}
         >
-          {worldSpace ? (
+          {worldSpace === 'map' || worldSpace === 'tent' ? (
             <ClioWorldShell
               space={worldSpace}
               studentSession={studentSession}
@@ -294,12 +295,10 @@ export default function App() {
           ) : (
             <StudentTopicsPage
               studentSession={studentSession}
+              initialTab={worldSpace === 'campfire' ? 'games' : 'lessons'}
               onGoLiveJoin={() => navigateTo('/live/join')}
+              onJoinLiveByPin={(pin) => navigateTo(`/live/join?pin=${encodeURIComponent(pin)}`)}
               onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
-              onOpenTeacherLogin={() => {
-                setTeacherAuthView(true);
-                navigateTo('/');
-              }}
               onOpenLesson={(tid, track, opts) => {
                 const params = new URLSearchParams();
                 if (track && track !== 'standard') params.set('track', track);

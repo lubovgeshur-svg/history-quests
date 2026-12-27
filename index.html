@@ -6,9 +6,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Lora:wght@600;700&display=swap" rel="stylesheet" />
+    <script>
+      try {
+        if (localStorage.getItem('clio_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
     <title>Clio.UA — Освітня екосистема</title>
   </head>
-  <body class="bg-[#060E0B] text-emerald-50 antialiased">
+  <body class="bg-[#F6F8F7] text-slate-900 dark:bg-slate-900 dark:text-slate-50 antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
