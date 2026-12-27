@@ -224,40 +224,52 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
 
   if (loading) {
     return (
-      <div className="clio-dark-card p-8 text-center text-sm text-slate-400">
+      <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
         Завантажуємо карту сходження…
       </div>
     );
   }
+
+  const fsSurface = isFullscreen
+    ? 'bg-slate-800 border border-slate-700 rounded-2xl text-slate-50'
+    : 'clio-surface';
 
   return (
     <div
       ref={stageRef}
       className={
         isFullscreen
-          ? 'min-h-screen bg-[#060E0B] text-slate-50 p-4 sm:p-6 flex flex-col gap-4 overflow-y-auto'
-          : 'bg-[#060E0B] rounded-3xl p-4 sm:p-5 border border-emerald-500/15 space-y-4 text-slate-50'
+          ? 'min-h-screen bg-slate-900 text-slate-50 p-5 sm:p-8 flex flex-col gap-5 overflow-y-auto'
+          : 'space-y-4'
       }
     >
       {error && (
-        <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-sm text-rose-300">
+        <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-sm text-rose-700 dark:text-rose-300">
           {error}
         </div>
       )}
 
-      {/* Панель керування проєктором (Dark Emerald) */}
-      <div className="clio-dark-card p-4 space-y-3">
+      {/* Панель керування проєктором */}
+      <div className={`${fsSurface} p-4 space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex p-1 rounded-xl bg-[#060E0B] border border-emerald-500/15 gap-1">
+            <div
+              className={`inline-flex p-1 rounded-xl border gap-1 ${
+                isFullscreen
+                  ? 'bg-slate-900 border-slate-700'
+                  : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => setScope('class')}
                 disabled={teacherClasses.length === 0}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition disabled:opacity-40 ${
                   scope === 'class'
-                    ? 'bg-amber-400 text-slate-950 font-bold'
-                    : 'text-slate-400 hover:text-slate-100'
+                    ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-sm'
+                    : isFullscreen
+                    ? 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
                 }`}
               >
                 Карта класу
@@ -267,8 +279,10 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
                 onClick={() => setScope('school')}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                   scope === 'school'
-                    ? 'bg-amber-400 text-slate-950 font-bold'
-                    : 'text-slate-400 hover:text-slate-100'
+                    ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-sm'
+                    : isFullscreen
+                    ? 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
                 }`}
               >
                 Вся школа
@@ -278,7 +292,11 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
             <button
               type="button"
               onClick={loadWorldData}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#060E0B] hover:bg-emerald-500/10 border border-emerald-500/15 text-xs font-medium text-slate-300 transition"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                isFullscreen
+                  ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-700'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
+              }`}
             >
               <RefreshCw size={14} strokeWidth={1.75} />
               <span>Оновити</span>
@@ -288,7 +306,7 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold transition shadow-sm"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs sm:text-sm font-semibold transition shadow-sm"
           >
             {isFullscreen ? (
               <>
@@ -312,7 +330,7 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
               const label = formatGradeLabel(g || cls.name) || cls.name;
               const pillLabel =
                 gradeCounts[g] > 1 && cls.subject
-                  ? `${label} • ${shortSubjectTag(cls.subject)}`
+                  ? `${label} · ${shortSubjectTag(cls.subject)}`
                   : label;
               const active = cls.id === selectedClassId;
               return (
@@ -320,10 +338,12 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
                   key={cls.id}
                   type="button"
                   onClick={() => setSelectedClassId(cls.id)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
                     active
-                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                      : 'bg-[#060E0B] border-emerald-500/15 text-slate-400 hover:text-slate-100'
+                      ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white'
+                      : isFullscreen
+                      ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                      : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   {pillLabel}
@@ -337,17 +357,19 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
           <div className="flex flex-wrap items-center gap-1.5">
             {GRADE_FILTERS.map((g) => {
               const active = gradeFilter === g;
-              const color = g === 'ALL' ? '#f59e0b' : getGradeColor(g);
+              const color = g === 'ALL' ? '#059669' : getGradeColor(g);
               return (
                 <button
                   key={String(g)}
                   type="button"
                   onClick={() => setGradeFilter(g)}
                   style={active ? { backgroundColor: color, borderColor: color } : undefined}
-                  className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
                     active
-                      ? 'text-slate-950 shadow-sm'
-                      : 'bg-[#060E0B] border-emerald-500/15 text-slate-400 hover:text-slate-100'
+                      ? 'text-white shadow-sm'
+                      : isFullscreen
+                      ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                      : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   {g === 'ALL' ? 'Усі класи' : `${g} клас`}
@@ -359,22 +381,28 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
       </div>
 
       {/* Спільна метрика на мобільному */}
-      <div className="md:hidden clio-dark-card p-4 flex items-center justify-between gap-3">
+      <div className={`md:hidden ${fsSurface} p-4 flex items-center justify-between gap-3`}>
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+          <div className={`text-xs font-semibold ${isFullscreen ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
             {scopeTitle}
           </div>
-          <div className="text-2xl font-extrabold font-mono text-amber-400">
+          <div className="text-2xl font-extrabold font-mono text-amber-600 dark:text-amber-400">
             {sharedElevation.toLocaleString('uk-UA')} м
           </div>
         </div>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060E0B] border border-emerald-500/15 text-xs font-bold text-slate-200">
-          <Users size={14} strokeWidth={1.75} className="text-emerald-400" />
+        <div
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold ${
+            isFullscreen
+              ? 'bg-slate-900 border-slate-700 text-slate-100'
+              : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+          }`}
+        >
+          <Users size={14} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
           <span>{visibleStudents.length}</span>
         </div>
       </div>
 
-      {/* Мобільний Duolingo-шлях + кнопка 3D-карти */}
+      {/* Мобільний вертикальний шлях + кнопка 3D-карти */}
       <div className="md:hidden">
         <WorldVerticalPath
           groupedByZone={groupedByZone}
@@ -383,8 +411,12 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
         />
       </div>
 
-      {/* Десктоп / Проєктор 16:9: повноформатна 3D-карта + контрастна бокова панель */}
-      <div className={`hidden md:grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start ${isFullscreen ? 'flex-1' : ''}`}>
+      {/* Десктоп / Проєктор 16:9 */}
+      <div
+        className={`hidden md:grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start ${
+          isFullscreen ? 'flex-1' : ''
+        }`}
+      >
         <WorldMapCanvas16x9
           groupedByZone={groupedByZone}
           mapScope={scope}
@@ -396,23 +428,25 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
         />
 
         <aside className="space-y-3">
-          <div className="clio-dark-card p-5 space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400">
+          <div className={`${fsSurface} p-5 space-y-1.5`}>
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
               <Mountain size={14} strokeWidth={1.75} />
               <span>{scopeTitle}</span>
             </div>
-            <div className="text-xs text-slate-400">Спільна висота сходження</div>
-            <div className="text-3xl sm:text-4xl font-extrabold font-mono text-amber-400">
+            <div className={`text-xs ${isFullscreen ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
+              Спільна висота сходження
+            </div>
+            <div className="text-3xl sm:text-4xl font-extrabold font-mono text-amber-600 dark:text-amber-400">
               {sharedElevation.toLocaleString('uk-UA')} м
             </div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 pt-1">
-              <Users size={14} strokeWidth={1.75} />
+            <div className={`inline-flex items-center gap-1.5 text-xs font-semibold pt-1 ${isFullscreen ? 'text-slate-200' : 'text-slate-700 dark:text-slate-200'}`}>
+              <Users size={14} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
               <span>Дослідників на карті: {visibleStudents.length}</span>
             </div>
           </div>
 
-          <div className="clio-dark-card p-4 space-y-2">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <div className={`${fsSurface} p-4 space-y-2`}>
+            <div className={`text-xs font-bold uppercase tracking-wider ${isFullscreen ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'}`}>
               Локації (згори донизу)
             </div>
             <div className="space-y-1.5">
@@ -423,22 +457,30 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
                     key={z.id}
                     type="button"
                     onClick={() => handleOpenZone(z.id)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-emerald-500/15 bg-[#060E0B]/70 hover:bg-emerald-500/10 flex items-center justify-between gap-2 text-left transition"
+                    className={`w-full px-3 py-2.5 rounded-xl border flex items-center justify-between gap-2 text-left transition ${
+                      isFullscreen
+                        ? 'bg-slate-900/70 border-slate-700 hover:bg-slate-700/60'
+                        : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/60'
+                    }`}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-semibold text-slate-100 truncate">
-                        <span className="text-amber-400 font-bold mr-1">{z.order}.</span>
+                      <div className={`text-sm font-semibold truncate ${isFullscreen ? 'text-slate-100' : 'text-slate-900 dark:text-slate-50'}`}>
+                        <span className="text-amber-600 dark:text-amber-400 font-bold mr-1">
+                          {z.order}.
+                        </span>
                         {z.name}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-400">
+                      <div className={`text-[11px] font-mono ${isFullscreen ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'}`}>
                         {z.minM}–{z.maxM} м
                       </div>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-xs font-extrabold font-mono shrink-0 ${
+                      className={`px-2 py-0.5 rounded-full text-xs font-bold font-mono shrink-0 ${
                         count > 0
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'bg-[#0D1915] border border-emerald-500/15 text-slate-500'
+                          ? 'bg-amber-600 dark:bg-amber-500 text-white'
+                          : isFullscreen
+                          ? 'bg-slate-800 border border-slate-700 text-slate-400'
+                          : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400'
                       }`}
                     >
                       {count}
@@ -447,7 +489,7 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
                 );
               })}
             </div>
-            <p className="text-[11px] text-slate-500 pt-1">
+            <p className={`text-[11px] pt-1 ${isFullscreen ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'}`}>
               Приватні оцінки на проєкторі приховані.
             </p>
           </div>
@@ -467,24 +509,24 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
         isZoneModalOpen={Boolean(modalZoneId)}
       />
 
-      {/* Модальне вікно галявини (Dark Emerald, поверх z-[100]) */}
+      {/* Модальне вікно галявини */}
       {modalZone && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={() => setModalZoneId(null)}
-          className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#0D1915] text-slate-50 rounded-2xl border border-emerald-500/25 shadow-2xl max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[88vh] flex flex-col"
+            className="clio-surface shadow-2xl max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[88vh] flex flex-col"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="text-xs font-semibold text-emerald-400">
+                <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                   Локація {modalZone.order} • {modalZone.minM}–{modalZone.maxM} м
                 </div>
-                <h2 className="font-editorial text-xl font-bold text-slate-50">
+                <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
                   {modalZone.name} ({modalStudentsFiltered.length})
                 </h2>
               </div>
@@ -492,7 +534,7 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
                 type="button"
                 aria-label="Закрити"
                 onClick={() => setModalZoneId(null)}
-                className="p-2 rounded-xl bg-[#060E0B] hover:bg-emerald-500/15 border border-emerald-500/15 text-slate-300 transition"
+                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 transition"
               >
                 <X size={16} strokeWidth={1.75} />
               </button>
@@ -500,18 +542,20 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
 
             <div className="flex flex-wrap gap-1.5">
               {GRADE_FILTERS.map((g) => {
-                const active = Number(modalGradeFilter) === Number(g) || (modalGradeFilter === 'ALL' && g === 'ALL');
-                const color = g === 'ALL' ? '#f59e0b' : getGradeColor(g);
+                const active =
+                  Number(modalGradeFilter) === Number(g) ||
+                  (modalGradeFilter === 'ALL' && g === 'ALL');
+                const color = g === 'ALL' ? '#059669' : getGradeColor(g);
                 return (
                   <button
                     key={String(g)}
                     type="button"
                     onClick={() => setModalGradeFilter(g)}
                     style={active ? { backgroundColor: color, borderColor: color } : undefined}
-                    className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
+                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
                       active
-                        ? 'text-slate-950 shadow-sm'
-                        : 'bg-[#060E0B] border-emerald-500/20 text-slate-300 hover:border-emerald-400/40'
+                        ? 'text-white shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     {g === 'ALL' ? 'Усі' : `${g}`}
@@ -522,7 +566,7 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
 
             <div className="flex-1 overflow-y-auto pr-1">
               {modalStudentsFiltered.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-400">
+                <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                   На цій галявині ще немає дослідників обраного класу.
                 </div>
               ) : (
@@ -530,7 +574,7 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
                   {modalStudentsFiltered.map((st) => (
                     <div
                       key={st.id}
-                      className="p-3 rounded-2xl border border-emerald-500/15 bg-[#060E0B] flex flex-col items-center text-center gap-1"
+                      className="p-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 flex flex-col items-center text-center gap-1"
                     >
                       <CharacterPin
                         avatarId={st.avatar_id}
@@ -540,12 +584,12 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
                         size="md"
                         hideLabel
                       />
-                      <div className="text-xs font-bold text-slate-100 truncate max-w-full mt-1">
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate max-w-full mt-1">
                         {st.display_name}
                       </div>
-                      <div className="text-[11px] text-slate-400">
-                        {st.classLabel || `${st.grade} клас`} •{' '}
-                        <span className="font-mono font-semibold text-emerald-400">
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                        {st.classLabel || `${st.grade} клас`} ·{' '}
+                        <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
                           {st.elevation_m ?? 0} м
                         </span>
                       </div>

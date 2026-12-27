@@ -1,0 +1,1857 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Award,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Download,
+  Gamepad2,
+  KeyRound,
+  Lock,
+  QrCode,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Target,
+  Trash2,
+  UserPlus,
+  X,
+  Zap,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { extractGradeNumber, formatGradeLabel } from '../lib/clioSession';
+import { riskFlag } from '../lib/grading';
+import { TEAM_META } from '../lib/liveGame';
+import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
+import ProjectorQrModal from './ProjectorQrModal';
+
+const GRADES = [5, 6, 7, 8, 9, 10, 11];
+const GRADE_STORAGE_KEY = 'clio_teacher_grade';
+
+const TEACHER_BADGES = [
+  'Чудовий прогрес!',
+  'Молодець, не здався!',
+  'Підійди — розберемо разом',
+];
+
+const REFLECTION_META = {
+  easy: { dotCls: 'bg-emerald-500', label: 'Легко, можу пояснити другу' },
+  practice: { dotCls: 'bg-amber-500', label: 'Зрозумів, але ще потренуюсь' },
+  help: { dotCls: 'bg-rose-500', label: 'Потрібна підказка вчителя' },
+};
+
+const WORK_FILTER_OPTIONS = [
+  { key: 'all', label: 'Усе' },
+  { key: 'lesson', label: 'Уроки' },
+  { key: 'warmup', label: 'Розминки' },
+  { key: 'game', label: 'Ігри' },
+];
+
+function shortSubjectTag(subject) {
+  const s = String(subject || '').trim();
+  if (!s) return '';
+  if (s === 'Історія України') return 'Іст. Укр.';
+  if (s === 'Всесвітня історія') return 'Всесв.';
+  if (s === 'Громадянська освіта') return 'Гром. осв.';
+  return s;
+}
+
+function loadSavedGrade() {
+  try {
+    const raw = window.localStorage.getItem(GRADE_STORAGE_KEY);
+    const num = Number(raw);
+    if (GRADES.includes(num)) return num;
+  } catch {
+    // Ігноруємо помилки localStorage
+  }
+  return null;
+}
+
+function saveSelectedGrade(grade) {
+  try {
+    window.localStorage.setItem(GRADE_STORAGE_KEY, String(grade));
+  } catch {
+    // Ігноруємо помилки localStorage
+  }
+}
+
+function pctToGrade12(pct) {
+  if (pct === null || pct === undefined || Number.isNaN(Number(pct))) return null;
+  return Math.max(1, Math.min(12, Math.round((Number(pct) / 100) * 12)));
+}
+
+function gradeCellClass(grade12) {
+  if (grade12 === null || grade12 === undefined) {
+    return 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700/50 border-transparent';
+  }
+  if (grade12 >= 10) {
+    return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30';
+  }
+  if (grade12 >= 7) {
+    return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30';
+  }
+  return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30';
+}
+
+function workTypeBadgeClass(type) {
+  if (type === 'warmup') {
+    return 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-500/30';
+  }
+  if (type === 'game') {
+    return 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-500/30';
+  }
+  return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30';
+}
+
+function workTypeLabel(type) {
+  if (type === 'warmup') return 'Розминка';
+  if (type === 'game') return 'Гра';
+  return 'Урок';
+}
+
+function csvEscape(value) {
+  const str = String(value ?? '');
+  if (/[",\r\n;]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function normalizePersonName(name) {
+  return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function shortDate(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+export default function TeacherJournalTab({ teacherId, quests = [] }) {
+  const [classes, setClasses] = useState([]);
+  const [selectedGrade, setSelectedGrade] = useState(() => loadSavedGrade() ?? 6);
+  const [selectedClassId, setSelectedClassId] = useState('ALL');
+  const [workFilter, setWorkFilter] = useState('all'); // 'all' | 'lesson' | 'warmup' | 'game'
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [students, setStudents] = useState([]);
+  const [topics, setTopics] = useState([]);
+  const [progressMap, setProgressMap] = useState({}); // `${studentId}::${topicId}` -> row
+  const [gaps, setGaps] = useState([]);
+  const [gapsOpen, setGapsOpen] = useState(false);
+  const [liveSessions, setLiveSessions] = useState([]);
+  const [livePlayersBySession, setLivePlayersBySession] = useState({});
+  const [packTitleByTopic, setPackTitleByTopic] = useState({});
+  const [attempts, setAttempts] = useState([]);
+
+  const [loadingClasses, setLoadingClasses] = useState(true);
+  const [loadingData, setLoadingData] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  // UI стани карток та модалок
+  const [expandedStudentId, setExpandedStudentId] = useState(null);
+  const [activeCell, setActiveCell] = useState(null);
+  const [savingBadge, setSavingBadge] = useState(false);
+  const [resetPinTarget, setResetPinTarget] = useState(null);
+  const [resettingPin, setResettingPin] = useState(false);
+  const [deleteStudentTarget, setDeleteStudentTarget] = useState(null);
+  const [deletingStudent, setDeletingStudent] = useState(false);
+  const [addStudentOpen, setAddStudentOpen] = useState(false);
+  const [newStudentName, setNewStudentName] = useState('');
+  const [newStudentClassId, setNewStudentClassId] = useState('');
+  const [addingStudent, setAddingStudent] = useState(false);
+  const [qrClass, setQrClass] = useState(null);
+
+  function flashNotice(text) {
+    setNotice(text);
+    setTimeout(() => setNotice((prev) => (prev === text ? '' : prev)), 3200);
+  }
+
+  // Завантажити класи вчителя та назви JSON-пакетів
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      setLoadingClasses(true);
+      setError('');
+      try {
+        const [clsRes, packRes] = await Promise.all([
+          supabase
+            .from('clio_classes')
+            .select('id, teacher_id, name, grade, subject, join_code')
+            .eq('teacher_id', teacherId)
+            .order('grade', { ascending: true }),
+          supabase.from('clio_lesson_packs').select('topic_id, title'),
+        ]);
+        if (clsRes.error) throw clsRes.error;
+        if (!active) return;
+
+        const list = clsRes.data || [];
+        setClasses(list);
+
+        const pMap = {};
+        (packRes.data || []).forEach((p) => {
+          pMap[p.topic_id] = p.title;
+        });
+        setPackTitleByTopic(pMap);
+
+        const saved = loadSavedGrade();
+        if (saved) {
+          setSelectedGrade(saved);
+        } else if (list.length > 0 && GRADES.includes(Number(list[0].grade))) {
+          setSelectedGrade(Number(list[0].grade));
+        }
+      } catch (e) {
+        if (active) setError(e.message || 'Не вдалося завантажити класи.');
+      } finally {
+        if (active) setLoadingClasses(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [teacherId]);
+
+  const gradeClasses = useMemo(
+    () => classes.filter((c) => Number(c.grade) === Number(selectedGrade)),
+    [classes, selectedGrade]
+  );
+
+  const classesByGradeCount = useMemo(() => {
+    const map = {};
+    classes.forEach((c) => {
+      const g = Number(c.grade);
+      map[g] = (map[g] || 0) + 1;
+    });
+    return map;
+  }, [classes]);
+
+  // Скидаємо вибір предмета при зміні паралелі
+  useEffect(() => {
+    if (gradeClasses.length === 1) {
+      setSelectedClassId(gradeClasses[0].id);
+    } else {
+      setSelectedClassId('ALL');
+    }
+    setExpandedStudentId(null);
+    setGapsOpen(false);
+  }, [selectedGrade, gradeClasses.length]);
+
+  const activeClasses = useMemo(() => {
+    if (selectedClassId === 'ALL') return gradeClasses;
+    const match = gradeClasses.filter((c) => c.id === selectedClassId);
+    return match.length > 0 ? match : gradeClasses;
+  }, [gradeClasses, selectedClassId]);
+
+  const activeClassIdsKey = activeClasses.map((c) => c.id).join(',');
+
+  async function loadGradeData() {
+    setLoadingData(true);
+    setError('');
+    try {
+      const classIds = activeClasses.map((c) => c.id);
+
+      // Паралельно завантажуємо спроби квестів (вони можуть існувати навіть без clio_classes)
+      const attemptsPromise = supabase
+        .from('attempts')
+        .select(
+          'id, student_id, quest_id, score_gr1, score_gr2, score_gr3, grade12, duration_sec, tab_switches, details, created_at, profiles(full_name, class_name), quests(title, grade)'
+        )
+        .order('created_at', { ascending: false })
+        .limit(250);
+
+      if (classIds.length === 0) {
+        const aRes = await attemptsPromise;
+        if (aRes.error) throw aRes.error;
+        setStudents([]);
+        setTopics([]);
+        setProgressMap({});
+        setGaps([]);
+        setLiveSessions([]);
+        setLivePlayersBySession({});
+        setAttempts(aRes.data || []);
+        setLoadingData(false);
+        return;
+      }
+
+      const [sRes, tRes, gRes, lRes, aRes] = await Promise.all([
+        supabase
+          .from('clio_students')
+          .select('id, class_id, display_name, pin_set, pin_locked_until, session_version, elevation_m')
+          .in('class_id', classIds)
+          .order('display_name', { ascending: true }),
+        supabase
+          .from('clio_topic_access')
+          .select('id, class_id, topic_id, title, sort_order')
+          .in('class_id', classIds)
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('clio_question_stats')
+          .select('id, class_id, topic_id, station, question_id, question_text, attempts, mistakes')
+          .in('class_id', classIds),
+        supabase
+          .from('clio_live_sessions')
+          .select('id, class_id, topic_id, mode, pin_code, status, created_at')
+          .in('class_id', classIds)
+          .order('created_at', { ascending: false })
+          .limit(20),
+        attemptsPromise,
+      ]);
+
+      if (sRes.error) throw sRes.error;
+      if (tRes.error) throw tRes.error;
+      if (aRes.error) throw aRes.error;
+
+      const stList = sRes.data || [];
+      const tpList = tRes.data || [];
+      const sessionList = lRes.data || [];
+
+      setStudents(stList);
+      setTopics(tpList);
+      setLiveSessions(sessionList);
+      setAttempts(aRes.data || []);
+
+      // Топ-3 прогалини за часткою/кількістю помилок
+      const sortedGaps = (gRes.data || [])
+        .filter((g) => (g.mistakes || 0) > 0 && (g.attempts || 0) > 0)
+        .sort((a, b) => {
+          const rateDiff = b.mistakes / b.attempts - a.mistakes / a.attempts;
+          return rateDiff !== 0 ? rateDiff : b.mistakes - a.mistakes;
+        })
+        .slice(0, 3);
+      setGaps(sortedGaps);
+
+      // Прогрес JSON-уроків (БЕЗ неіснуючих колонок) та гравці живих ігор
+      const extraPromises = [];
+      if (stList.length > 0) {
+        extraPromises.push(
+          supabase
+            .from('clio_lesson_progress')
+            .select(
+              'class_id, student_id, topic_id, completed_stations, quiz_score, reflection, badge, teacher_badge'
+            )
+            .in(
+              'student_id',
+              stList.map((s) => s.id)
+            )
+        );
+      } else {
+        extraPromises.push(Promise.resolve({ data: [], error: null }));
+      }
+
+      if (sessionList.length > 0) {
+        extraPromises.push(
+          supabase
+            .from('clio_live_players')
+            .select('id, session_id, student_id, display_name, team, correct_count')
+            .in(
+              'session_id',
+              sessionList.map((s) => s.id)
+            )
+        );
+      } else {
+        extraPromises.push(Promise.resolve({ data: [], error: null }));
+      }
+
+      const [pRes, lpRes] = await Promise.all(extraPromises);
+      if (pRes.error) throw pRes.error;
+
+      const pMap = {};
+      (pRes.data || []).forEach((row) => {
+        pMap[`${row.student_id}::${row.topic_id}`] = row;
+      });
+      setProgressMap(pMap);
+
+      const lpMap = {};
+      (lpRes.data || []).forEach((row) => {
+        if (!lpMap[row.session_id]) lpMap[row.session_id] = [];
+        lpMap[row.session_id].push(row);
+      });
+      setLivePlayersBySession(lpMap);
+    } catch (e) {
+      setError(e.message || 'Не вдалося завантажити дані журналу.');
+    } finally {
+      setLoadingData(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!loadingClasses) loadGradeData();
+  }, [loadingClasses, selectedGrade, activeClassIdsKey]);
+
+  // Спроби класичних квестів для обраного класу
+  const gradeAttempts = useMemo(
+    () =>
+      attempts.filter((a) => {
+        const qGrade = Number(a.quests?.grade);
+        const pGrade = extractGradeNumber(a.profiles?.class_name);
+        return qGrade === Number(selectedGrade) || pGrade === Number(selectedGrade);
+      }),
+    [attempts, selectedGrade]
+  );
+
+  // Доступні розминки для обраного класу
+  const gradeWarmups = useMemo(
+    () => WARMUPS_REGISTRY.filter((w) => Number(w.grade) === Number(selectedGrade)),
+    [selectedGrade]
+  );
+
+  // Уніфікований список колонок робіт (Уроки + Квести + Ігри)
+  const allWorks = useMemo(() => {
+    const list = [];
+    const seenTopicIds = new Set();
+
+    // 1. Теми з clio_topic_access (JSON-уроки)
+    topics.forEach((t) => {
+      if (seenTopicIds.has(t.topic_id)) return;
+      seenTopicIds.add(t.topic_id);
+      list.push({
+        key: `topic:${t.topic_id}`,
+        kind: 'topic',
+        type: 'lesson',
+        topicId: t.topic_id,
+        classId: t.class_id,
+        title: t.title,
+        shortTitle: t.title,
+        sortOrder: Number(t.sort_order ?? 0),
+      });
+    });
+
+    // 2. Класичні квести з attempts цього класу
+    const questMap = new Map();
+    gradeAttempts.forEach((a) => {
+      if (!a.quest_id) return;
+      if (!questMap.has(a.quest_id)) {
+        const qObj = quests.find((q) => q.id === a.quest_id);
+        questMap.set(a.quest_id, {
+          key: `quest:${a.quest_id}`,
+          kind: 'quest',
+          type: 'lesson',
+          questId: a.quest_id,
+          title: a.quests?.title || qObj?.title || 'Квест',
+          shortTitle: a.quests?.title || qObj?.title || 'Квест',
+          sortOrder: 1000,
+        });
+      }
+    });
+    questMap.forEach((qWork) => list.push(qWork));
+
+    // 3. Живі ігри (сесії, де є хоча б один гравець або статус finished/playing)
+    liveSessions.forEach((s) => {
+      const players = livePlayersBySession[s.id] || [];
+      if (players.length === 0 && s.status === 'lobby') return;
+      const baseTitle = packTitleByTopic[s.topic_id] || s.topic_id || 'Жива гра';
+      const dateStr = shortDate(s.created_at);
+      const modeShort = s.mode === 'boss' ? 'Бос' : 'Вежа';
+      list.push({
+        key: `game:${s.id}`,
+        kind: 'game',
+        type: 'game',
+        sessionId: s.id,
+        mode: s.mode,
+        status: s.status,
+        createdAt: s.created_at,
+        title: `${modeShort}: ${baseTitle}${dateStr ? ` (${dateStr})` : ''}`,
+        shortTitle: `${modeShort}${dateStr ? ` · ${dateStr}` : ''}`,
+        sortOrder: 2000,
+      });
+    });
+
+    return list;
+  }, [topics, gradeAttempts, quests, liveSessions, livePlayersBySession, packTitleByTopic]);
+
+  const visibleWorks = useMemo(() => {
+    if (workFilter === 'all') return allWorks;
+    if (workFilter === 'warmup') return [];
+    return allWorks.filter((w) => w.type === workFilter);
+  }, [allWorks, workFilter]);
+
+  // Мапа найкращих спроб квестів по імені учня або id
+  const questAttemptLookup = useMemo(() => {
+    const byNameAndQuest = new Map();
+    const byIdAndQuest = new Map();
+
+    gradeAttempts.forEach((a) => {
+      const qKey = `${a.quest_id}`;
+      const normName = normalizePersonName(a.profiles?.full_name);
+
+      if (a.student_id) {
+        const k = `${a.student_id}::${qKey}`;
+        const prev = byIdAndQuest.get(k);
+        if (!prev || Number(a.grade12 ?? 0) > Number(prev.grade12 ?? 0)) {
+          byIdAndQuest.set(k, a);
+        }
+      }
+      if (normName) {
+        const k = `${normName}::${qKey}`;
+        const prev = byNameAndQuest.get(k);
+        if (!prev || Number(a.grade12 ?? 0) > Number(prev.grade12 ?? 0)) {
+          byNameAndQuest.set(k, a);
+        }
+      }
+    });
+
+    return { byIdAndQuest, byNameAndQuest };
+  }, [gradeAttempts]);
+
+  // Об'єднаний алфавітний список учнів (clio_students + учні лише зі старих attempts)
+  const allRows = useMemo(() => {
+    const rows = [];
+    const matchedAttemptStudents = new Set();
+
+    students.forEach((st) => {
+      rows.push({
+        rowKey: `clio:${st.id}`,
+        source: 'clio',
+        student: st,
+        displayName: st.display_name,
+        normName: normalizePersonName(st.display_name),
+        classId: st.class_id,
+      });
+      matchedAttemptStudents.add(normalizePersonName(st.display_name));
+    });
+
+    // Додаємо учнів, які проходили класичні квести через старий Auth, якщо їх немає в clio_students
+    const extraById = new Map();
+    gradeAttempts.forEach((a) => {
+      const name = a.profiles?.full_name || 'Без імені';
+      const norm = normalizePersonName(name);
+      if (matchedAttemptStudents.has(norm)) return;
+      if (!extraById.has(a.student_id || norm)) {
+        extraById.set(a.student_id || norm, {
+          rowKey: `auth:${a.student_id || norm}`,
+          source: 'auth',
+          student: null,
+          authStudentId: a.student_id,
+          displayName: name,
+          normName: norm,
+          classId: null,
+        });
+      }
+    });
+
+    extraById.forEach((r) => rows.push(r));
+
+    return rows.sort((a, b) => a.displayName.localeCompare(b.displayName, 'uk-UA'));
+  }, [students, gradeAttempts]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allRows;
+    return allRows.filter((r) => r.displayName.toLowerCase().includes(q));
+  }, [allRows, searchQuery]);
+
+  function getCellData(row, work) {
+    if (work.kind === 'topic') {
+      if (!row.student) return null;
+      const prog = progressMap[`${row.student.id}::${work.topicId}`];
+      if (!prog) return null;
+      const hasScore = prog.quiz_score !== null && prog.quiz_score !== undefined;
+      const grade12 = hasScore ? pctToGrade12(prog.quiz_score) : null;
+      return {
+        kind: 'topic',
+        grade12,
+        pct: hasScore ? Number(prog.quiz_score) : null,
+        prog,
+        displayValue: grade12 !== null ? String(grade12) : '…',
+      };
+    }
+
+    if (work.kind === 'quest') {
+      let attempt = null;
+      if (row.authStudentId) {
+        attempt = questAttemptLookup.byIdAndQuest.get(`${row.authStudentId}::${work.questId}`);
+      }
+      if (!attempt && row.normName) {
+        attempt = questAttemptLookup.byNameAndQuest.get(`${row.normName}::${work.questId}`);
+      }
+      if (!attempt) return null;
+      const g = Number(attempt.grade12 ?? 0) || null;
+      return {
+        kind: 'quest',
+        grade12: g,
+        attempt,
+        displayValue: g !== null ? String(g) : '—',
+      };
+    }
+
+    if (work.kind === 'game') {
+      const players = livePlayersBySession[work.sessionId] || [];
+      let pl = null;
+      if (row.student) {
+        pl = players.find((p) => p.student_id === row.student.id);
+      }
+      if (!pl && row.normName) {
+        pl = players.find((p) => normalizePersonName(p.display_name) === row.normName);
+      }
+      if (!pl) return null;
+      return {
+        kind: 'game',
+        correctCount: Number(pl.correct_count ?? 0),
+        team: pl.team,
+        player: pl,
+        displayValue: String(Number(pl.correct_count ?? 0)),
+      };
+    }
+    return null;
+  }
+
+  function getStudentAverage(row) {
+    const grades = [];
+    allWorks.forEach((w) => {
+      if (w.type !== 'lesson') return;
+      const cell = getCellData(row, w);
+      if (cell && cell.grade12 !== null && cell.grade12 !== undefined) {
+        grades.push(cell.grade12);
+      }
+    });
+    if (grades.length === 0) return null;
+    return grades.reduce((a, b) => a + b, 0) / grades.length;
+  }
+
+  // 3 аналітичні метрики класу
+  const analytics = useMemo(() => {
+    const lessonWorks = allWorks.filter((w) => w.type === 'lesson');
+    const topicWorks = lessonWorks.filter((w) => w.kind === 'topic');
+    const latestTopic = topicWorks.length > 0 ? topicWorks[topicWorks.length - 1] : lessonWorks[lessonWorks.length - 1] || null;
+
+    let doneLatest = 0;
+    const totalStudents = allRows.length;
+    if (latestTopic && totalStudents > 0) {
+      allRows.forEach((r) => {
+        const cell = getCellData(r, latestTopic);
+        if (cell && (cell.grade12 !== null || cell.prog)) {
+          doneLatest += 1;
+        }
+      });
+    }
+
+    const allGrades = [];
+    const topicAvgs = [];
+    lessonWorks.forEach((w) => {
+      const wGrades = [];
+      allRows.forEach((r) => {
+        const cell = getCellData(r, w);
+        if (cell && cell.grade12 !== null && cell.grade12 !== undefined) {
+          allGrades.push(cell.grade12);
+          wGrades.push(cell.grade12);
+        }
+      });
+      if (wGrades.length > 0) {
+        topicAvgs.push({
+          title: w.title,
+          avg: wGrades.reduce((a, b) => a + b, 0) / wGrades.length,
+        });
+      }
+    });
+
+    const classAvg =
+      allGrades.length > 0
+        ? (allGrades.reduce((a, b) => a + b, 0) / allGrades.length).toFixed(1)
+        : null;
+
+    const lowestTopic =
+      topicAvgs.length > 0
+        ? topicAvgs.reduce((min, cur) => (cur.avg < min.avg ? cur : min), topicAvgs[0])
+        : null;
+
+    return {
+      latestTopicTitle: latestTopic?.title || '',
+      doneLatest,
+      totalStudents,
+      classAvg,
+      lowestTopic,
+    };
+  }, [allWorks, allRows, progressMap, questAttemptLookup]);
+
+  function handleSelectGrade(g) {
+    setSelectedGrade(g);
+    saveSelectedGrade(g);
+  }
+
+  function handleExportCsv() {
+    const header = [
+      'Учень',
+      'Клас',
+      'PIN',
+      'Середній бал (1-12)',
+      ...visibleWorks.map((w) => `[${workTypeLabel(w.type)}] ${w.title}`),
+    ];
+
+    const lines = [header.map(csvEscape).join(';')];
+    filteredRows.forEach((row) => {
+      const avg = getStudentAverage(row);
+      const pinLabel =
+        row.source !== 'clio'
+          ? 'Google/Email'
+          : row.student?.pin_set
+          ? 'Задано'
+          : 'Очікує';
+      const vals = [
+        row.displayName,
+        `${selectedGrade} клас`,
+        pinLabel,
+        avg !== null ? avg.toFixed(1).replace('.', ',') : '',
+        ...visibleWorks.map((w) => {
+          const cell = getCellData(row, w);
+          if (!cell) return '';
+          if (cell.kind === 'game') return `${cell.correctCount} б.`;
+          if (cell.grade12 !== null && cell.grade12 !== undefined) return String(cell.grade12);
+          return '';
+        }),
+      ];
+      lines.push(vals.map(csvEscape).join(';'));
+    });
+
+    const csv = '\uFEFF' + lines.join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `clio-journal-${selectedGrade}-klas.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    flashNotice(`CSV для ${selectedGrade} класу завантажено.`);
+  }
+
+  async function confirmResetPin() {
+    if (!resetPinTarget) return;
+    setResettingPin(true);
+    setError('');
+    const nextVersion = Number(resetPinTarget.session_version || 1) + 1;
+    const { error: updErr } = await supabase
+      .from('clio_students')
+      .update({
+        pin_hash: null,
+        pin_set: false,
+        pin_failed_attempts: 0,
+        pin_locked_until: null,
+        session_version: nextVersion,
+      })
+      .eq('id', resetPinTarget.id);
+
+    setResettingPin(false);
+    if (updErr) {
+      setError(updErr.message);
+      return;
+    }
+
+    setStudents((prev) =>
+      prev.map((s) =>
+        s.id === resetPinTarget.id
+          ? { ...s, pin_set: false, pin_locked_until: null, session_version: nextVersion }
+          : s
+      )
+    );
+    flashNotice(`PIN для учня ${resetPinTarget.display_name} скинуто.`);
+    setResetPinTarget(null);
+  }
+
+  async function confirmDeleteStudent() {
+    if (!deleteStudentTarget) return;
+    setDeletingStudent(true);
+    setError('');
+    const { error: delErr } = await supabase
+      .from('clio_students')
+      .delete()
+      .eq('id', deleteStudentTarget.id);
+
+    setDeletingStudent(false);
+    if (delErr) {
+      setError(delErr.message);
+      return;
+    }
+
+    setStudents((prev) => prev.filter((s) => s.id !== deleteStudentTarget.id));
+    flashNotice(`Учня ${deleteStudentTarget.display_name} видалено.`);
+    setDeleteStudentTarget(null);
+  }
+
+  async function handleAddStudent(e) {
+    e.preventDefault();
+    const cleanName = newStudentName.trim();
+    const targetClassId = newStudentClassId || activeClasses[0]?.id;
+    if (!cleanName || !targetClassId) return;
+
+    setAddingStudent(true);
+    setError('');
+    try {
+      const { data, error: insErr } = await supabase
+        .from('clio_students')
+        .insert({
+          class_id: targetClassId,
+          display_name: cleanName,
+          pin_set: false,
+        })
+        .select('id, class_id, display_name, pin_set, pin_locked_until, session_version, elevation_m')
+        .single();
+
+      if (insErr) throw insErr;
+      setStudents((prev) =>
+        [...prev, data].sort((a, b) => a.display_name.localeCompare(b.display_name, 'uk-UA'))
+      );
+      setNewStudentName('');
+      setAddStudentOpen(false);
+      flashNotice(`Учня ${data.display_name} додано.`);
+    } catch (err) {
+      setError(err.message || 'Не вдалося додати учня.');
+    } finally {
+      setAddingStudent(false);
+    }
+  }
+
+  async function sendTeacherBadge(badgeText) {
+    if (!activeCell || activeCell.work.kind !== 'topic' || !activeCell.row.student) return;
+    setSavingBadge(true);
+    setError('');
+    const { row, work, cell } = activeCell;
+    const prog = cell?.prog || null;
+    const payload = {
+      class_id: work.classId || row.classId,
+      student_id: row.student.id,
+      topic_id: work.topicId,
+      completed_stations: prog?.completed_stations || [],
+      quiz_score: prog?.quiz_score ?? null,
+      reflection: prog?.reflection ?? null,
+      badge: prog?.badge ?? null,
+      teacher_badge: badgeText,
+    };
+
+    const { data, error: err } = await supabase
+      .from('clio_lesson_progress')
+      .upsert(payload, { onConflict: 'student_id,topic_id' })
+      .select('class_id, student_id, topic_id, completed_stations, quiz_score, reflection, badge, teacher_badge')
+      .single();
+
+    setSavingBadge(false);
+    if (err) {
+      setError(err.message);
+      return;
+    }
+
+    const key = `${row.student.id}::${work.topicId}`;
+    setProgressMap((prev) => ({ ...prev, [key]: data }));
+    setActiveCell({
+      ...activeCell,
+      cell: {
+        ...cell,
+        kind: 'topic',
+        prog: data,
+        grade12:
+          data.quiz_score !== null && data.quiz_score !== undefined
+            ? pctToGrade12(data.quiz_score)
+            : null,
+        pct:
+          data.quiz_score !== null && data.quiz_score !== undefined
+            ? Number(data.quiz_score)
+            : null,
+      },
+    });
+    flashNotice(`Відгук надіслано учню ${row.displayName}.`);
+  }
+
+  const singleSelectedClass = activeClasses.length === 1 ? activeClasses[0] : null;
+
+  return (
+    <div className="space-y-4">
+      {/* Повідомлення про помилку / успіх */}
+      {error && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-2xl text-sm bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle size={16} strokeWidth={1.75} className="shrink-0" />
+            <span>{error}</span>
+          </span>
+          <button
+            type="button"
+            aria-label="Закрити помилку"
+            onClick={() => setError('')}
+            className="p-1 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-500/20"
+          >
+            <X size={15} strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
+
+      {notice && (
+        <div className="p-3.5 rounded-2xl text-sm bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-2">
+          <CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
+
+      {/* Перемикач класів 5–11 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+          {GRADES.map((g) => {
+            const active = Number(selectedGrade) === g;
+            const hasClass = Boolean(classesByGradeCount[g]);
+            return (
+              <button
+                key={g}
+                type="button"
+                onClick={() => handleSelectGrade(g)}
+                className={`relative px-3.5 py-2 rounded-xl text-sm font-semibold border transition shrink-0 ${
+                  active
+                    ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white shadow-sm'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600'
+                }`}
+              >
+                <span>{g}</span>
+                {hasClass && !active && (
+                  <span
+                    className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {singleSelectedClass && (
+            <button
+              type="button"
+              onClick={() => setQrClass(singleSelectedClass)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+            >
+              <QrCode size={15} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
+              <span>Код: <span className="font-mono">{singleSelectedClass.join_code}</span></span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={loadGradeData}
+            disabled={loadingData}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition disabled:opacity-50"
+          >
+            <RefreshCw size={14} strokeWidth={1.75} className={loadingData ? 'animate-spin' : ''} />
+            <span>Оновити</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Якщо у класу кілька предметів */}
+      {gradeClasses.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedClassId('ALL')}
+            className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+              selectedClassId === 'ALL'
+                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            Усі предмети
+          </button>
+          {gradeClasses.map((c) => {
+            const active = selectedClassId === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setSelectedClassId(c.id)}
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                  active
+                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {shortSubjectTag(c.subject) || c.subject}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 3 картки аналітики класу */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="clio-surface p-4 space-y-1">
+          <div className="text-xs font-medium text-slate-600 dark:text-slate-300">Охоплення</div>
+          <div className="text-2xl font-extrabold font-mono text-slate-900 dark:text-slate-50">
+            {analytics.totalStudents > 0
+              ? `${analytics.doneLatest} / ${analytics.totalStudents}`
+              : '—'}
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400 truncate" title={analytics.latestTopicTitle}>
+            {analytics.latestTopicTitle || 'Остання тема'}
+          </div>
+        </div>
+
+        <div className="clio-surface p-4 space-y-1">
+          <div className="text-xs font-medium text-slate-600 dark:text-slate-300">Середній бал класу</div>
+          <div className="text-2xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
+            {analytics.classAvg ? `${analytics.classAvg} / 12` : '—'}
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            {selectedGrade} клас
+          </div>
+        </div>
+
+        <div className="clio-surface p-4 space-y-1">
+          <div className="text-xs font-medium text-slate-600 dark:text-slate-300">Потребує уваги</div>
+          <div
+            className="text-base font-bold text-slate-900 dark:text-slate-50 truncate pt-1"
+            title={analytics.lowestTopic?.title || ''}
+          >
+            {analytics.lowestTopic ? analytics.lowestTopic.title : '—'}
+          </div>
+          <div className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+            {analytics.lowestTopic ? `Сер. бал: ${analytics.lowestTopic.avg.toFixed(1)} / 12` : 'Немає оцінок'}
+          </div>
+        </div>
+      </div>
+
+      {/* Компактний згортаний блок Топ-3 прогалини класу */}
+      {gaps.length > 0 && (
+        <div className="clio-surface overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setGapsOpen((v) => !v)}
+            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-700/40 transition"
+          >
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-50">
+              <Target size={16} strokeWidth={1.75} className="text-rose-600 dark:text-rose-400" />
+              <span>Топ-3 прогалини класу ({gaps.length})</span>
+            </span>
+            {gapsOpen ? (
+              <ChevronUp size={16} strokeWidth={1.75} className="text-slate-500 dark:text-slate-400" />
+            ) : (
+              <ChevronDown size={16} strokeWidth={1.75} className="text-slate-500 dark:text-slate-400" />
+            )}
+          </button>
+          {gapsOpen && (
+            <div className="px-4 pb-4 grid sm:grid-cols-3 gap-3 border-t border-slate-200 dark:border-slate-700 pt-3">
+              {gaps.map((g, idx) => {
+                const pct = Math.round((g.mistakes / Math.max(1, g.attempts)) * 100);
+                return (
+                  <div
+                    key={g.id}
+                    className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-rose-700 dark:text-rose-400">
+                        #{idx + 1} · {g.station || 'Станція'}
+                      </span>
+                      <span className="font-mono font-bold text-rose-700 dark:text-rose-300">
+                        {pct}%
+                      </span>
+                    </div>
+                    <p className="text-xs font-medium text-slate-800 dark:text-slate-100 line-clamp-3">
+                      {g.question_text || g.question_id}
+                    </p>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Помилок: {g.mistakes} із {g.attempts} спроб
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Панель фільтрів і дій */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1 overflow-x-auto max-w-full">
+          {WORK_FILTER_OPTIONS.map((opt) => {
+            const active = workFilter === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setWorkFilter(opt.key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition shrink-0 ${
+                  active
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[180px] sm:flex-none">
+            <Search
+              size={15}
+              strokeWidth={1.75}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Пошук учня…"
+              className="w-full sm:w-52 pl-9 pr-3 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 placeholder:text-slate-400 border border-slate-300 dark:border-slate-600 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-600/20"
+            />
+          </div>
+
+          {activeClasses.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setNewStudentClassId(activeClasses[0].id);
+                setNewStudentName('');
+                setAddStudentOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+            >
+              <UserPlus size={14} strokeWidth={1.75} />
+              <span>Учень</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredRows.length === 0 || workFilter === 'warmup'}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition disabled:opacity-40"
+          >
+            <Download size={14} strokeWidth={1.75} />
+            <span>Експорт CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Стан завантаження або фільтр "Розминки" */}
+      {loadingClasses || loadingData ? (
+        <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
+          Завантажуємо журнал {selectedGrade} класу…
+        </div>
+      ) : workFilter === 'warmup' ? (
+        <div className="clio-surface p-6 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50">
+            <Zap size={17} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />
+            <span>Розминки для {selectedGrade} класу</span>
+          </div>
+          {gradeWarmups.length === 0 ? (
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Для {selectedGrade} класу ще немає розминок або оцінок за розминки.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {gradeWarmups.map((w) => (
+                <div
+                  key={w.id}
+                  className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/25 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                      {w.title}
+                    </div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300">
+                      {w.paragraph} · {w.duration}
+                    </div>
+                  </div>
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-400">
+                    Формувальна активність (без оцінки)
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : filteredRows.length === 0 ? (
+        <div className="clio-surface p-8 text-center space-y-2">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            {searchQuery.trim()
+              ? 'Учнів за цим запитом не знайдено.'
+              : `У ${selectedGrade} класі поки що немає учнів або збережених робіт.`}
+          </p>
+          {!searchQuery.trim() && gradeClasses.length === 0 && (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Створіть {selectedGrade} клас у вкладці «Уроки та активності».
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Легенда типів робіт */}
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300 px-1">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+              Урок (1–12)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-600 dark:bg-amber-400" />
+              Розминка
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-violet-600 dark:bg-violet-400" />
+              Гра (відповіді)
+            </span>
+          </div>
+
+          {/* ДЕСКТОПНА МАТРИЦЯ (>= 768px) */}
+          <div className="hidden md:block clio-surface overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse text-left">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                    <th className="py-3 px-4 sticky left-0 z-10 bg-slate-50 dark:bg-slate-900/95 border-r border-slate-200 dark:border-slate-700 min-w-[230px] font-semibold">
+                      Учень ({filteredRows.length})
+                    </th>
+                    <th className="py-3 px-2.5 text-center font-semibold min-w-[64px]">
+                      Сер.
+                    </th>
+                    {visibleWorks.map((w) => (
+                      <th
+                        key={w.key}
+                        className="py-2.5 px-2 text-center min-w-[110px] max-w-[150px] font-semibold"
+                        title={w.title}
+                      >
+                        <div className="flex flex-col items-center gap-1">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${workTypeBadgeClass(
+                              w.type
+                            )}`}
+                          >
+                            {workTypeLabel(w.type)}
+                          </span>
+                          <span className="truncate max-w-[136px] text-slate-800 dark:text-slate-100">
+                            {w.shortTitle}
+                          </span>
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                  {filteredRows.map((row) => {
+                    const avg = getStudentAverage(row);
+                    const st = row.student;
+                    const isLocked =
+                      st?.pin_locked_until &&
+                      new Date(st.pin_locked_until).getTime() > Date.now();
+
+                    return (
+                      <tr
+                        key={row.rowKey}
+                        className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition"
+                      >
+                        <td className="py-2.5 px-4 sticky left-0 z-10 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+                                {row.displayName}
+                              </div>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                {row.source === 'clio' ? (
+                                  isLocked ? (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                                      <Lock size={11} strokeWidth={1.75} />
+                                      Блок PIN
+                                    </span>
+                                  ) : st.pin_set ? (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                      <ShieldCheck size={11} strokeWidth={1.75} />
+                                      PIN
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                      <Clock size={11} strokeWidth={1.75} />
+                                      Очікує PIN
+                                    </span>
+                                  )
+                                ) : (
+                                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                                    Акаунт
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {row.source === 'clio' && st && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  title="Скинути PIN"
+                                  aria-label={`Скинути PIN для ${row.displayName}`}
+                                  onClick={() => setResetPinTarget(st)}
+                                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-slate-600 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400 transition"
+                                >
+                                  <KeyRound size={13} strokeWidth={1.75} />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Видалити учня"
+                                  aria-label={`Видалити ${row.displayName}`}
+                                  onClick={() => setDeleteStudentTarget(st)}
+                                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 transition"
+                                >
+                                  <Trash2 size={13} strokeWidth={1.75} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-800 dark:text-slate-100">
+                          {avg !== null ? avg.toFixed(1) : '—'}
+                        </td>
+
+                        {visibleWorks.map((w) => {
+                          const cell = getCellData(row, w);
+                          if (!cell) {
+                            return (
+                              <td key={w.key} className="py-1.5 px-1.5 text-center">
+                                {w.kind === 'topic' && row.student ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveCell({ row, work: w, cell: null })}
+                                    className="w-full py-2 rounded-xl border border-transparent hover:border-slate-200 dark:hover:border-slate-600 text-slate-400 dark:text-slate-500 text-xs transition"
+                                    title="Немає результату"
+                                  >
+                                    —
+                                  </button>
+                                ) : (
+                                  <span className="text-slate-300 dark:text-slate-600">—</span>
+                                )}
+                              </td>
+                            );
+                          }
+
+                          const needsHelp = cell.prog?.reflection === 'help';
+                          const hasBadge = Boolean(cell.prog?.teacher_badge);
+
+                          return (
+                            <td key={w.key} className="py-1.5 px-1.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setActiveCell({ row, work: w, cell })}
+                                className={`relative w-full py-2 px-2 rounded-xl border font-mono font-bold text-xs transition hover:opacity-90 inline-flex items-center justify-center gap-1 ${
+                                  cell.kind === 'game'
+                                    ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-500/30'
+                                    : gradeCellClass(cell.grade12)
+                                }`}
+                              >
+                                <span>{cell.displayValue}</span>
+                                {needsHelp && (
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"
+                                    title="Потрібна підказка"
+                                  />
+                                )}
+                                {hasBadge && (
+                                  <Award
+                                    size={12}
+                                    strokeWidth={1.75}
+                                    className="text-amber-500 shrink-0"
+                                  />
+                                )}
+                              </button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* МОБІЛЬНІ РОЗГОРТАНІ КАРТКИ (< 768px) */}
+          <div className="md:hidden space-y-2.5">
+            {filteredRows.map((row) => {
+              const avg = getStudentAverage(row);
+              const isOpen = expandedStudentId === row.rowKey;
+              const st = row.student;
+              const isLocked =
+                st?.pin_locked_until &&
+                new Date(st.pin_locked_until).getTime() > Date.now();
+
+              return (
+                <div key={row.rowKey} className="clio-surface overflow-hidden">
+                  <div className="p-3.5 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedStudentId(isOpen ? null : row.rowKey)}
+                      className="flex-1 min-w-0 text-left flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
+                          {row.displayName}
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          {row.source === 'clio' ? (
+                            isLocked ? (
+                              <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                                Блок PIN
+                              </span>
+                            ) : st.pin_set ? (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                PIN задано
+                              </span>
+                            ) : (
+                              <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                                Очікує PIN
+                              </span>
+                            )
+                          ) : (
+                            <span>Акаунт</span>
+                          )}
+                          <span>·</span>
+                          <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
+                            Сер.: {avg !== null ? avg.toFixed(1) : '—'}
+                          </span>
+                        </div>
+                      </div>
+                      {isOpen ? (
+                        <ChevronUp size={17} strokeWidth={1.75} className="text-slate-400 shrink-0" />
+                      ) : (
+                        <ChevronDown size={17} strokeWidth={1.75} className="text-slate-400 shrink-0" />
+                      )}
+                    </button>
+
+                    {row.source === 'clio' && st && (
+                      <button
+                        type="button"
+                        aria-label={`Скинути PIN для ${row.displayName}`}
+                        onClick={() => setResetPinTarget(st)}
+                        className="p-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-amber-600 dark:text-amber-400 shrink-0"
+                      >
+                        <KeyRound size={15} strokeWidth={1.75} />
+                      </button>
+                    )}
+                  </div>
+
+                  {isOpen && (
+                    <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                      {visibleWorks.length === 0 ? (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Немає робіт для обраного фільтра.
+                        </p>
+                      ) : (
+                        visibleWorks.map((w) => {
+                          const cell = getCellData(row, w);
+                          return (
+                            <button
+                              key={w.key}
+                              type="button"
+                              onClick={() => {
+                                if (cell || (w.kind === 'topic' && row.student)) {
+                                  setActiveCell({ row, work: w, cell });
+                                }
+                              }}
+                              className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-left"
+                            >
+                              <div className="min-w-0 flex items-center gap-2">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${workTypeBadgeClass(
+                                    w.type
+                                  )}`}
+                                >
+                                  {workTypeLabel(w.type)}
+                                </span>
+                                <span className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">
+                                  {w.title}
+                                </span>
+                              </div>
+                              <span
+                                className={`px-2 py-0.5 rounded-lg border font-mono text-xs font-bold shrink-0 ${
+                                  cell?.kind === 'game'
+                                    ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-500/30'
+                                    : gradeCellClass(cell?.grade12)
+                                }`}
+                              >
+                                {cell ? cell.displayValue : '—'}
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
+
+                      {row.source === 'clio' && st && (
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setResetPinTarget(st)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                          >
+                            <KeyRound size={13} strokeWidth={1.75} />
+                            <span>Скинути PIN</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteStudentTarget(st)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-xs font-semibold text-rose-700 dark:text-rose-400"
+                          >
+                            <Trash2 size={13} strokeWidth={1.75} />
+                            <span>Видалити</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Модалка деталей оцінки + бейдж підтримки */}
+      {activeCell && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setActiveCell(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="clio-surface shadow-xl max-w-sm w-full p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span
+                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border mb-1 ${workTypeBadgeClass(
+                    activeCell.work.type
+                  )}`}
+                >
+                  {workTypeLabel(activeCell.work.type)}
+                </span>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                  {activeCell.row.displayName}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                  {activeCell.work.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Закрити"
+                onClick={() => setActiveCell(null)}
+                className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+              >
+                <X size={16} strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5 text-slate-700 dark:text-slate-200">
+              {activeCell.work.kind === 'topic' && (
+                <>
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Оцінка (1–12):</strong>{' '}
+                    <span className="font-mono font-bold">
+                      {activeCell.cell?.grade12 !== null && activeCell.cell?.grade12 !== undefined
+                        ? `${activeCell.cell.grade12} / 12`
+                        : 'ще не завершено'}
+                    </span>
+                  </div>
+                  {activeCell.cell?.pct !== null && activeCell.cell?.pct !== undefined && (
+                    <div>
+                      <strong className="text-slate-500 dark:text-slate-400">Точність:</strong>{' '}
+                      <span className="font-mono font-bold">{activeCell.cell.pct}%</span>
+                    </div>
+                  )}
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Пройдено станцій:</strong>{' '}
+                    {Array.isArray(activeCell.cell?.prog?.completed_stations)
+                      ? `${activeCell.cell.prog.completed_stations.length} / 4`
+                      : '0 / 4'}
+                  </div>
+                  {activeCell.cell?.prog?.reflection &&
+                    REFLECTION_META[activeCell.cell.prog.reflection] && (
+                      <div className="flex items-center gap-1.5">
+                        <strong className="text-slate-500 dark:text-slate-400">Рефлексія:</strong>
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            REFLECTION_META[activeCell.cell.prog.reflection].dotCls
+                          }`}
+                        />
+                        <span>{REFLECTION_META[activeCell.cell.prog.reflection].label}</span>
+                      </div>
+                    )}
+                  {activeCell.cell?.prog?.teacher_badge && (
+                    <div className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-semibold pt-1">
+                      <Award size={13} strokeWidth={1.75} />
+                      <span>Надіслано: {activeCell.cell.prog.teacher_badge}</span>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {activeCell.work.kind === 'quest' && activeCell.cell?.attempt && (
+                <>
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Оцінка:</strong>{' '}
+                    <span className="font-mono font-bold">{activeCell.cell.attempt.grade12} / 12</span>
+                  </div>
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">ГР1 / ГР2 / ГР3:</strong>{' '}
+                    <span className="font-mono">
+                      {activeCell.cell.attempt.score_gr1 ?? '—'} /{' '}
+                      {activeCell.cell.attempt.score_gr2 ?? '—'} /{' '}
+                      {activeCell.cell.attempt.score_gr3 ?? '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Час / вкладки:</strong>{' '}
+                    <span className="font-mono">
+                      {activeCell.cell.attempt.duration_sec ?? 0}с ·{' '}
+                      {activeCell.cell.attempt.tab_switches ?? 0}
+                    </span>
+                  </div>
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Статус:</strong>{' '}
+                    {activeCell.cell.attempt.details?.risk_flag ||
+                      riskFlag(
+                        activeCell.cell.attempt.duration_sec,
+                        activeCell.cell.attempt.tab_switches
+                      )}
+                  </div>
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Дата:</strong>{' '}
+                    {new Date(activeCell.cell.attempt.created_at).toLocaleString('uk-UA')}
+                  </div>
+                </>
+              )}
+
+              {activeCell.work.kind === 'game' && activeCell.cell && (
+                <>
+                  <div className="inline-flex items-center gap-1.5">
+                    <Gamepad2 size={14} strokeWidth={1.75} className="text-violet-600 dark:text-violet-400" />
+                    <span>
+                      Режим: {activeCell.work.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'}
+                    </span>
+                  </div>
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Правильних відповідей:</strong>{' '}
+                    <span className="font-mono font-bold">{activeCell.cell.correctCount}</span>
+                  </div>
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Команда:</strong>{' '}
+                    {TEAM_META[activeCell.cell.team]?.label || 'Спільна команда'}
+                  </div>
+                  {activeCell.work.createdAt && (
+                    <div>
+                      <strong className="text-slate-500 dark:text-slate-400">Дата:</strong>{' '}
+                      {new Date(activeCell.work.createdAt).toLocaleString('uk-UA')}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {activeCell.work.kind === 'topic' && activeCell.row.student && (
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Бейдж підтримки (1 клік):
+                </div>
+                {TEACHER_BADGES.map((b) => {
+                  const selected = activeCell.cell?.prog?.teacher_badge === b;
+                  return (
+                    <button
+                      key={b}
+                      type="button"
+                      disabled={savingBadge}
+                      onClick={() => sendTeacherBadge(b)}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-left text-xs font-semibold inline-flex items-center gap-2 transition ${
+                        selected
+                          ? 'bg-emerald-600 dark:bg-emerald-500 text-white border-emerald-600 dark:border-emerald-500'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-emerald-400'
+                      }`}
+                    >
+                      <Award size={14} strokeWidth={1.75} />
+                      <span>{b}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Модалка підтвердження скидання PIN */}
+      {resetPinTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !resettingPin && setResetPinTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="clio-surface shadow-xl max-w-sm w-full p-5 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center shrink-0">
+                <KeyRound size={18} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                  Скинути PIN?
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                  Учень <strong>{resetPinTarget.display_name}</strong> вийде зі старих сесій і задасть нові 4 цифри під час наступного входу.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={resettingPin}
+                onClick={() => setResetPinTarget(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Скасувати
+              </button>
+              <button
+                type="button"
+                disabled={resettingPin}
+                onClick={confirmResetPin}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {resettingPin ? 'Скидаємо…' : 'Скинути PIN'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Модалка підтвердження видалення учня */}
+      {deleteStudentTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !deletingStudent && setDeleteStudentTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="clio-surface shadow-xl max-w-sm w-full p-5 space-y-4"
+          >
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                Видалити учня?
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                Ви дійсно хочете видалити <strong>{deleteStudentTarget.display_name}</strong> зі списку класу?
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingStudent}
+                onClick={() => setDeleteStudentTarget(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Скасувати
+              </button>
+              <button
+                type="button"
+                disabled={deletingStudent}
+                onClick={confirmDeleteStudent}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {deletingStudent ? 'Видаляємо…' : 'Видалити'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Модалка додавання учня */}
+      {addStudentOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !addingStudent && setAddStudentOpen(false)}
+        >
+          <form
+            onSubmit={handleAddStudent}
+            onClick={(e) => e.stopPropagation()}
+            className="clio-surface shadow-xl max-w-sm w-full p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                Додати учня
+              </h3>
+              <button
+                type="button"
+                aria-label="Закрити"
+                disabled={addingStudent}
+                onClick={() => setAddStudentOpen(false)}
+                className="p-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+              >
+                <X size={16} strokeWidth={1.75} />
+              </button>
+            </div>
+
+            {activeClasses.length > 1 && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Клас / предмет
+                </label>
+                <select
+                  value={newStudentClassId}
+                  onChange={(e) => setNewStudentClassId(e.target.value)}
+                  className="w-full px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 border border-slate-300 dark:border-slate-600"
+                >
+                  {activeClasses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {formatGradeLabel(c.grade) || c.name} · {c.subject}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Ім’я та прізвище учня
+              </label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={newStudentName}
+                onChange={(e) => setNewStudentName(e.target.value)}
+                placeholder="Напр. Олена Коваленко"
+                className="w-full px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 placeholder:text-slate-400 border border-slate-300 dark:border-slate-600 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-600/20"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={addingStudent}
+                onClick={() => setAddStudentOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                disabled={addingStudent}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {addingStudent ? 'Додаємо…' : 'Додати'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {qrClass && <ProjectorQrModal cls={qrClass} onClose={() => setQrClass(null)} />}
+    </div>
+  );
+}

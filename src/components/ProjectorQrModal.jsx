@@ -22,7 +22,6 @@ export default function ProjectorQrModal({ cls, onClose }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Фолбек для старіших браузерів
       const ta = document.createElement('textarea');
       ta.value = text;
       document.body.appendChild(ta);
@@ -36,60 +35,62 @@ export default function ProjectorQrModal({ cls, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8"
+      className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8"
       role="dialog"
       aria-modal="true"
+      onClick={onClose}
     >
-      <div className="w-full max-w-5xl aspect-video max-h-[92vh] clio-dark-card border-emerald-500/25 shadow-2xl p-6 sm:p-10 flex flex-col justify-between overflow-y-auto">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-5xl max-h-[92vh] clio-surface shadow-2xl p-6 sm:p-10 flex flex-col justify-between overflow-y-auto gap-6"
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-400">
-              Clio.UA • Вхід на урок
+            <div className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Clio.UA · Вхід на урок
             </div>
-            <h2 className="font-editorial text-2xl sm:text-4xl font-bold text-white mt-1">
+            <h2 className="text-2xl sm:text-4xl font-bold text-slate-900 dark:text-slate-50 mt-1">
               {cls.name} — {cls.subject}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#08130F] hover:bg-emerald-500/15 border border-emerald-500/20 text-emerald-100 text-sm font-bold transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-sm font-semibold transition"
           >
             <span>Закрити</span>
             <X size={16} strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-8 items-center my-4">
-          {/* Великий контрастний QR-код (біле поле всередині SVG для 100% зчитування камерою) */}
+        <div className="grid md:grid-cols-2 gap-8 items-center my-2">
           <div className="flex items-center justify-center">
-            <div className="rounded-3xl overflow-hidden border-2 border-emerald-400/35 shadow-2xl">
+            <div className="rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-lg bg-white p-2">
               <QRCodeSVG
                 value={joinUrl}
-                size={300}
+                size={280}
                 level="M"
                 includeMargin
                 bgColor="#ffffff"
-                fgColor="#060e0b"
+                fgColor="#0f172a"
               />
             </div>
           </div>
 
-          {/* Код класу від 48px + кнопка Viber */}
           <div className="space-y-5 text-center md:text-left">
             <div className="space-y-1">
-              <div className="text-sm sm:text-base font-medium text-emerald-200/75">
+              <div className="text-sm sm:text-base font-medium text-slate-600 dark:text-slate-300">
                 Скануй QR-код камерою або введи код класу:
               </div>
               <div
-                className="font-mono font-extrabold tracking-widest text-amber-400 leading-none select-all py-2"
+                className="font-mono font-extrabold tracking-widest text-emerald-700 dark:text-emerald-400 leading-none select-all py-2"
                 style={{ fontSize: 'clamp(48px, 6vw, 76px)' }}
               >
                 {cls.join_code}
               </div>
             </div>
 
-            <div className="text-sm text-emerald-100 break-all bg-[#060E0B] px-4 py-2.5 rounded-xl border border-emerald-500/20 font-mono">
+            <div className="text-sm text-slate-700 dark:text-slate-200 break-all bg-slate-50 dark:bg-slate-900 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 font-mono">
               {joinUrl}
             </div>
 
@@ -97,7 +98,7 @@ export default function ProjectorQrModal({ cls, onClose }) {
               <button
                 type="button"
                 onClick={copyForViber}
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-[#060E0B] text-sm sm:text-base font-bold transition shadow-sm"
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-sm sm:text-base font-semibold transition shadow-sm"
               >
                 {copied ? (
                   <>
@@ -115,7 +116,7 @@ export default function ProjectorQrModal({ cls, onClose }) {
           </div>
         </div>
 
-        <div className="text-xs text-emerald-200/50 text-center">
+        <div className="text-xs text-slate-500 dark:text-slate-400 text-center">
           Натисніть Esc, щоб вийти з повноекранного режиму
         </div>
       </div>

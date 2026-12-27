@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
-/** Витягує плоский список елементів уроку, до яких можна прикріпити image_url */
 function extractItems(pack) {
   const list = [];
   (pack.warmup?.odd_one_out || []).forEach((it, i) => {
@@ -128,7 +127,7 @@ export default function LessonMediaModal({ topicId, topicTitle, onClose }) {
       return;
     }
     setPack(nextPack);
-    setSavedMsg('Збережено в уроці');
+    setSavedMsg('Збережено');
     setTimeout(() => setSavedMsg(''), 2200);
   }
 
@@ -164,22 +163,26 @@ export default function LessonMediaModal({ topicId, topicTitle, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
+      onClick={onClose}
     >
-      <div className="clio-dark-card border-emerald-500/25 shadow-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] flex flex-col">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="clio-surface shadow-xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] flex flex-col"
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="inline-flex items-center gap-2 font-editorial text-lg font-bold text-white">
-              <ImagePlus size={19} strokeWidth={1.75} className="text-amber-400" />
+            <h3 className="inline-flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-slate-50">
+              <ImagePlus size={19} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />
               <span>Додати фото до уроку</span>
             </h3>
-            <p className="text-xs text-emerald-200/75 mt-0.5">{topicTitle}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{topicTitle}</p>
           </div>
           <div className="flex items-center gap-2">
             {savedMsg && (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                 <Check size={14} strokeWidth={2} />
                 <span>{savedMsg}</span>
               </span>
@@ -188,7 +191,7 @@ export default function LessonMediaModal({ topicId, topicTitle, onClose }) {
               type="button"
               aria-label="Закрити"
               onClick={onClose}
-              className="p-1.5 rounded-xl bg-[#08130F] hover:bg-emerald-500/15 border border-emerald-500/15 text-emerald-200 transition"
+              className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 transition"
             >
               <X size={16} strokeWidth={1.75} />
             </button>
@@ -196,17 +199,17 @@ export default function LessonMediaModal({ topicId, topicTitle, onClose }) {
         </div>
 
         {error && (
-          <div className="flex items-start gap-2 text-xs text-rose-200 bg-rose-950/60 border border-rose-500/30 rounded-xl p-3">
-            <AlertCircle size={15} strokeWidth={1.75} className="text-rose-400 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl p-3">
+            <AlertCircle size={15} strokeWidth={1.75} className="shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         <div className="flex-1 overflow-y-auto space-y-3 pr-1">
           {loading ? (
-            <p className="text-sm text-emerald-200/75">Завантажуємо елементи уроку…</p>
+            <p className="text-sm text-slate-600 dark:text-slate-300">Завантажуємо елементи уроку…</p>
           ) : items.length === 0 ? (
-            <p className="text-sm text-emerald-200/75">У цьому пакеті немає карток чи запитань.</p>
+            <p className="text-sm text-slate-600 dark:text-slate-300">У цьому пакеті немає карток чи запитань.</p>
           ) : (
             items.map((item) => {
               const key = `${item.section}-${item.index}`;
@@ -236,14 +239,14 @@ function MediaRow({ item, isBusy, onSaveUrl, onUploadFile }) {
   }, [item.image_url]);
 
   return (
-    <div className="p-3.5 rounded-xl bg-[#08130F] border border-emerald-500/15 space-y-2.5">
+    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
             <SectionIcon iconKey={item.iconKey} />
             <span>{item.badge}</span>
           </div>
-          <div className="text-xs sm:text-sm font-semibold text-emerald-50 line-clamp-2 mt-0.5">
+          <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-50 line-clamp-2 mt-0.5">
             {item.label}
           </div>
         </div>
@@ -251,7 +254,7 @@ function MediaRow({ item, isBusy, onSaveUrl, onUploadFile }) {
           <img
             src={item.image_url}
             alt="Мініатюра"
-            className="w-16 h-12 rounded-lg object-contain border border-emerald-500/20 bg-[#060E0B] shrink-0"
+            className="w-16 h-12 rounded-lg object-contain border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0"
           />
         )}
       </div>
@@ -262,17 +265,17 @@ function MediaRow({ item, isBusy, onSaveUrl, onUploadFile }) {
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           placeholder="Вставте URL картинки (https://...)"
-          className="flex-1 min-w-[180px] px-3 py-1.5 text-xs rounded-xl bg-[#060E0B] text-emerald-50 placeholder:text-emerald-200/40 border border-emerald-500/20 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/40"
+          className="flex-1 min-w-[180px] px-3 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 placeholder:text-slate-400 border border-slate-300 dark:border-slate-600 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-500"
         />
         <button
           type="button"
           disabled={isBusy || urlInput.trim() === item.image_url}
           onClick={() => onSaveUrl(urlInput)}
-          className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-[#060E0B] text-xs font-bold transition"
+          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-semibold transition"
         >
           {isBusy ? '…' : 'Зберегти URL'}
         </button>
-        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D1915] hover:bg-emerald-500/15 border border-emerald-500/20 text-emerald-100 text-xs font-bold cursor-pointer transition">
+        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer transition">
           <Upload size={13} strokeWidth={1.75} />
           <span>{isBusy ? 'Завантаження…' : 'Фото з ПК'}</span>
           <input
@@ -292,7 +295,7 @@ function MediaRow({ item, isBusy, onSaveUrl, onUploadFile }) {
             type="button"
             disabled={isBusy}
             onClick={() => onSaveUrl('')}
-            className="p-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/30 text-rose-300 transition"
+            className="p-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 transition"
             title="Прибрати фото"
             aria-label="Прибрати фото"
           >

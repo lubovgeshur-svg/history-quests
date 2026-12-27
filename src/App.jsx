@@ -17,6 +17,7 @@ import WarmupViewer from './components/WarmupViewer';
 import ClioWorldShell from './components/world/ClioWorldShell';
 import StudentLayout from './components/StudentLayout';
 import WarmupsSection from './components/WarmupsSection';
+import ThemeToggleButton from './components/ThemeToggleButton';
 import {
   clearStudentSession,
   extractGradeNumber,
@@ -179,7 +180,7 @@ export default function App() {
 
   if (session === undefined) {
     return (
-      <div className="min-h-screen bg-[#060E0B] flex items-center justify-center p-6 text-sm text-emerald-200/75">
+      <div className="min-h-screen bg-[#F6F8F7] dark:bg-slate-900 flex items-center justify-center p-6 text-sm text-slate-600 dark:text-slate-300">
         Завантаження…
       </div>
     );
@@ -334,34 +335,33 @@ export default function App() {
     : quests;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#060E0B] text-emerald-50">
-      <header className="bg-[#060E0B]/95 backdrop-blur-md border-b border-emerald-500/15 sticky top-0 z-30">
+    <div className="min-h-screen flex flex-col bg-[#F6F8F7] dark:bg-slate-900 text-slate-900 dark:text-slate-50 transition-colors">
+      <header className="bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => { setSelectedQuest(null); setEditingQuest(undefined); }}
-            className="flex items-center gap-2.5 text-left group"
+            className="flex items-center gap-2.5 text-left group min-w-0"
           >
-            <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center group-hover:bg-amber-400/20 transition">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 transition">
               <Compass size={18} strokeWidth={1.75} />
             </div>
-            <span className="font-editorial text-sm sm:text-base font-bold text-emerald-50 tracking-tight">Clio.UA</span>
-          </button>
-          <div className="flex items-center gap-2">
-            <span className="px-3 py-1.5 rounded-full text-xs font-medium border border-emerald-500/15 bg-[#0D1915] text-emerald-50 max-w-[180px] sm:max-w-[220px] truncate">
-              {profile?.full_name || session.user.email}
-              {profileGradeLabel && !isTeacher ? ` • ${profileGradeLabel}` : ''}
+            <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 tracking-tight truncate">
+              {isTeacher ? 'Clio.UA · Кабінет учителя' : 'Clio.UA'}
             </span>
-            {isTeacher && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-bold">
-                <ShieldCheck size={13} strokeWidth={1.75} />
-                <span className="hidden sm:inline">Учитель</span>
+          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {!isTeacher && (
+              <span className="px-3 py-1.5 rounded-full text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 max-w-[160px] sm:max-w-[220px] truncate">
+                {profile?.full_name || session.user.email}
+                {profileGradeLabel ? ` • ${profileGradeLabel}` : ''}
               </span>
             )}
+            <ThemeToggleButton />
             <button
               type="button"
               onClick={() => supabase.auth.signOut()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D1915] hover:bg-emerald-500/10 border border-emerald-500/15 text-xs font-medium text-emerald-100 transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition"
             >
               <LogOut size={14} strokeWidth={1.75} />
               <span className="hidden sm:inline">Вийти</span>
@@ -370,9 +370,9 @@ export default function App() {
         </div>
       </header>
 
-      <main className={`flex-1 w-full mx-auto px-4 py-6 space-y-4 ${isTeacher ? 'max-w-6xl' : 'max-w-4xl'}`}>
+      <main className={`flex-1 w-full mx-auto px-4 py-5 space-y-4 ${isTeacher ? 'max-w-6xl' : 'max-w-4xl'}`}>
         {error && (
-          <div className="p-4 rounded-2xl bg-rose-950/60 border border-rose-500/30 text-rose-200 text-sm">
+          <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-sm">
             {error}
           </div>
         )}
@@ -417,11 +417,11 @@ export default function App() {
         ) : (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h1 className="font-editorial text-2xl font-bold text-emerald-50">
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
                 Вітаємо, {profile?.full_name?.split(' ')[1] || 'учню'}!
               </h1>
               {profileGradeLabel && (
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30">
                   {profileGradeLabel}
                 </span>
               )}
@@ -431,27 +431,27 @@ export default function App() {
                 <button
                   key={q.id}
                   onClick={() => setSelectedQuest(q)}
-                  className="clio-dark-card p-5 text-left hover:border-amber-400/40 transition flex items-start justify-between gap-3"
+                  className="clio-surface p-5 text-left hover:border-emerald-400 transition flex items-start justify-between gap-3"
                 >
                   <div>
-                    <div className="font-editorial text-lg font-bold text-emerald-50">{q.title}</div>
-                    <div className="text-xs text-emerald-200/75 mb-2">
+                    <div className="text-lg font-bold text-slate-900 dark:text-slate-50">{q.title}</div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300 mb-2">
                       {q.grade} клас • {q.subject}
                       {q.settings?.textbook ? ` • ${q.settings.textbook}` : ''}
                     </div>
-                    <p className="text-sm text-emerald-200/75">{q.description}</p>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">{q.description}</p>
                   </div>
-                  <span className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 text-[#060E0B] text-xs font-bold">
+                  <span className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-xs font-semibold">
                     <span>Почати</span>
                     <ArrowRight size={14} strokeWidth={1.75} />
                   </span>
                 </button>
               ))}
               {visibleQuestsForAuthStudent.length === 0 && !error && (
-                <p className="text-sm text-emerald-200/75">Поки що немає активних квестів для {profileGradeLabel || 'твого класу'}.</p>
+                <p className="text-sm text-slate-600 dark:text-slate-300">Поки що немає активних квестів для {profileGradeLabel || 'твого класу'}.</p>
               )}
             </div>
-            <WarmupsSection dark grade={profileGradeNum} onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)} />
+            <WarmupsSection grade={profileGradeNum} onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)} />
           </div>
         )}
       </main>
