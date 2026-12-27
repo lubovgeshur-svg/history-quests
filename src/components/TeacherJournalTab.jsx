@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Award,
   CheckCircle2,
   ChevronDown,
@@ -13,6 +14,7 @@ import {
   QrCode,
   RefreshCw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Target,
   Trash2,
@@ -22,7 +24,12 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { extractGradeNumber, formatGradeLabel } from '../lib/clioSession';
-import { riskFlag } from '../lib/grading';
+import {
+  formatDurationUk,
+  getGradeTone,
+  getHonestyStatus,
+  resolveGrade12,
+} from '../lib/grading';
 import { TEAM_META } from '../lib/liveGame';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import ProjectorQrModal from './ProjectorQrModal';
@@ -77,22 +84,11 @@ function saveSelectedGrade(grade) {
   }
 }
 
-function pctToGrade12(pct) {
-  if (pct === null || pct === undefined || Number.isNaN(Number(pct))) return null;
-  return Math.max(1, Math.min(12, Math.round((Number(pct) / 100) * 12)));
-}
-
 function gradeCellClass(grade12) {
   if (grade12 === null || grade12 === undefined) {
     return 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700/50 border-transparent';
   }
-  if (grade12 >= 10) {
-    return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30';
-  }
-  if (grade12 >= 7) {
-    return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30';
-  }
-  return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30';
+  return getGradeTone(grade12).badgeCls;
 }
 
 function workTypeBadgeClass(type) {
@@ -326,19 +322,26 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         .slice(0, 3);
       setGaps(sortedGaps);
 
-      // Прогрес JSON-уроків (БЕЗ неіснуючих колонок) та гравці живих ігор
+      // Прогрес JSON-уроків із graceful fallback (якщо нові колонки ще не додано SQL-міграцією)
       const extraPromises = [];
       if (stList.length > 0) {
+        const studentIds = stList.map((s) => s.id);
         extraPromises.push(
           supabase
             .from('clio_lesson_progress')
             .select(
-              'class_id, student_id, topic_id, completed_stations, quiz_score, reflection, badge, teacher_badge'
+              'class_id, student_id, topic_id, completed_stations, quiz_score, grade_12, tab_switches, duration_sec, reflection, badge, teacher_badge'
             )
-            .in(
-              'student_id',
-              stList.map((s) => s.id)
-            )
+            .in('student_id', studentIds)
+            .then(async (res) => {
+              if (!res.error) return res;
+              return supabase
+                .from('clio_lesson_progress')
+                .select(
+                  'class_id, student_id, topic_id, completed_stations, quiz_score, reflection, badge, teacher_badge'
+                )
+                .in('student_id', studentIds);
+            })
         );
       } else {
         extraPromises.push(Promise.resolve({ data: [], error: null }));
@@ -552,11 +555,17 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
       const prog = progressMap[`${row.student.id}::${work.topicId}`];
       if (!prog) return null;
       const hasScore = prog.quiz_score !== null && prog.quiz_score !== undefined;
-      const grade12 = hasScore ? pctToGrade12(prog.quiz_score) : null;
+      const grade12 = resolveGrade12(prog);
+      const tabSwitches = prog.tab_switches ?? null;
+      const durationSec = prog.duration_sec ?? null;
+      const honesty = getHonestyStatus(tabSwitches, durationSec, 0, grade12);
       return {
         kind: 'topic',
         grade12,
         pct: hasScore ? Number(prog.quiz_score) : null,
+        tabSwitches,
+        durationSec,
+        honesty,
         prog,
         displayValue: grade12 !== null ? String(grade12) : '…',
       };
@@ -571,10 +580,16 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         attempt = questAttemptLookup.byNameAndQuest.get(`${row.normName}::${work.questId}`);
       }
       if (!attempt) return null;
-      const g = Number(attempt.grade12 ?? 0) || null;
+      const g = resolveGrade12(attempt);
+      const tabSwitches = attempt.tab_switches ?? null;
+      const durationSec = attempt.duration_sec ?? null;
+      const honesty = getHonestyStatus(tabSwitches, durationSec, 0, g);
       return {
         kind: 'quest',
         grade12: g,
+        tabSwitches,
+        durationSec,
+        honesty,
         attempt,
         displayValue: g !== null ? String(g) : '—',
       };
@@ -837,21 +852,28 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
     }
 
     const key = `${row.student.id}::${work.topicId}`;
-    setProgressMap((prev) => ({ ...prev, [key]: data }));
+    const mergedProg = { ...(prog || {}), ...data };
+    setProgressMap((prev) => ({ ...prev, [key]: mergedProg }));
+    const nextG12 = resolveGrade12(mergedProg);
     setActiveCell({
       ...activeCell,
       cell: {
         ...cell,
         kind: 'topic',
-        prog: data,
-        grade12:
-          data.quiz_score !== null && data.quiz_score !== undefined
-            ? pctToGrade12(data.quiz_score)
-            : null,
+        prog: mergedProg,
+        grade12: nextG12,
         pct:
-          data.quiz_score !== null && data.quiz_score !== undefined
-            ? Number(data.quiz_score)
+          mergedProg.quiz_score !== null && mergedProg.quiz_score !== undefined
+            ? Number(mergedProg.quiz_score)
             : null,
+        tabSwitches: mergedProg.tab_switches ?? null,
+        durationSec: mergedProg.duration_sec ?? null,
+        honesty: getHonestyStatus(
+          mergedProg.tab_switches ?? null,
+          mergedProg.duration_sec ?? null,
+          0,
+          nextG12
+        ),
       },
     });
     flashNotice(`Відгук надіслано учню ${row.displayName}.`);
@@ -1205,8 +1227,8 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                     <th className="py-3 px-4 sticky left-0 z-10 bg-slate-50 dark:bg-slate-900/95 border-r border-slate-200 dark:border-slate-700 min-w-[230px] font-semibold">
                       Учень ({filteredRows.length})
                     </th>
-                    <th className="py-3 px-2.5 text-center font-semibold min-w-[64px]">
-                      Сер.
+                    <th className="py-3 px-2.5 text-center font-semibold min-w-[78px]">
+                      Середній
                     </th>
                     {visibleWorks.map((w) => (
                       <th
@@ -1300,8 +1322,18 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-800 dark:text-slate-100">
-                          {avg !== null ? avg.toFixed(1) : '—'}
+                        <td className="py-2.5 px-2 text-center">
+                          {avg !== null ? (
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-lg border font-mono text-xs font-bold ${
+                                getGradeTone(Math.round(avg)).badgeCls
+                              }`}
+                            >
+                              {avg.toFixed(1)}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 dark:text-slate-500 font-mono">—</span>
+                          )}
                         </td>
 
                         {visibleWorks.map((w) => {
@@ -1327,6 +1359,7 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
 
                           const needsHelp = cell.prog?.reflection === 'help';
                           const hasBadge = Boolean(cell.prog?.teacher_badge);
+                          const honesty = cell.honesty;
 
                           return (
                             <td key={w.key} className="py-1.5 px-1.5 text-center">
@@ -1340,6 +1373,28 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                                 }`}
                               >
                                 <span>{cell.displayValue}</span>
+                                {honesty?.status === 'flagged' && (
+                                  <ShieldAlert
+                                    size={12}
+                                    strokeWidth={2}
+                                    className="text-rose-600 dark:text-rose-400 shrink-0"
+                                    title={honesty.label}
+                                  />
+                                )}
+                                {honesty?.status === 'warning' && (
+                                  <AlertTriangle
+                                    size={12}
+                                    strokeWidth={2}
+                                    className="text-amber-600 dark:text-amber-400 shrink-0"
+                                    title={honesty.label}
+                                  />
+                                )}
+                                {honesty?.status === 'clean' && (
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
+                                    title={honesty.label}
+                                  />
+                                )}
                                 {needsHelp && (
                                   <span
                                     className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"
@@ -1406,8 +1461,14 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                             <span>Акаунт</span>
                           )}
                           <span>·</span>
-                          <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
-                            Сер.: {avg !== null ? avg.toFixed(1) : '—'}
+                          <span
+                            className={`font-mono font-bold ${
+                              avg !== null
+                                ? getGradeTone(Math.round(avg)).textCls
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            Середній: {avg !== null ? `${avg.toFixed(1)} / 12` : '—'}
                           </span>
                         </div>
                       </div>
@@ -1591,7 +1652,7 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                 <>
                   <div>
                     <strong className="text-slate-500 dark:text-slate-400">Оцінка:</strong>{' '}
-                    <span className="font-mono font-bold">{activeCell.cell.attempt.grade12} / 12</span>
+                    <span className="font-mono font-bold">{activeCell.cell.grade12 ?? activeCell.cell.attempt.grade12} / 12</span>
                   </div>
                   <div>
                     <strong className="text-slate-500 dark:text-slate-400">ГР1 / ГР2 / ГР3:</strong>{' '}
@@ -1600,21 +1661,6 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                       {activeCell.cell.attempt.score_gr2 ?? '—'} /{' '}
                       {activeCell.cell.attempt.score_gr3 ?? '—'}
                     </span>
-                  </div>
-                  <div>
-                    <strong className="text-slate-500 dark:text-slate-400">Час / вкладки:</strong>{' '}
-                    <span className="font-mono">
-                      {activeCell.cell.attempt.duration_sec ?? 0}с ·{' '}
-                      {activeCell.cell.attempt.tab_switches ?? 0}
-                    </span>
-                  </div>
-                  <div>
-                    <strong className="text-slate-500 dark:text-slate-400">Статус:</strong>{' '}
-                    {activeCell.cell.attempt.details?.risk_flag ||
-                      riskFlag(
-                        activeCell.cell.attempt.duration_sec,
-                        activeCell.cell.attempt.tab_switches
-                      )}
                   </div>
                   <div>
                     <strong className="text-slate-500 dark:text-slate-400">Дата:</strong>{' '}
@@ -1648,6 +1694,42 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                 </>
               )}
             </div>
+
+            {/* Блок «Чесність проходження» (Антисписування 2.1) */}
+            {(activeCell.work.kind === 'topic' || activeCell.work.kind === 'quest') &&
+              activeCell.cell?.honesty && (
+                <div
+                  className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${activeCell.cell.honesty.badgeCls}`}
+                >
+                  <div className="flex items-center justify-between gap-2 font-bold">
+                    <span className="inline-flex items-center gap-1.5">
+                      {activeCell.cell.honesty.status === 'flagged' ? (
+                        <ShieldAlert size={15} strokeWidth={1.75} />
+                      ) : activeCell.cell.honesty.status === 'warning' ? (
+                        <AlertTriangle size={15} strokeWidth={1.75} />
+                      ) : (
+                        <ShieldCheck size={15} strokeWidth={1.75} />
+                      )}
+                      <span>Чесність проходження</span>
+                    </span>
+                    <span>{activeCell.cell.honesty.label}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-medium opacity-90">
+                    <span>
+                      Виходів із вкладки:{' '}
+                      <strong className="font-mono">
+                        {activeCell.cell.tabSwitches ?? 0}
+                      </strong>
+                    </span>
+                    <span>
+                      Час проходження:{' '}
+                      <strong className="font-mono">
+                        {formatDurationUk(activeCell.cell.durationSec)}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+              )}
 
             {activeCell.work.kind === 'topic' && activeCell.row.student && (
               <div className="space-y-2">

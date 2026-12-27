@@ -10,6 +10,7 @@ import {
   computeBaseMeters,
 } from '../lib/elevation';
 import { useAntiCheat } from '../hooks/useAntiCheat';
+import { calculateGrade12, resolveGrade12 } from '../lib/grading';
 import AntiCheatToast from './AntiCheatToast';
 import Station1Warmup from './lesson/Station1Warmup';
 import Station2Flashcards from './lesson/Station2Flashcards';
@@ -50,6 +51,9 @@ export default function LessonPage({
     pairsPerfect: false,
     factPerfect: false,
     quizPct: 0,
+    grade12: null,
+    tabSwitches: 0,
+    durationSec: null,
     badge: '',
     reflection: null,
   });
@@ -133,7 +137,19 @@ export default function LessonPage({
           ? null
           : Math.max(Number(prevScore ?? 0), Number(incomingScore ?? 0));
 
-      const payload = {
+      const prevGrade12 = resolveGrade12(existing);
+      const incomingGrade12 =
+        nextStats.grade12 !== null && nextStats.grade12 !== undefined
+          ? Number(nextStats.grade12)
+          : incomingScore !== null
+            ? calculateGrade12(incomingScore, 100)
+            : null;
+      const bestGrade12 =
+        prevGrade12 === null && incomingGrade12 === null
+          ? null
+          : Math.max(Number(prevGrade12 ?? 0), Number(incomingGrade12 ?? 0));
+
+      const basePayload = {
         class_id: studentSession.classId,
         student_id: studentSession.studentId,
         topic_id: topicId,
@@ -146,12 +162,32 @@ export default function LessonPage({
       // Якщо в таблиці є колонка elevation_m — гарантуємо монотонне зростання (антисаботаж)
       if (existing && Object.prototype.hasOwnProperty.call(existing, 'elevation_m')) {
         const computedElevation = mergedStations.length * 100 + Number(bestScore ?? 0);
-        payload.elevation_m = Math.max(Number(existing.elevation_m ?? 0), computedElevation);
+        basePayload.elevation_m = Math.max(Number(existing.elevation_m ?? 0), computedElevation);
       }
 
-      await supabase
+      const extendedPayload = {
+        ...basePayload,
+        grade_12: bestGrade12,
+        tab_switches:
+          nextStats.tabSwitches !== undefined && nextStats.tabSwitches !== null
+            ? Number(nextStats.tabSwitches)
+            : existing?.tab_switches ?? 0,
+        duration_sec:
+          nextStats.durationSec !== undefined && nextStats.durationSec !== null
+            ? Number(nextStats.durationSec)
+            : existing?.duration_sec ?? null,
+      };
+
+      // Graceful fallback: якщо нові колонки ще не додані SQL-міграцією — зберігаємо базовий payload
+      const { error: upsertErr } = await supabase
         .from('clio_lesson_progress')
-        .upsert(payload, { onConflict: 'student_id,topic_id' });
+        .upsert(extendedPayload, { onConflict: 'student_id,topic_id' });
+
+      if (upsertErr) {
+        await supabase
+          .from('clio_lesson_progress')
+          .upsert(basePayload, { onConflict: 'student_id,topic_id' });
+      }
     } catch {
       // Не блокуємо учня при тимчасовій помилці мережі
     }
@@ -218,6 +254,14 @@ export default function LessonPage({
     const merged = { ...stats, ...extraStats };
 
     if (num === 4) {
+      const snap = antiCheat.getSnapshot();
+      const computedGrade12 =
+        extraStats.correctCount !== undefined && extraStats.totalCount !== undefined
+          ? calculateGrade12(extraStats.correctCount, extraStats.totalCount)
+          : calculateGrade12(extraStats.quizPct ?? merged.quizPct ?? 0, 100);
+      merged.grade12 = computedGrade12;
+      merged.tabSwitches = snap.tabSwitches;
+      merged.durationSec = snap.durationSec;
       merged.badge = pickEffortBadge(merged);
       setCompleted(nextCompleted);
       setStats(merged);
@@ -447,6 +491,7 @@ export default function LessonPage({
           <LessonFinish
             title={pack.meta?.title}
             quizPct={stats.quizPct}
+            grade12={stats.grade12}
             badge={stats.badge}
             maxCombo={maxCombo}
             sfxEnabled={sfxEnabled}

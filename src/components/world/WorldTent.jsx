@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { formatGradeLabel } from '../../lib/clioSession';
+import { getGradeTone, resolveGrade12 } from '../../lib/grading';
 import {
   CHARACTER_CATEGORIES,
   CLIO_CHARACTERS,
@@ -13,6 +14,7 @@ export default function WorldTent({
   currentStudent,
   progressList = [],
   topics = [],
+  liveGameHistory = [],
   onAvatarUpdated,
   onOpenLesson,
 }) {
@@ -27,6 +29,16 @@ export default function WorldTent({
   topics.forEach((t) => {
     topicMap[t.topic_id] = t;
   });
+
+  const gradedLessons = progressList
+    .map((p) => ({ ...p, grade12: resolveGrade12(p) }))
+    .filter((p) => p.grade12 !== null);
+
+  const avgGrade =
+    gradedLessons.length > 0
+      ? gradedLessons.reduce((sum, p) => sum + p.grade12, 0) / gradedLessons.length
+      : null;
+  const avgTone = getGradeTone(avgGrade !== null ? Math.round(avgGrade) : null);
 
   useEffect(() => {
     if (!pickerOpen) return undefined;
@@ -103,71 +115,121 @@ export default function WorldTent({
         </div>
       )}
 
-      {/* Блок 2: Мої показники (рівно 2 чіткі картки поруч) */}
-      <section className="grid grid-cols-2 gap-3">
-        <div className="clio-surface p-5 space-y-1">
-          <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+      {/* Блок 2: Мої показники (Висота, Серія, Середній бал) */}
+      <section className="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="clio-surface p-3.5 sm:p-5 space-y-1">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
             Висота
           </div>
-          <div className="text-3xl font-extrabold font-mono text-amber-600 dark:text-amber-400">
+          <div className="text-xl sm:text-3xl font-extrabold font-mono text-amber-600 dark:text-amber-400 leading-tight">
             {Number(currentStudent?.elevation_m ?? 0).toLocaleString('uk-UA')} м
           </div>
         </div>
 
-        <div className="clio-surface p-5 space-y-1">
-          <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+        <div className="clio-surface p-3.5 sm:p-5 space-y-1">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
             Серія
           </div>
-          <div className="text-3xl font-extrabold font-mono text-slate-900 dark:text-slate-50">
+          <div className="text-xl sm:text-3xl font-extrabold font-mono text-slate-900 dark:text-slate-50 leading-tight">
             {currentStudent?.streak_days ?? 0} дн.
+          </div>
+        </div>
+
+        <div className="clio-surface p-3.5 sm:p-5 space-y-1">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
+            Середній бал
+          </div>
+          <div
+            className={`text-xl sm:text-3xl font-extrabold font-mono leading-tight ${
+              avgGrade !== null ? avgTone.textCls : 'text-slate-400 dark:text-slate-500'
+            }`}
+          >
+            {avgGrade !== null ? `${avgGrade.toFixed(1)} / 12` : '—'}
           </div>
         </div>
       </section>
 
-      {/* Блок 3: Пройдені теми */}
+      {/* Блок 3: Мій табель */}
       <section className="clio-surface p-5 space-y-3">
-        <h2 className="font-editorial text-lg font-bold text-slate-900 dark:text-slate-50">
-          Пройдені теми
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-editorial text-lg font-bold text-slate-900 dark:text-slate-50">
+            Мій табель
+          </h2>
+          {avgGrade !== null && (
+            <span className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold ${avgTone.badgeCls}`}>
+              {avgTone.label}
+            </span>
+          )}
+        </div>
 
-        {progressList.length === 0 ? (
+        {progressList.length === 0 && liveGameHistory.length === 0 ? (
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Тут з’являться твої пройдені уроки та результати.
+            Тут з’являться твої оцінки 1–12 за пройдені уроки та ігри.
           </p>
         ) : (
           <div className="divide-y divide-slate-200 dark:divide-slate-700">
             {progressList.map((prog) => {
               const t = topicMap[prog.topic_id];
-              const score =
-                prog.quiz_score !== null && prog.quiz_score !== undefined
-                  ? Number(prog.quiz_score)
-                  : null;
-              const canRematch = score !== null && score < 80 && Boolean(onOpenLesson);
+              const g12 = resolveGrade12(prog);
+              const tone = getGradeTone(g12);
+              const canRematch = g12 !== null && g12 < 10 && Boolean(onOpenLesson);
               return (
                 <div
                   key={prog.topic_id}
                   className="py-3 flex items-center justify-between gap-3"
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
-                      {t?.title || prog.topic_id}
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-full border text-[10px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 shrink-0">
+                        Урок
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+                        {t?.title || prog.topic_id}
+                      </span>
                     </div>
-                    {score !== null && (
-                      <div className="text-xs font-mono font-bold text-slate-600 dark:text-slate-300">
-                        {score}%
-                      </div>
-                    )}
                   </div>
 
-                  {canRematch && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenLesson(prog.topic_id, t?.track_level || 'standard', { rematch: true })}
-                      className="shrink-0 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition"
-                    >
-                      Реванш
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {g12 !== null ? (
+                      <span className={`px-2.5 py-1 rounded-lg border font-mono text-xs font-bold ${tone.badgeCls}`}>
+                        {g12}/12
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">—</span>
+                    )}
+                    {canRematch && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenLesson(prog.topic_id, t?.track_level || 'standard', { rematch: true })}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition"
+                      >
+                        Реванш
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {liveGameHistory.map((game) => {
+              const t = topicMap[game.topicId];
+              const gameTitle = t?.title || (game.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа');
+              return (
+                <div
+                  key={`game-${game.id}`}
+                  className="py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full border text-[10px] font-bold bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-500/30 shrink-0">
+                      Гра
+                    </span>
+                    <span className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+                      {gameTitle}
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg border font-mono text-xs font-bold bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-500/30 shrink-0">
+                    {game.correctCount} відп.
+                  </span>
                 </div>
               );
             })}

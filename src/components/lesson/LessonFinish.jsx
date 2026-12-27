@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import ClioMascot from '../ClioMascot';
 import { playFanfare } from '../../lib/sfx';
+import { calculateGrade12, getGradeTone } from '../../lib/grading';
 
 const REFLECTIONS = [
   { key: 'easy', emoji: '🟢', label: 'Легко, можу пояснити другу', cls: 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-950' },
@@ -12,6 +13,7 @@ const REFLECTIONS = [
 export default function LessonFinish({
   title,
   quizPct,
+  grade12 = null,
   badge,
   maxCombo = 0,
   sfxEnabled = true,
@@ -23,6 +25,10 @@ export default function LessonFinish({
 }) {
   const [picked, setPicked] = useState(savedReflection || null);
   const [saving, setSaving] = useState(false);
+
+  const finalGrade12 =
+    grade12 !== null && grade12 !== undefined ? Number(grade12) : calculateGrade12(quizPct, 100);
+  const gradeTone = getGradeTone(finalGrade12);
 
   useEffect(() => {
     playFanfare(sfxEnabled);
@@ -62,9 +68,18 @@ export default function LessonFinish({
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-3">
+        {finalGrade12 !== null && (
+          <div className={`px-5 py-3 rounded-2xl border-2 shadow-sm ${gradeTone.badgeCls}`}>
+            <div className="text-xs font-semibold opacity-85">Твоя оцінка</div>
+            <div className="text-3xl font-extrabold font-mono leading-tight">
+              {finalGrade12} / 12
+            </div>
+            <div className="text-[11px] font-semibold opacity-85">{gradeTone.label} рівень</div>
+          </div>
+        )}
         <div className="clio-card-soft px-5 py-3">
-          <div className="text-xs opacity-70">Результат</div>
-          <div className="text-3xl font-extrabold">{quizPct}%</div>
+          <div className="text-xs opacity-70">Точність</div>
+          <div className="text-3xl font-extrabold font-mono">{quizPct}%</div>
         </div>
         <div className="px-5 py-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 animate-combo shadow-sm">
           <div className="text-xs text-amber-800 font-semibold">Твій мікробейдж</div>

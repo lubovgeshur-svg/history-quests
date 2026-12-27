@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Gamepad2, Lock } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { extractGradeNumber, formatGradeLabel } from '../lib/clioSession';
+import { getGradeTone, resolveGrade12 } from '../lib/grading';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import WarmupsSection from './WarmupsSection';
 
@@ -47,7 +48,7 @@ export default function StudentTopicsPage({
         supabase.from('clio_lesson_packs').select('topic_id'),
         supabase
           .from('clio_lesson_progress')
-          .select('topic_id, quiz_score')
+          .select('topic_id, quiz_score, grade_12')
           .eq('student_id', studentSession.studentId),
         supabase
           .from('clio_live_sessions')
@@ -55,6 +56,15 @@ export default function StudentTopicsPage({
           .eq('class_id', studentSession.classId)
           .in('status', ['lobby', 'playing']),
       ]);
+
+      let progressRows = prRes.data || [];
+      if (prRes.error) {
+        const fbRes = await supabase
+          .from('clio_lesson_progress')
+          .select('topic_id, quiz_score')
+          .eq('student_id', studentSession.studentId);
+        progressRows = fbRes.data || [];
+      }
 
       if (tRes.error) setError(tRes.error.message);
 
@@ -65,7 +75,7 @@ export default function StudentTopicsPage({
           t.target_student_ids.includes(studentSession.studentId)
       );
       const prMap = {};
-      (prRes.data || []).forEach((r) => {
+      progressRows.forEach((r) => {
         prMap[r.topic_id] = r;
       });
 
@@ -170,7 +180,9 @@ export default function StudentTopicsPage({
           <div className="space-y-3">
             {topics.map((topic) => {
               const prog = progressByTopic[topic.topic_id];
-              const hasScore = prog?.quiz_score !== null && prog?.quiz_score !== undefined;
+              const g12 = resolveGrade12(prog);
+              const hasScore = g12 !== null;
+              const tone = getGradeTone(g12);
 
               if (!topic.is_unlocked) {
                 return (
@@ -202,13 +214,13 @@ export default function StudentTopicsPage({
                       {topic.title}
                     </div>
                     <span
-                      className={`inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                      className={`inline-block text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border ${
                         hasScore
-                          ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                          : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          ? tone.badgeCls
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-transparent font-sans font-semibold'
                       }`}
                     >
-                      {hasScore ? `${prog.quiz_score}%` : 'Нова'}
+                      {hasScore ? `${g12} / 12` : 'Нова'}
                     </span>
                   </div>
 

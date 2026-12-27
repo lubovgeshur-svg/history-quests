@@ -21,6 +21,7 @@ export default function ClioWorldShell({
   const [todayActiveIds, setTodayActiveIds] = useState(() => new Set());
   const [elevationLogs, setElevationLogs] = useState([]);
   const [questTitleMap, setQuestTitleMap] = useState({});
+  const [liveGameHistory, setLiveGameHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -41,7 +42,7 @@ export default function ClioWorldShell({
           supabase.from('clio_classes').select('id, name, grade, subject'),
           supabase
             .from('clio_lesson_progress')
-            .select('topic_id, completed_stations, quiz_score, reflection, badge, teacher_badge')
+            .select('topic_id, completed_stations, quiz_score, grade_12, tab_switches, duration_sec, reflection, badge, teacher_badge')
             .eq('student_id', studentSession.studentId),
           supabase
             .from('clio_topic_access')
@@ -55,6 +56,15 @@ export default function ClioWorldShell({
             .in('status', ['lobby', 'playing']),
         ]);
 
+        let progressRows = prRes.data || [];
+        if (prRes.error) {
+          const fbRes = await supabase
+            .from('clio_lesson_progress')
+            .select('topic_id, completed_stations, quiz_score, reflection, badge, teacher_badge')
+            .eq('student_id', studentSession.studentId);
+          progressRows = fbRes.data || [];
+        }
+
         if (stRes.error) throw stRes.error;
         if (clsRes.error) throw clsRes.error;
 
@@ -66,8 +76,9 @@ export default function ClioWorldShell({
         let activeSet = new Set();
         let recentLogs = [];
         let qTitleMap = {};
+        let myLiveGames = [];
         try {
-          const [logRes, myLogRes, qRes] = await Promise.all([
+          const [logRes, myLogRes, qRes, lpRes] = await Promise.all([
             supabase
               .from('clio_elevation_log')
               .select('student_id, created_at')
@@ -79,12 +90,41 @@ export default function ClioWorldShell({
               .order('created_at', { ascending: false })
               .limit(5),
             supabase.from('quests').select('id, title'),
+            supabase
+              .from('clio_live_players')
+              .select('id, session_id, correct_count, team, created_at')
+              .eq('student_id', studentSession.studentId)
+              .order('created_at', { ascending: false })
+              .limit(10),
           ]);
           activeSet = new Set((logRes.data || []).map((r) => r.student_id));
           recentLogs = myLogRes.data || [];
           (qRes.data || []).forEach((q) => {
             qTitleMap[q.id] = q.title;
           });
+
+          const lpRows = lpRes.data || [];
+          if (lpRows.length > 0) {
+            const sIds = [...new Set(lpRows.map((r) => r.session_id).filter(Boolean))];
+            const { data: sRows } = await supabase
+              .from('clio_live_sessions')
+              .select('id, topic_id, mode, created_at')
+              .in('id', sIds);
+            const sMap = {};
+            (sRows || []).forEach((s) => {
+              sMap[s.id] = s;
+            });
+            myLiveGames = lpRows.map((r) => {
+              const s = sMap[r.session_id];
+              return {
+                id: r.id,
+                topicId: s?.topic_id || '',
+                mode: s?.mode || 'boss',
+                correctCount: Number(r.correct_count ?? 0),
+                createdAt: s?.created_at || r.created_at || null,
+              };
+            });
+          }
         } catch {
           // Якщо таблиця порожня або недоступна — не ламаємо простори Clio.UA
         }
@@ -92,12 +132,13 @@ export default function ClioWorldShell({
         if (cancelled) return;
         setClassesMap(cMap);
         setStudents(stRes.data || []);
-        setProgressList(prRes.data || []);
+        setProgressList(progressRows);
         setTopics(tpRes.data || []);
         setLiveSessions(liveRes.data || []);
         setTodayActiveIds(activeSet);
         setElevationLogs(recentLogs);
         setQuestTitleMap(qTitleMap);
+        setLiveGameHistory(myLiveGames);
       } catch (e) {
         if (!cancelled) setError(e.message || 'Не вдалося завантажити Всесвіт Clio.UA.');
       } finally {
@@ -195,6 +236,7 @@ export default function ClioWorldShell({
               currentStudent={currentStudent}
               progressList={progressList}
               topics={topics}
+              liveGameHistory={liveGameHistory}
               elevationLogs={elevationLogs}
               questTitleMap={questTitleMap}
               onAvatarUpdated={handleAvatarUpdated}
