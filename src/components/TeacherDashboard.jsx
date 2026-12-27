@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { BookOpen, ClipboardList, Monitor } from 'lucide-react';
+import { BookOpen, ClipboardList, Disc3, Map, Monitor } from 'lucide-react';
 import TeacherJournalTab from './TeacherJournalTab';
 import TeacherActivitiesTab from './TeacherActivitiesTab';
 import TeacherWorldProjectorTab from './world/TeacherWorldProjectorTab';
+import ClassWheelOfChoice from './projector/ClassWheelOfChoice';
 
 const TEACHER_TABS = [
   { key: 'journal', label: 'Журнал', Icon: ClipboardList },
@@ -22,6 +23,7 @@ export default function TeacherDashboard({
   onOpenWarmup,
 }) {
   const [tab, setTab] = useState('journal'); // 'journal' | 'activities' | 'projector'
+  const [projectorTool, setProjectorTool] = useState('map'); // 'map' | 'wheel'
 
   return (
     <div className="space-y-5 pb-20 md:pb-4">
@@ -69,7 +71,41 @@ export default function TeacherDashboard({
           onOpenWarmup={onOpenWarmup}
         />
       ) : (
-        <TeacherWorldProjectorTab teacherId={teacherId} />
+        <div className="space-y-4">
+          {/* Перемикач інструментів проєктора: 3D-карта | Колесо вибору */}
+          <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
+            <button
+              type="button"
+              onClick={() => setProjectorTool('map')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                projectorTool === 'map'
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+              }`}
+            >
+              <Map size={15} strokeWidth={1.75} />
+              <span>3D-карта</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setProjectorTool('wheel')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                projectorTool === 'wheel'
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+              }`}
+            >
+              <Disc3 size={15} strokeWidth={1.75} />
+              <span>Колесо вибору</span>
+            </button>
+          </div>
+
+          {projectorTool === 'wheel' ? (
+            <ClassWheelOfChoice teacherId={teacherId} />
+          ) : (
+            <TeacherWorldProjectorTab teacherId={teacherId} />
+          )}
+        </div>
       )}
 
       {/* Мобільна нижня панель: 3 вкладки без обрізання */}
