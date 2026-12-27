@@ -221,3 +221,51 @@
 .clio-here-pulse {
   animation: clioHerePulse 1.8s ease-in-out infinite;
 }
+
+/* ===== АНІМОВАНА ЗАСТАВКА ЗАПУСКУ CLIO.UA ===== */
+@keyframes clioSplashLogoIn {
+  0% { transform: scale(0.86); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.clio-splash-logo {
+  animation: clioSplashLogoIn 0.25s ease-out both;
+}
+
+@keyframes clioSplashHalo {
+  0% { transform: scale(0.75); opacity: 0; }
+  45% { transform: scale(1.08); opacity: 0.9; }
+  100% { transform: scale(1.18); opacity: 0.65; }
+}
+.clio-splash-halo {
+  animation: clioSplashHalo 1.05s ease-out both;
+}
+
+@keyframes clioSplashNeedle {
+  0% { transform: rotate(-48deg); }
+  42% { transform: rotate(16deg); }
+  74% { transform: rotate(-6deg); }
+  100% { transform: rotate(0deg); }
+}
+.clio-splash-needle {
+  transform-origin: 256px 256px;
+  animation: clioSplashNeedle 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s both;
+}
+
+@keyframes clioSplashTextIn {
+  0% { transform: translateY(10px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.clio-splash-text {
+  animation: clioSplashTextIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clio-splash-logo,
+  .clio-splash-halo,
+  .clio-splash-needle,
+  .clio-splash-text {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

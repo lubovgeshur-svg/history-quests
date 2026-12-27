@@ -1,5 +1,8 @@
 {
   "rewrites": [
-    { "source": "/((?!warmups/|clio-world/|favicon\\.svg).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!warmups/|clio-world/|favicon\\.svg|clio-icon\\.svg|icon-192\\.png|icon-512\\.png|apple-touch-icon\\.png|manifest\\.webmanifest).*)",
+      "destination": "/index.html"
+    }
   ]
 }

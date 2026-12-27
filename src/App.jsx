@@ -18,6 +18,7 @@ import ClioWorldShell from './components/world/ClioWorldShell';
 import StudentLayout from './components/StudentLayout';
 import WarmupsSection from './components/WarmupsSection';
 import ThemeToggleButton from './components/ThemeToggleButton';
+import ClioSplashScreen from './components/ClioSplashScreen';
 import {
   clearStudentSession,
   extractGradeNumber,
@@ -41,6 +42,15 @@ function isNmtRoute() {
 }
 
 export default function App() {
+  return (
+    <>
+      <ClioSplashScreen />
+      <AppContent />
+    </>
+  );
+}
+
+function AppContent() {
   const [session, setSession] = useState(undefined); // undefined = ще перевіряємо
   const [studentSession, setStudentSession] = useState(() => loadStudentSession());
   const [joinView, setJoinView] = useState(() => isJoinRoute());

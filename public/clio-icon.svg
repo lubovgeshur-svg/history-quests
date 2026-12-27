@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="clioBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="52%" stop-color="#047857" />
+      <stop offset="100%" stop-color="#064E3B" />
+    </linearGradient>
+    <radialGradient id="clioGlow" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#059669" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#064E3B" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="clioGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FEF3C7" />
+      <stop offset="45%" stop-color="#FDE68A" />
+      <stop offset="80%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="clioGoldDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+  </defs>
+
+  <!-- Повноформатний смарагдовий фон для any та maskable (без білих кутів) -->
+  <rect x="0" y="0" width="512" height="512" fill="url(#clioBg)" />
+  <rect x="0" y="0" width="512" height="512" fill="url(#clioGlow)" />
+
+  <!-- Безпечний відступ ~17%: зовнішнє кільце r=164 повністю всередині maskable safe zone (r=204.8) -->
+  <g transform="translate(0,0)">
+    <!-- Зовнішнє золоте кільце компаса -->
+    <circle cx="256" cy="256" r="164" fill="none" stroke="url(#clioGold)" stroke-width="14" />
+    <circle cx="256" cy="256" r="144" fill="none" stroke="#FEF3C7" stroke-opacity="0.24" stroke-width="3" />
+    <circle cx="256" cy="256" r="126" fill="none" stroke="#FDE68A" stroke-opacity="0.45" stroke-width="4" stroke-dasharray="10 14" stroke-linecap="round" />
+
+    <!-- Кардинальні насічки N / S / E / W -->
+    <line x1="256" y1="104" x2="256" y2="132" stroke="#FEF3C7" stroke-width="12" stroke-linecap="round" />
+    <line x1="256" y1="380" x2="256" y2="408" stroke="#FDE68A" stroke-width="12" stroke-linecap="round" />
+    <line x1="104" y1="256" x2="132" y2="256" stroke="#FDE68A" stroke-width="12" stroke-linecap="round" />
+    <line x1="380" y1="256" x2="408" y2="256" stroke="#FDE68A" stroke-width="12" stroke-linecap="round" />
+
+    <!-- Малі діагональні промені рози вітрів -->
+    <polygon points="256,256 184,184 226,256" fill="#FDE68A" fill-opacity="0.52" />
+    <polygon points="256,256 328,184 286,256" fill="#F59E0B" fill-opacity="0.42" />
+    <polygon points="256,256 328,328 256,286" fill="#FDE68A" fill-opacity="0.52" />
+    <polygon points="256,256 184,328 256,286" fill="#B45309" fill-opacity="0.62" />
+
+    <!-- Головна 4-променева гранована золота зірка / стрілка компаса -->
+    <g>
+      <!-- Північний промінь -->
+      <polygon points="256,120 286,226 256,256" fill="#FEF3C7" />
+      <polygon points="256,120 226,226 256,256" fill="#F59E0B" />
+      <!-- Східний промінь -->
+      <polygon points="392,256 286,226 256,256" fill="#FDE68A" />
+      <polygon points="392,256 286,286 256,256" fill="#D97706" />
+      <!-- Південний промінь -->
+      <polygon points="256,392 286,286 256,256" fill="#F59E0B" />
+      <polygon points="256,392 226,286 256,256" fill="url(#clioGoldDark)" />
+      <!-- Західний промінь -->
+      <polygon points="120,256 226,286 256,256" fill="#F59E0B" />
+      <polygon points="120,256 226,226 256,256" fill="#FDE68A" />
+      <!-- Чіткий контур граней -->
+      <polygon points="256,120 286,226 392,256 286,286 256,392 226,286 120,256 226,226" fill="none" stroke="#78350F" stroke-opacity="0.32" stroke-width="3" stroke-linejoin="round" />
+    </g>
+
+    <!-- Центральний медальйон -->
+    <circle cx="256" cy="256" r="30" fill="#064E3B" stroke="#FDE68A" stroke-width="10" />
+    <circle cx="256" cy="256" r="12" fill="#F59E0B" />
+    <circle cx="252" cy="252" r="4" fill="#FEF3C7" />
+  </g>
+</svg>
