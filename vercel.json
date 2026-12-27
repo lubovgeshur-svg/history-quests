@@ -1,5 +1,5 @@
 {
   "rewrites": [
-    { "source": "/((?!warmups/|clio-world/).*)", "destination": "/index.html" }
+    { "source": "/((?!warmups/|clio-world/|favicon\\.svg).*)", "destination": "/index.html" }
   ]
 }
