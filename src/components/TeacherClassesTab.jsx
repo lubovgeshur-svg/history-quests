@@ -1,4 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  BookOpen,
+  Castle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Dices,
+  Eye,
+  Gamepad2,
+  ImagePlus,
+  KeyRound,
+  Lock,
+  Monitor,
+  MoreHorizontal,
+  Mountain,
+  Pencil,
+  Plus,
+  QrCode,
+  SlidersHorizontal,
+  Swords,
+  Target,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { CLIO_SUBJECTS, formatGradeLabel, generateJoinCode } from '../lib/clioSession';
 import { parseAndValidateLessonPack } from '../lib/lessonPack';
@@ -510,25 +537,33 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
   }
 
   const input =
-    'w-full px-3 py-2 text-sm rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700';
+    'w-full px-3 py-2 text-sm rounded-xl bg-[#060E0B] text-emerald-50 placeholder:text-emerald-200/40 border border-emerald-500/20 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/40 transition';
 
   return (
     <div className="space-y-4">
       {error && (
-        <div className="warm-card p-3.5 text-sm text-rose-700 bg-rose-50 border-rose-200 flex items-center justify-between gap-2">
-          <span>{error}</span>
+        <div
+          role="alert"
+          className="p-3.5 rounded-2xl text-sm text-rose-200 bg-rose-950/60 border border-rose-500/30 flex items-center justify-between gap-2"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle size={16} strokeWidth={1.75} className="text-rose-400 shrink-0" />
+            <span>{error}</span>
+          </span>
           <button
             type="button"
+            aria-label="Закрити помилку"
             onClick={() => setError('')}
-            className="text-xs font-bold text-rose-700 hover:text-rose-900 px-1.5"
+            className="text-rose-300 hover:text-rose-100 p-1"
           >
-            ✕
+            <X size={15} strokeWidth={1.75} />
           </button>
         </div>
       )}
       {notice && (
-        <div className="warm-card p-3.5 text-sm text-emerald-800 bg-emerald-50 border-emerald-200 font-medium">
-          ✓ {notice}
+        <div className="p-3.5 rounded-2xl text-sm text-emerald-200 bg-emerald-950/60 border border-emerald-500/30 font-medium inline-flex items-center gap-2 w-full">
+          <CheckCircle2 size={16} strokeWidth={1.75} className="text-emerald-400 shrink-0" />
+          <span>{notice}</span>
         </div>
       )}
 
@@ -557,8 +592,8 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                   }}
                   className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold border transition ${
                     active
-                      ? 'bg-stone-900 border-stone-900 text-amber-300 shadow-sm'
-                      : 'bg-white border-line text-stone-700 hover:bg-[#faf6ef]'
+                      ? 'bg-amber-400 border-amber-300 text-[#060E0B] shadow-sm'
+                      : 'bg-[#08130F] border-emerald-500/15 text-emerald-100 hover:border-emerald-500/35 hover:text-white'
                   }`}
                 >
                   {pillText}
@@ -573,28 +608,30 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
             setNewClass({ name: '6 клас', grade: 6, subject: CLIO_SUBJECTS[0] });
             setCreateClassModalOpen(true);
           }}
-          className="px-4 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs sm:text-sm font-bold transition shadow-sm shrink-0"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#060E0B] text-xs sm:text-sm font-bold transition shadow-sm shrink-0"
         >
-          + Новий клас
+          <Plus size={16} strokeWidth={2} />
+          <span>Новий клас</span>
         </button>
       </div>
 
       {/* Активний клас */}
       {loading ? (
-        <div className="warm-card p-8 text-center text-sm text-stone-500">
+        <div className="clio-dark-card p-8 text-center text-sm text-emerald-200/75">
           Завантажуємо класи…
         </div>
       ) : !activeClass ? (
-        <div className="warm-card p-8 text-center space-y-3">
-          <p className="text-sm text-stone-600">
-            Поки що немає створених класів. Натисніть «+ Новий клас», щоб отримати 4-значний код і QR для проєктора.
+        <div className="clio-dark-card p-8 text-center space-y-3">
+          <p className="text-sm text-emerald-200/75">
+            Поки що немає створених класів. Натисніть «Новий клас», щоб отримати 4-значний код і QR для проєктора.
           </p>
           <button
             type="button"
             onClick={() => setCreateClassModalOpen(true)}
-            className="px-5 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold transition"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#060E0B] text-xs font-bold transition"
           >
-            + Новий клас
+            <Plus size={15} strokeWidth={2} />
+            <span>Новий клас</span>
           </button>
         </div>
       ) : (() => {
@@ -605,35 +642,36 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
         const isEditingCode = editingCodeClassId === cls.id;
 
         return (
-          <section className="warm-card p-5 space-y-5">
+          <section className="clio-dark-card p-5 space-y-5">
             {/* Компактна шапка обраного класу */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-emerald-500/15">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-editorial text-xl sm:text-2xl font-bold text-stone-900">
+                  <h2 className="font-editorial text-xl sm:text-2xl font-bold text-white">
                     {classDisplayTitle}
                   </h2>
 
                   {!isEditingCode ? (
-                    <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200">
-                      <span className="text-[11px] font-semibold text-amber-800">Код:</span>
-                      <span className="text-xs font-mono font-extrabold text-amber-950 tracking-wider">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/12 border border-amber-400/30">
+                      <span className="text-[11px] font-medium text-amber-200/80">Код:</span>
+                      <span className="text-xs font-mono font-extrabold text-amber-300 tracking-wider">
                         {cls.join_code}
                       </span>
                       <button
                         type="button"
                         title="Редагувати 4-значний код"
+                        aria-label="Редагувати 4-значний код"
                         onClick={() => {
                           setEditingCodeClassId(cls.id);
                           setCustomCodeInput(String(cls.join_code || ''));
                         }}
-                        className="ml-1 text-[11px] text-amber-800 hover:text-stone-950 px-1 rounded hover:bg-amber-200/70 transition"
+                        className="ml-0.5 text-amber-300 hover:text-amber-100 p-0.5 rounded hover:bg-amber-400/15 transition"
                       >
-                        ✏️
+                        <Pencil size={12} strokeWidth={1.75} />
                       </button>
                     </div>
                   ) : (
-                    <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-amber-50 border border-amber-300">
+                    <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-[#08130F] border border-amber-400/40">
                       <input
                         type="text"
                         inputMode="numeric"
@@ -648,7 +686,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                             handleSaveCustomCode(cls);
                           }
                         }}
-                        className="w-16 px-2 py-0.5 text-xs font-mono font-bold text-center rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        className="w-16 px-2 py-0.5 text-xs font-mono font-bold text-center rounded-lg border border-amber-400/40 bg-[#060E0B] text-amber-300 focus:outline-none focus:ring-1 focus:ring-amber-400"
                         placeholder="0000"
                         aria-label="Новий 4-значний код класу"
                       />
@@ -656,58 +694,63 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                         type="button"
                         disabled={savingCode || customCodeInput.length !== 4}
                         onClick={() => handleSaveCustomCode(cls)}
-                        className="px-2 py-0.5 rounded-lg bg-teal-800 hover:bg-teal-900 disabled:opacity-40 text-white text-[11px] font-bold"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-[#060E0B] text-[11px] font-bold"
                       >
-                        Зберегти
+                        <Check size={12} strokeWidth={2} />
+                        <span>Зберегти</span>
                       </button>
                       <button
                         type="button"
                         disabled={savingCode}
                         onClick={() => handleRegenerateCode(cls)}
                         title="Згенерувати випадкові 4 цифри"
-                        className="px-2 py-0.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 text-[11px] font-bold"
+                        aria-label="Згенерувати випадкові 4 цифри"
+                        className="p-1 rounded-lg bg-[#0D1915] border border-emerald-500/20 hover:bg-emerald-500/15 text-amber-300"
                       >
-                        🎲
+                        <Dices size={14} strokeWidth={1.75} />
                       </button>
                       <button
                         type="button"
+                        aria-label="Скасувати"
                         onClick={() => setEditingCodeClassId(null)}
-                        className="px-1.5 py-0.5 rounded-lg text-stone-500 hover:text-stone-900 text-[11px] font-bold"
+                        className="p-1 rounded-lg text-emerald-200/70 hover:text-white"
                       >
-                        ✕
+                        <X size={14} strokeWidth={1.75} />
                       </button>
                     </div>
                   )}
                 </div>
 
-                <div className="text-xs text-stone-500">{cls.subject}</div>
+                <div className="text-xs text-emerald-200/75">{cls.subject}</div>
               </div>
 
               <button
                 type="button"
                 onClick={() => setQrClass(cls)}
-                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs sm:text-sm font-extrabold transition shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#060E0B] text-xs sm:text-sm font-bold transition shadow-sm"
               >
-                📺 Показати QR на проєктор
+                <QrCode size={16} strokeWidth={1.75} />
+                <span>Показати QR на проєктор</span>
               </button>
             </div>
 
             {/* 2 підвкладки: Теми (N) / Учні та PIN (N) */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex p-1 rounded-2xl bg-[#efe7da] gap-1">
+              <div className="inline-flex p-1 rounded-2xl bg-[#08130F] border border-emerald-500/15 gap-1">
                 <button
                   type="button"
                   onClick={() => {
                     setSubTab('topics');
                     setOpenMenuTopicId(null);
                   }}
-                  className={`px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition ${
                     subTab === 'topics'
-                      ? 'bg-white text-stone-900 shadow-sm'
-                      : 'text-stone-600 hover:text-stone-900'
+                      ? 'bg-emerald-500/20 text-emerald-50 border border-emerald-400/25'
+                      : 'text-emerald-200/75 hover:text-emerald-50 border border-transparent'
                   }`}
                 >
-                  📚 Теми ({topics.length})
+                  <BookOpen size={15} strokeWidth={1.75} />
+                  <span>Теми ({topics.length})</span>
                 </button>
                 <button
                   type="button"
@@ -715,13 +758,14 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                     setSubTab('students');
                     setOpenMenuTopicId(null);
                   }}
-                  className={`px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition ${
                     subTab === 'students'
-                      ? 'bg-white text-stone-900 shadow-sm'
-                      : 'text-stone-600 hover:text-stone-900'
+                      ? 'bg-emerald-500/20 text-emerald-50 border border-emerald-400/25'
+                      : 'text-emerald-200/75 hover:text-emerald-50 border border-transparent'
                   }`}
                 >
-                  👥 Учні та PIN ({students.length})
+                  <Users size={15} strokeWidth={1.75} />
+                  <span>Учні та PIN ({students.length})</span>
                 </button>
               </div>
 
@@ -734,9 +778,10 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                       setJsonText('');
                       setJsonError('');
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold transition shadow-sm"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-200 text-xs font-bold transition"
                   >
-                    + Завантажити JSON-урок
+                    <Upload size={14} strokeWidth={1.75} />
+                    <span>Завантажити JSON-урок</span>
                   </button>
                   <button
                     type="button"
@@ -752,9 +797,19 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                         });
                       }
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-bold transition"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#08130F] hover:bg-emerald-500/10 border border-emerald-500/20 text-emerald-100 text-xs font-bold transition"
                   >
-                    {addingTopicFor === cls.id ? 'Скасувати' : '+ Додати тему'}
+                    {addingTopicFor === cls.id ? (
+                      <>
+                        <X size={14} strokeWidth={1.75} />
+                        <span>Скасувати</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={14} strokeWidth={2} />
+                        <span>Додати тему</span>
+                      </>
+                    )}
                   </button>
                 </div>
               )}
@@ -766,10 +821,10 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                 {addingTopicFor === cls.id && (
                   <form
                     onSubmit={(e) => handleAddTopic(e, cls.id)}
-                    className="p-3.5 rounded-2xl bg-[#faf6ef] border border-amber-200 grid sm:grid-cols-6 gap-2.5 items-end"
+                    className="p-4 rounded-2xl bg-[#08130F] border border-amber-400/30 grid sm:grid-cols-6 gap-2.5 items-end"
                   >
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                      <label className="block text-[11px] font-semibold text-emerald-200/75 mb-1">
                         Код теми (topic_id)
                       </label>
                       <input
@@ -781,7 +836,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                       />
                     </div>
                     <div className="sm:col-span-3">
-                      <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                      <label className="block text-[11px] font-semibold text-emerald-200/75 mb-1">
                         Назва теми
                       </label>
                       <input
@@ -793,7 +848,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                      <label className="block text-[11px] font-semibold text-emerald-200/75 mb-1">
                         Порядок
                       </label>
                       <input
@@ -809,7 +864,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                     <div className="sm:col-span-6 flex justify-end">
                       <button
                         type="submit"
-                        className="px-4 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold"
+                        className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#060E0B] text-xs font-bold transition"
                       >
                         Зберегти тему
                       </button>
@@ -818,11 +873,11 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                 )}
 
                 {topics.length === 0 ? (
-                  <p className="text-xs text-stone-400 py-4 text-center">
+                  <p className="text-xs text-emerald-200/60 py-4 text-center">
                     Ще не додано жодної теми. Завантажте JSON-урок або додайте тему вручну.
                   </p>
                 ) : (
-                  <div className="relative divide-y divide-line border border-line rounded-2xl bg-white">
+                  <div className="relative divide-y divide-emerald-500/10 border border-emerald-500/15 rounded-2xl bg-[#08130F]">
                     {openMenuTopicId && (
                       <div
                         className="fixed inset-0 z-20"
@@ -836,24 +891,25 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                       return (
                         <div
                           key={topic.id}
-                          className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
+                          className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 hover:bg-emerald-500/5 transition"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-semibold text-stone-900 truncate">
-                              <span className="text-stone-400 mr-1.5">{topic.sort_order}.</span>
+                            <div className="text-sm font-semibold text-emerald-50 truncate">
+                              <span className="text-emerald-200/50 mr-1.5 font-mono">{topic.sort_order}.</span>
                               {topic.title}
                             </div>
                             {(topic.track_level && topic.track_level !== 'standard') ||
                             Array.isArray(topic.target_student_ids) ? (
                               <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                 {topic.track_level && topic.track_level !== 'standard' && (
-                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-semibold">
+                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-semibold">
                                     {TRACK_LABELS[topic.track_level] || topic.track_level}
                                   </span>
                                 )}
                                 {Array.isArray(topic.target_student_ids) && (
-                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-semibold">
-                                    🎯 Учнів: {topic.target_student_ids.length}
+                                  <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 font-semibold">
+                                    <Target size={11} strokeWidth={1.75} />
+                                    <span>Учнів: {topic.target_student_ids.length}</span>
                                   </span>
                                 )}
                               </div>
@@ -861,21 +917,21 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                           </div>
 
                           {confirmDeleteTopic === topic.id ? (
-                            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1">
-                              <span className="text-[11px] font-semibold text-rose-800">
+                            <div className="flex items-center gap-1.5 bg-rose-950/60 border border-rose-500/30 rounded-xl px-2.5 py-1">
+                              <span className="text-[11px] font-semibold text-rose-200">
                                 Видалити тему?
                               </span>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteTopic(topic)}
-                                className="px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+                                className="px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold"
                               >
                                 Так
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteTopic(null)}
-                                className="px-2 py-0.5 rounded-lg bg-white border border-line text-stone-700 text-[11px] font-semibold"
+                                className="px-2 py-0.5 rounded-lg bg-[#0D1915] border border-emerald-500/20 text-emerald-100 text-[11px] font-semibold"
                               >
                                 Ні
                               </button>
@@ -885,13 +941,23 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                               <button
                                 type="button"
                                 onClick={() => toggleTopicUnlock(topic)}
-                                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition ${
                                   topic.is_unlocked
-                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                                    : 'bg-stone-100 border-stone-200 text-stone-600 hover:bg-stone-200'
+                                    ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/25'
+                                    : 'bg-[#0D1915] border-emerald-500/15 text-emerald-200/65 hover:text-emerald-100'
                                 }`}
                               >
-                                {topic.is_unlocked ? '👁 Відкрито' : '🔒 Закрито'}
+                                {topic.is_unlocked ? (
+                                  <>
+                                    <Eye size={13} strokeWidth={1.75} />
+                                    <span>Відкрито</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Lock size={13} strokeWidth={1.75} />
+                                    <span>Закрито</span>
+                                  </>
+                                )}
                               </button>
 
                               {hasPack && onStartLive && (
@@ -904,9 +970,10 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                                       title: topic.title,
                                     })
                                   }
-                                  className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 text-xs font-extrabold transition"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/30 text-amber-300 text-xs font-bold transition"
                                 >
-                                  🎮 Жива гра
+                                  <Gamepad2 size={14} strokeWidth={1.75} />
+                                  <span>Жива гра</span>
                                 </button>
                               )}
 
@@ -914,33 +981,35 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                                 <button
                                   type="button"
                                   onClick={() => onOpenProjector(topic.topic_id)}
-                                  className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-bold transition"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#060E0B] text-xs font-bold transition"
                                 >
-                                  🖥 На проєктор (16:9)
+                                  <Monitor size={14} strokeWidth={1.75} />
+                                  <span>На проєктор (16:9)</span>
                                 </button>
                               )}
 
-                              {/* Меню додаткових дій «•••» */}
+                              {/* Меню додаткових дій */}
                               <div className="relative">
                                 <button
                                   type="button"
                                   aria-haspopup="menu"
                                   aria-expanded={isMenuOpen}
                                   title="Ще дії"
+                                  aria-label="Ще дії"
                                   onClick={() =>
                                     setOpenMenuTopicId((prev) =>
                                       prev === topic.id ? null : topic.id
                                     )
                                   }
-                                  className="px-2.5 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-extrabold tracking-widest transition"
+                                  className="p-1.5 rounded-xl bg-[#0D1915] hover:bg-emerald-500/15 border border-emerald-500/20 text-emerald-100 transition"
                                 >
-                                  •••
+                                  <MoreHorizontal size={16} strokeWidth={1.75} />
                                 </button>
 
                                 {isMenuOpen && (
                                   <div
                                     role="menu"
-                                    className="absolute right-0 mt-1.5 w-52 rounded-2xl bg-white border border-line shadow-xl z-30 py-1.5"
+                                    className="absolute right-0 mt-1.5 w-52 rounded-2xl bg-[#0D1915] border border-emerald-500/25 shadow-2xl z-30 py-1.5"
                                   >
                                     <button
                                       type="button"
@@ -949,9 +1018,9 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                                         setOpenMenuTopicId(null);
                                         setAccessModalTopic({ topic, students });
                                       }}
-                                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-stone-800 hover:bg-[#faf6ef] flex items-center gap-2"
+                                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-emerald-100 hover:bg-emerald-500/10 flex items-center gap-2"
                                     >
-                                      <span>⚙️</span>
+                                      <SlidersHorizontal size={14} strokeWidth={1.75} className="text-emerald-400" />
                                       <span>Налаштувати доступ</span>
                                     </button>
                                     {hasPack && (
@@ -965,13 +1034,13 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                                             title: topic.title,
                                           });
                                         }}
-                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-stone-800 hover:bg-[#faf6ef] flex items-center gap-2"
+                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-emerald-100 hover:bg-emerald-500/10 flex items-center gap-2"
                                       >
-                                        <span>🖼️</span>
+                                        <ImagePlus size={14} strokeWidth={1.75} className="text-amber-400" />
                                         <span>Додати фото</span>
                                       </button>
                                     )}
-                                    <div className="my-1 border-t border-line" />
+                                    <div className="my-1 border-t border-emerald-500/15" />
                                     <button
                                       type="button"
                                       role="menuitem"
@@ -979,9 +1048,9 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                                         setOpenMenuTopicId(null);
                                         setConfirmDeleteTopic(topic.id);
                                       }}
-                                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 flex items-center gap-2"
+                                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-300 hover:bg-rose-950/50 flex items-center gap-2"
                                     >
-                                      <span>🗑️</span>
+                                      <Trash2 size={14} strokeWidth={1.75} />
                                       <span>Видалити тему</span>
                                     </button>
                                   </div>
@@ -999,81 +1068,89 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
               /* Підвкладка 2: Учні та PIN */
               <div className="space-y-2.5">
                 {students.length === 0 ? (
-                  <p className="text-xs text-stone-400 py-4 text-center">
+                  <p className="text-xs text-emerald-200/60 py-4 text-center">
                     Учні з’являться тут автоматично, щойно зайдуть за QR-кодом або кодом {cls.join_code}.
                   </p>
                 ) : (
-                  <div className="divide-y divide-line border border-line rounded-2xl overflow-hidden bg-white">
-                    {students.map((st) => {
-                      const isLocked =
-                        st.pin_locked_until &&
-                        new Date(st.pin_locked_until).getTime() > Date.now();
-                      return (
-                        <div
-                          key={st.id}
-                          className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-stone-900">
-                              {st.display_name}
-                            </span>
-                            {isLocked ? (
-                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-semibold">
-                                🔒 Заблоковано
+                  <div className="overflow-x-auto rounded-2xl border border-emerald-500/15 bg-[#08130F]">
+                    <div className="divide-y divide-emerald-500/10 min-w-[460px]">
+                      {students.map((st) => {
+                        const isLocked =
+                          st.pin_locked_until &&
+                          new Date(st.pin_locked_until).getTime() > Date.now();
+                        return (
+                          <div
+                            key={st.id}
+                            className="px-4 py-3 flex items-center justify-between gap-2.5 hover:bg-emerald-500/5 transition"
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold text-emerald-50">
+                                {st.display_name}
                               </span>
-                            ) : st.pin_set ? (
-                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
-                                ✅ PIN задано
+                              {isLocked ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-rose-950/60 text-rose-300 border border-rose-500/30 font-semibold">
+                                  <Lock size={11} strokeWidth={1.75} />
+                                  <span>Заблоковано</span>
+                                </span>
+                              ) : st.pin_set ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
+                                  <CheckCircle2 size={11} strokeWidth={1.75} />
+                                  <span>PIN задано</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 font-semibold">
+                                  <Clock size={11} strokeWidth={1.75} />
+                                  <span>Очікує PIN</span>
+                                </span>
+                              )}
+                              <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-[#060E0B] border border-emerald-500/20 text-emerald-200 font-mono font-bold">
+                                <Mountain size={11} strokeWidth={1.75} className="text-amber-400" />
+                                <span>{Number(st.elevation_m ?? 0)} м</span>
                               </span>
-                            ) : (
-                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
-                                ⏳ Очікує PIN
-                              </span>
-                            )}
-                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#faf6ef] border border-line text-stone-700 font-mono font-bold">
-                              🏔 {Number(st.elevation_m ?? 0)} м
-                            </span>
-                          </div>
+                            </div>
 
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleResetPin(st)}
-                              className="px-2.5 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-semibold transition"
-                            >
-                              🔑 Скинути PIN
-                            </button>
-
-                            {confirmDeleteStudent === st.id ? (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteStudent(st)}
-                                  className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
-                                >
-                                  Так
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteStudent(null)}
-                                  className="px-2 py-1.5 rounded-xl bg-stone-200 text-stone-700 text-xs font-semibold"
-                                >
-                                  Ні
-                                </button>
-                              </div>
-                            ) : (
+                            <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => setConfirmDeleteStudent(st.id)}
-                                className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition"
+                                onClick={() => handleResetPin(st)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0D1915] hover:bg-emerald-500/15 border border-emerald-500/20 text-emerald-100 text-xs font-semibold transition"
                               >
-                                Видалити
+                                <KeyRound size={13} strokeWidth={1.75} className="text-amber-400" />
+                                <span>Скинути PIN</span>
                               </button>
-                            )}
+
+                              {confirmDeleteStudent === st.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteStudent(st)}
+                                    className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                                  >
+                                    Так
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteStudent(null)}
+                                    className="px-2 py-1.5 rounded-xl bg-[#0D1915] border border-emerald-500/20 text-emerald-100 text-xs font-semibold"
+                                  >
+                                    Ні
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteStudent(st.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-rose-300 text-xs font-semibold transition"
+                                >
+                                  <Trash2 size={13} strokeWidth={1.75} />
+                                  <span>Видалити</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1085,7 +1162,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
       {/* Модальне вікно створення нового класу */}
       {createClassModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => !creatingClass && setCreateClassModalOpen(false)}
@@ -1093,26 +1170,27 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
           <form
             onSubmit={handleCreateClass}
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#fffdf9] rounded-3xl border border-line shadow-2xl max-w-md w-full p-6 space-y-4"
+            className="clio-dark-card border-emerald-500/25 shadow-2xl max-w-md w-full p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-editorial text-lg font-bold text-stone-900">
+              <h3 className="font-editorial text-lg font-bold text-white">
                 Створити новий клас
               </h3>
               <button
                 type="button"
+                aria-label="Закрити"
                 disabled={creatingClass}
                 onClick={() => setCreateClassModalOpen(false)}
-                className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-600"
+                className="p-1.5 rounded-xl bg-[#08130F] hover:bg-emerald-500/15 border border-emerald-500/15 text-emerald-200 transition"
               >
-                ✕
+                <X size={16} strokeWidth={1.75} />
               </button>
             </div>
 
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-stone-600 mb-1">Клас</label>
+                  <label className="block text-xs font-semibold text-emerald-200/75 mb-1">Клас</label>
                   <select
                     className={input}
                     value={newClass.grade}
@@ -1122,21 +1200,21 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                     }}
                   >
                     {[5, 6, 7, 8, 9, 10, 11].map((g) => (
-                      <option key={g} value={g}>
+                      <option key={g} value={g} className="bg-[#0D1915]">
                         {g} клас
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-stone-600 mb-1">Предмет</label>
+                  <label className="block text-xs font-semibold text-emerald-200/75 mb-1">Предмет</label>
                   <select
                     className={input}
                     value={newClass.subject}
                     onChange={(e) => setNewClass({ ...newClass, subject: e.target.value })}
                   >
                     {CLIO_SUBJECTS.map((subj) => (
-                      <option key={subj} value={subj}>
+                      <option key={subj} value={subj} className="bg-[#0D1915]">
                         {subj}
                       </option>
                     ))}
@@ -1145,7 +1223,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                <label className="block text-xs font-semibold text-emerald-200/75 mb-1">
                   Назва класу
                 </label>
                 <input
@@ -1158,7 +1236,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                 />
               </div>
 
-              <p className="text-[11px] text-stone-500">
+              <p className="text-[11px] text-emerald-200/60">
                 4-значний цифровий код і QR для проєктора будуть згенеровані автоматично.
               </p>
             </div>
@@ -1168,14 +1246,14 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                 type="button"
                 disabled={creatingClass}
                 onClick={() => setCreateClassModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-white border border-line text-xs font-semibold text-stone-700"
+                className="px-4 py-2 rounded-xl bg-[#08130F] border border-emerald-500/15 text-xs font-semibold text-emerald-100"
               >
                 Скасувати
               </button>
               <button
                 type="submit"
                 disabled={creatingClass}
-                className="px-5 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white text-xs font-bold transition shadow-sm"
+                className="px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#060E0B] text-xs font-bold transition shadow-sm"
               >
                 {creatingClass ? 'Створюємо…' : 'Створити клас'}
               </button>
@@ -1214,27 +1292,31 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
 
       {liveModalTopic && (
         <div
-          className="fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => !startingLive && setLiveModalTopic(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#fffdf9] rounded-3xl border border-line shadow-2xl max-w-md w-full p-6 space-y-4"
+            className="clio-dark-card border-emerald-500/25 shadow-2xl max-w-md w-full p-6 space-y-4"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="font-editorial text-lg font-bold text-stone-900">🎮 Оберіть режим живої гри</h3>
-                <p className="text-xs text-stone-500 mt-0.5">{liveModalTopic.title}</p>
+                <h3 className="inline-flex items-center gap-2 font-editorial text-lg font-bold text-white">
+                  <Gamepad2 size={19} strokeWidth={1.75} className="text-amber-400" />
+                  <span>Оберіть режим живої гри</span>
+                </h3>
+                <p className="text-xs text-emerald-200/75 mt-0.5">{liveModalTopic.title}</p>
               </div>
               <button
                 type="button"
+                aria-label="Закрити"
                 disabled={startingLive}
                 onClick={() => setLiveModalTopic(null)}
-                className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-600"
+                className="p-1.5 rounded-xl bg-[#08130F] hover:bg-emerald-500/15 border border-emerald-500/15 text-emerald-200 transition"
               >
-                ✕
+                <X size={16} strokeWidth={1.75} />
               </button>
             </div>
 
@@ -1243,10 +1325,13 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                 type="button"
                 disabled={startingLive}
                 onClick={() => handleLaunchLiveGame('boss')}
-                className="w-full p-4 rounded-2xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-left space-y-1 transition"
+                className="w-full p-4 rounded-2xl border border-amber-400/35 bg-amber-400/10 hover:bg-amber-400/18 text-left space-y-1 transition"
               >
-                <div className="font-editorial text-base font-bold text-stone-900">🐉 Спільний Бос теми</div>
-                <p className="text-xs text-stone-600">
+                <div className="inline-flex items-center gap-2 font-editorial text-base font-bold text-amber-300">
+                  <Swords size={18} strokeWidth={1.75} />
+                  <span>Спільний Бос теми</span>
+                </div>
+                <p className="text-xs text-emerald-100/80">
                   Увесь клас об’єднується в одну команду й правильними відповідями знімає HP у Боса на проєкторі.
                 </p>
               </button>
@@ -1255,17 +1340,20 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                 type="button"
                 disabled={startingLive}
                 onClick={() => handleLaunchLiveGame('tower')}
-                className="w-full p-4 rounded-2xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-left space-y-1 transition"
+                className="w-full p-4 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 hover:bg-emerald-500/18 text-left space-y-1 transition"
               >
-                <div className="font-editorial text-base font-bold text-stone-900">🏰 Командна вежа</div>
-                <p className="text-xs text-stone-600">
-                  Учні автоматично діляться на 3 команди (🔴, 🔵, 🟢), і кожна правильна відповідь додає поверх їхній вежі!
+                <div className="inline-flex items-center gap-2 font-editorial text-base font-bold text-emerald-300">
+                  <Castle size={18} strokeWidth={1.75} />
+                  <span>Командна вежа</span>
+                </div>
+                <p className="text-xs text-emerald-100/80">
+                  Учні автоматично діляться на 3 команди (червоні, сині, зелені), і кожна правильна відповідь додає поверх їхній вежі.
                 </p>
               </button>
             </div>
 
             {startingLive && (
-              <p className="text-xs text-center text-stone-500">Створюємо кімнату живої гри…</p>
+              <p className="text-xs text-center text-emerald-200/75">Створюємо кімнату живої гри…</p>
             )}
           </div>
         </div>
@@ -1274,46 +1362,48 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
       {/* Модальне вікно завантаження JSON-уроку */}
       {jsonModalClass && (
         <div
-          className="fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
           <form
             onSubmit={handleUploadJsonPack}
-            className="bg-[#fffdf9] rounded-3xl border border-line shadow-2xl max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            className="clio-dark-card border-emerald-500/25 shadow-2xl max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="font-editorial text-lg font-bold text-stone-900">
-                  Завантажити JSON-урок
+                <h3 className="inline-flex items-center gap-2 font-editorial text-lg font-bold text-white">
+                  <Upload size={18} strokeWidth={1.75} className="text-amber-400" />
+                  <span>Завантажити JSON-урок</span>
                 </h3>
-                <p className="text-xs text-stone-500">
+                <p className="text-xs text-emerald-200/75 mt-0.5">
                   Клас: {jsonModalClass.name} ({jsonModalClass.subject})
                 </p>
               </div>
               <button
                 type="button"
+                aria-label="Закрити"
                 onClick={() => setJsonModalClass(null)}
-                className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-600"
+                className="p-1.5 rounded-xl bg-[#08130F] hover:bg-emerald-500/15 border border-emerald-500/15 text-emerald-200 transition"
               >
-                ✕
+                <X size={16} strokeWidth={1.75} />
               </button>
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-stone-600">
+              <label className="block text-xs font-semibold text-emerald-200/75">
                 Виберіть .json файл із комп’ютера:
               </label>
               <input
                 type="file"
                 accept=".json,application/json"
                 onChange={handleJsonFilePick}
-                className="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:bg-[#f5efe6] file:text-stone-800 file:font-bold hover:file:bg-[#e7e0d4]"
+                className="block w-full text-xs text-emerald-200/80 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border file:border-emerald-500/25 file:bg-[#08130F] file:text-emerald-100 file:font-bold hover:file:bg-emerald-950/60"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-stone-600">
+              <label className="block text-xs font-semibold text-emerald-200/75">
                 Або вставте JSON-текст пакета:
               </label>
               <textarea
@@ -1325,13 +1415,14 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                   setJsonError('');
                 }}
                 placeholder='{"meta":{"id":"hist6-p1","title":"..."},"warmup":{...},...}'
-                className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-emerald-500/20 bg-[#060E0B] text-emerald-50 placeholder:text-emerald-200/35 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/40"
               />
             </div>
 
             {jsonError && (
-              <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
-                {jsonError}
+              <div className="flex items-start gap-2 text-xs text-rose-200 bg-rose-950/60 border border-rose-500/30 rounded-xl p-3">
+                <AlertCircle size={15} strokeWidth={1.75} className="text-rose-400 shrink-0 mt-0.5" />
+                <span>{jsonError}</span>
               </div>
             )}
 
@@ -1339,14 +1430,14 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
               <button
                 type="button"
                 onClick={() => setJsonModalClass(null)}
-                className="px-4 py-2 rounded-xl bg-white border border-line text-xs font-semibold text-stone-700"
+                className="px-4 py-2 rounded-xl bg-[#08130F] border border-emerald-500/15 text-xs font-semibold text-emerald-100"
               >
                 Скасувати
               </button>
               <button
                 type="submit"
                 disabled={uploadingJson}
-                className="px-5 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white text-xs font-bold"
+                className="px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#060E0B] text-xs font-bold transition"
               >
                 {uploadingJson ? 'Зберігаємо…' : 'Зберегти урок у клас'}
               </button>

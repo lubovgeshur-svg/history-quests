@@ -1,4 +1,15 @@
 import { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  BookOpen,
+  Check,
+  ImagePlus,
+  Search,
+  Sparkles,
+  Upload,
+  X,
+  Zap,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 /** Витягує плоский список елементів уроку, до яких можна прикріпити image_url */
@@ -8,7 +19,8 @@ function extractItems(pack) {
     list.push({
       section: 'odd',
       index: i,
-      badge: '✨ Іскра Мозку (Зайве)',
+      badge: 'Іскра Мозку (Зайве)',
+      iconKey: 'sparkles',
       label: (it.items || []).join(' • '),
       image_url: it.image_url || '',
     });
@@ -17,7 +29,8 @@ function extractItems(pack) {
     list.push({
       section: 'clues',
       index: i,
-      badge: '✨ Іскра Мозку (3 підказки)',
+      badge: 'Іскра Мозку (3 підказки)',
+      iconKey: 'sparkles',
       label: it.answer || (it.clues || [])[0] || `Підказка ${i + 1}`,
       image_url: it.image_url || '',
     });
@@ -26,7 +39,8 @@ function extractItems(pack) {
     list.push({
       section: 'flashcards',
       index: i,
-      badge: '🦉 Скарбниця Пам’яті',
+      badge: 'Скарбниця Пам’яті',
+      iconKey: 'book',
       label: it.front,
       image_url: it.image_url || '',
     });
@@ -35,7 +49,8 @@ function extractItems(pack) {
     list.push({
       section: 'factcheck',
       index: i,
-      badge: '🔍 Фактчекінг',
+      badge: 'Фактчекінг',
+      iconKey: 'search',
       label: it.statement,
       image_url: it.image_url || '',
     });
@@ -44,12 +59,20 @@ function extractItems(pack) {
     list.push({
       section: 'quick_quiz',
       index: i,
-      badge: '⚡ Мінітест',
+      badge: 'Мінітест',
+      iconKey: 'zap',
       label: it.question,
       image_url: it.image_url || '',
     });
   });
   return list;
+}
+
+function SectionIcon({ iconKey }) {
+  if (iconKey === 'sparkles') return <Sparkles size={12} strokeWidth={1.75} />;
+  if (iconKey === 'book') return <BookOpen size={12} strokeWidth={1.75} />;
+  if (iconKey === 'search') return <Search size={12} strokeWidth={1.75} />;
+  return <Zap size={12} strokeWidth={1.75} />;
 }
 
 function applyImageUrl(pack, section, index, url) {
@@ -105,7 +128,7 @@ export default function LessonMediaModal({ topicId, topicTitle, onClose }) {
       return;
     }
     setPack(nextPack);
-    setSavedMsg('✓ Збережено в уроці');
+    setSavedMsg('Збережено в уроці');
     setTimeout(() => setSavedMsg(''), 2200);
   }
 
@@ -141,39 +164,49 @@ export default function LessonMediaModal({ topicId, topicTitle, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-[#fffdf9] rounded-3xl border border-line shadow-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] flex flex-col">
+      <div className="clio-dark-card border-emerald-500/25 shadow-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] flex flex-col">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="font-editorial text-lg font-bold text-stone-900">🖼️ Додати фото до уроку</h3>
-            <p className="text-xs text-stone-500">{topicTitle}</p>
+            <h3 className="inline-flex items-center gap-2 font-editorial text-lg font-bold text-white">
+              <ImagePlus size={19} strokeWidth={1.75} className="text-amber-400" />
+              <span>Додати фото до уроку</span>
+            </h3>
+            <p className="text-xs text-emerald-200/75 mt-0.5">{topicTitle}</p>
           </div>
           <div className="flex items-center gap-2">
-            {savedMsg && <span className="text-xs font-bold text-emerald-700">{savedMsg}</span>}
+            {savedMsg && (
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400">
+                <Check size={14} strokeWidth={2} />
+                <span>{savedMsg}</span>
+              </span>
+            )}
             <button
               type="button"
+              aria-label="Закрити"
               onClick={onClose}
-              className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-600"
+              className="p-1.5 rounded-xl bg-[#08130F] hover:bg-emerald-500/15 border border-emerald-500/15 text-emerald-200 transition"
             >
-              ✕
+              <X size={16} strokeWidth={1.75} />
             </button>
           </div>
         </div>
 
         {error && (
-          <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
-            {error}
+          <div className="flex items-start gap-2 text-xs text-rose-200 bg-rose-950/60 border border-rose-500/30 rounded-xl p-3">
+            <AlertCircle size={15} strokeWidth={1.75} className="text-rose-400 shrink-0 mt-0.5" />
+            <span>{error}</span>
           </div>
         )}
 
         <div className="flex-1 overflow-y-auto space-y-3 pr-1">
           {loading ? (
-            <p className="text-sm text-stone-500">Завантажуємо елементи уроку…</p>
+            <p className="text-sm text-emerald-200/75">Завантажуємо елементи уроку…</p>
           ) : items.length === 0 ? (
-            <p className="text-sm text-stone-500">У цьому пакеті немає карток чи запитань.</p>
+            <p className="text-sm text-emerald-200/75">У цьому пакеті немає карток чи запитань.</p>
           ) : (
             items.map((item) => {
               const key = `${item.section}-${item.index}`;
@@ -203,17 +236,22 @@ function MediaRow({ item, isBusy, onSaveUrl, onUploadFile }) {
   }, [item.image_url]);
 
   return (
-    <div className="p-3.5 rounded-2xl bg-white border border-line space-y-2.5">
+    <div className="p-3.5 rounded-xl bg-[#08130F] border border-emerald-500/15 space-y-2.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[11px] font-bold text-teal-800">{item.badge}</div>
-          <div className="text-xs sm:text-sm font-semibold text-stone-900 line-clamp-2">{item.label}</div>
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+            <SectionIcon iconKey={item.iconKey} />
+            <span>{item.badge}</span>
+          </div>
+          <div className="text-xs sm:text-sm font-semibold text-emerald-50 line-clamp-2 mt-0.5">
+            {item.label}
+          </div>
         </div>
         {item.image_url && (
           <img
             src={item.image_url}
             alt="Мініатюра"
-            className="w-16 h-12 rounded-lg object-contain border border-line bg-[#faf6ef] shrink-0"
+            className="w-16 h-12 rounded-lg object-contain border border-emerald-500/20 bg-[#060E0B] shrink-0"
           />
         )}
       </div>
@@ -224,18 +262,19 @@ function MediaRow({ item, isBusy, onSaveUrl, onUploadFile }) {
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           placeholder="Вставте URL картинки (https://...)"
-          className="flex-1 min-w-[180px] px-3 py-1.5 text-xs rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+          className="flex-1 min-w-[180px] px-3 py-1.5 text-xs rounded-xl bg-[#060E0B] text-emerald-50 placeholder:text-emerald-200/40 border border-emerald-500/20 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/40"
         />
         <button
           type="button"
           disabled={isBusy || urlInput.trim() === item.image_url}
           onClick={() => onSaveUrl(urlInput)}
-          className="px-3 py-1.5 rounded-xl bg-teal-800 hover:bg-teal-900 disabled:opacity-40 text-white text-xs font-bold"
+          className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-[#060E0B] text-xs font-bold transition"
         >
           {isBusy ? '…' : 'Зберегти URL'}
         </button>
-        <label className="px-3 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-bold cursor-pointer">
-          {isBusy ? 'Завантаження…' : '📁 Фото з ПК'}
+        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D1915] hover:bg-emerald-500/15 border border-emerald-500/20 text-emerald-100 text-xs font-bold cursor-pointer transition">
+          <Upload size={13} strokeWidth={1.75} />
+          <span>{isBusy ? 'Завантаження…' : 'Фото з ПК'}</span>
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
@@ -253,10 +292,11 @@ function MediaRow({ item, isBusy, onSaveUrl, onUploadFile }) {
             type="button"
             disabled={isBusy}
             onClick={() => onSaveUrl('')}
-            className="px-2 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold"
+            className="p-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/30 text-rose-300 transition"
             title="Прибрати фото"
+            aria-label="Прибрати фото"
           >
-            ✕
+            <X size={14} strokeWidth={1.75} />
           </button>
         )}
       </div>

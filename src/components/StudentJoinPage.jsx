@@ -1,4 +1,17 @@
 import { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Compass,
+  Delete,
+  Gamepad2,
+  GraduationCap,
+  Lock,
+  RotateCcw,
+  UserPlus,
+  Zap,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
   clearStudentSession,
@@ -273,7 +286,7 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
           setSelectedStudent((prev) => ({ ...prev, pin_set: false, pin_locked_until: null }));
           setFirstPin('');
           setPin('');
-          setError('Вчитель скинув твій PIN — придумай нові 4 цифри!');
+          setError('Вчитель скинув твій PIN — придумай нові 4 цифри.');
           setBusy(false);
           return;
         }
@@ -323,14 +336,22 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-paper">
+    <div
+      className="min-h-screen flex items-center justify-center p-4 bg-[#060E0B] text-emerald-50"
+      style={{
+        backgroundImage:
+          'radial-gradient(ellipse 75% 45% at 50% 0%, rgba(16, 185, 129, 0.16), transparent 65%)',
+      }}
+    >
       <div className="w-full max-w-md space-y-5">
-        <div className="text-center space-y-1.5">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-800 to-amber-700 text-amber-100 flex items-center justify-center text-2xl shadow-sm">
-            🧭
+        <div className="text-center space-y-2">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shadow-lg">
+            <Compass size={26} strokeWidth={1.75} />
           </div>
-          <h1 className="font-editorial text-2xl font-bold text-stone-900">Clio.UA • Вхід у клас</h1>
-          <p className="text-sm text-stone-500">
+          <h1 className="font-editorial text-2xl font-bold text-white tracking-tight">
+            Clio.UA • Вхід у клас
+          </h1>
+          <p className="text-sm text-emerald-200/75">
             {step === 1
               ? 'Введи код, який показав учитель'
               : `${formatGradeLabel(classInfo?.grade || classInfo?.name)} • ${classInfo?.subject}`}
@@ -344,10 +365,12 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
               e.preventDefault();
               lookupClass(codeInput);
             }}
-            className="warm-card p-6 space-y-4"
+            className="clio-dark-card p-5 sm:p-6 space-y-4"
           >
             <div>
-              <label className="block text-xs font-semibold text-stone-600 mb-1.5">Код класу (4 цифри)</label>
+              <label className="block text-xs font-semibold text-emerald-200/75 mb-2">
+                Код класу (4 цифри)
+              </label>
               <input
                 type="text"
                 inputMode="numeric"
@@ -362,31 +385,36 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                     lookupClass(digits);
                   }
                 }}
-                placeholder="Напр. 6412"
+                placeholder="6412"
                 autoFocus
-                className="w-full px-4 py-3.5 text-center text-3xl font-mono font-extrabold tracking-[0.35em] rounded-2xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                className="w-full min-h-[60px] px-4 py-3 text-center text-3xl font-mono font-extrabold tracking-[0.35em] rounded-xl bg-[#060E0B] text-emerald-50 placeholder:text-emerald-200/30 border border-emerald-500/20 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/40 transition"
               />
             </div>
 
             {error && (
-              <div className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
-                {error}
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 text-sm text-rose-200 bg-rose-950/60 border border-rose-500/30 rounded-xl p-3"
+              >
+                <AlertCircle size={17} strokeWidth={1.75} className="text-rose-400 shrink-0 mt-0.5" />
+                <span>{error}</span>
               </div>
             )}
 
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-3.5 rounded-2xl bg-teal-800 hover:bg-teal-900 disabled:opacity-60 text-white text-base font-bold transition shadow-sm"
+              className="w-full min-h-[48px] py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-[#060E0B] text-base font-bold flex items-center justify-center gap-2 transition shadow-sm"
             >
-              {busy ? 'Шукаємо клас…' : 'Увійти в клас'}
+              <span>{busy ? 'Шукаємо клас…' : 'Увійти в клас'}</span>
+              {!busy && <ArrowRight size={17} strokeWidth={1.75} />}
             </button>
           </form>
         )}
 
         {/* КРОК 2: Вибір учня + Прихований 4-значний PIN */}
         {step === 2 && classInfo && (
-          <div className="warm-card p-6 space-y-4">
+          <div className="clio-dark-card p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -402,18 +430,19 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                     setError('');
                   }
                 }}
-                className="text-xs font-semibold text-stone-500 hover:text-stone-900"
+                className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-semibold text-emerald-200/75 hover:text-emerald-50 transition"
               >
-                ← {mode !== 'list' ? 'До списку учнів' : 'Інший код класу'}
+                <ArrowLeft size={14} strokeWidth={1.75} />
+                <span>{mode !== 'list' ? 'До списку учнів' : 'Інший код класу'}</span>
               </button>
-              <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-[#f5efe6] text-stone-700">
+              <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300">
                 {classInfo.join_code}
               </span>
             </div>
 
             {mode === 'list' && (
-              <div className="space-y-3">
-                <h2 className="font-editorial text-lg font-bold text-stone-900">Хто ти?</h2>
+              <div className="space-y-3.5">
+                <h2 className="font-editorial text-lg font-bold text-white">Хто ти?</h2>
                 {students.length > 0 ? (
                   <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-0.5">
                     {students.map((st) => {
@@ -429,16 +458,25 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                             setFirstPin('');
                             setError('');
                           }}
-                          className="px-3.5 py-3 rounded-xl border border-line bg-white hover:border-teal-700 hover:bg-teal-50/50 text-left text-sm font-semibold text-stone-800 transition flex items-center justify-between gap-1.5"
+                          className="min-h-[48px] px-3.5 py-3 rounded-xl border border-emerald-500/15 bg-[#08130F] hover:border-amber-400/50 hover:bg-emerald-950/60 text-left text-sm font-semibold text-emerald-50 transition flex items-center justify-between gap-1.5"
                         >
                           <span className="truncate">{st.display_name}</span>
-                          {locked && <span className="text-xs shrink-0" title="Тимчасово заблоковано">🔒</span>}
+                          {locked && (
+                            <Lock
+                              size={14}
+                              strokeWidth={1.75}
+                              className="text-rose-400 shrink-0"
+                              aria-label="Тимчасово заблоковано"
+                            />
+                          )}
                         </button>
                       );
                     })}
                   </div>
                 ) : (
-                  <p className="text-sm text-stone-500">У цьому класі ще немає учнів — будь першим!</p>
+                  <p className="text-sm text-emerald-200/75">
+                    У цьому класі ще немає учнів — будь першим!
+                  </p>
                 )}
 
                 <button
@@ -451,9 +489,10 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                     setNewName('');
                     setError('');
                   }}
-                  className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-sm font-extrabold transition shadow-sm"
+                  className="w-full min-h-[46px] py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#060E0B] text-sm font-bold flex items-center justify-center gap-2 transition shadow-sm"
                 >
-                  + Я тут уперше (додати ім’я)
+                  <UserPlus size={16} strokeWidth={1.75} />
+                  <span>Я тут уперше (додати ім’я)</span>
                 </button>
               </div>
             )}
@@ -462,7 +501,9 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
               <div className="space-y-4">
                 {mode === 'new' ? (
                   <div>
-                    <label className="block text-xs font-semibold text-stone-600 mb-1">Твоє ім’я та прізвище</label>
+                    <label className="block text-xs font-semibold text-emerald-200/75 mb-1.5">
+                      Твоє ім’я та прізвище
+                    </label>
                     <input
                       type="text"
                       value={newName}
@@ -472,31 +513,38 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                       }}
                       placeholder="Напр. Софія Ткаченко"
                       autoFocus
-                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-[#060E0B] text-emerald-50 placeholder:text-emerald-200/40 border border-emerald-500/20 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/40 transition"
                     />
                   </div>
                 ) : (
-                  <div className="p-3 rounded-xl bg-[#faf6ef] border border-line">
-                    <div className="text-xs text-stone-500">Учень</div>
-                    <div className="font-bold text-stone-900">{selectedStudent?.display_name}</div>
+                  <div className="p-3.5 rounded-xl bg-[#08130F] border border-emerald-500/15">
+                    <div className="text-[11px] font-medium text-emerald-200/60">Учень</div>
+                    <div className="font-bold text-white">{selectedStudent?.display_name}</div>
                     {!selectedStudent?.pin_set && (
-                      <div className="text-xs text-amber-800 mt-1">
-                        Перший вхід або PIN скинуто вчителем — задай свій 4-значний секретний PIN!
+                      <div className="text-xs text-amber-300 mt-1">
+                        Перший вхід або PIN скинуто вчителем — задай свій 4-значний секретний PIN.
                       </div>
                     )}
                   </div>
                 )}
 
                 {lockText ? (
-                  <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-sm text-rose-800 space-y-1 text-center">
-                    <div className="text-2xl">🔒</div>
-                    <div className="font-bold">Вхід тимчасово заблоковано</div>
-                    <p className="text-xs">Зачекай {lockText} або попроси вчителя натиснути «🔑 Скинути PIN».</p>
+                  <div
+                    role="alert"
+                    className="p-4 rounded-2xl bg-rose-950/60 border border-rose-500/30 text-sm text-rose-200 space-y-1.5 text-center"
+                  >
+                    <div className="mx-auto w-10 h-10 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center">
+                      <Lock size={20} strokeWidth={1.75} />
+                    </div>
+                    <div className="font-bold text-rose-100">Вхід тимчасово заблоковано</div>
+                    <p className="text-xs text-rose-200/85">
+                      Зачекай {lockText} або попроси вчителя скинути PIN.
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-stone-700">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-emerald-100">
                         {isSettingNewPin
                           ? firstPin
                             ? 'Крок 2/2: Повтори 4 цифри для підтвердження'
@@ -511,9 +559,10 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                             setPin('');
                             setError('');
                           }}
-                          className="text-xs text-stone-500 hover:text-stone-900"
+                          className="inline-flex items-center gap-1 text-xs text-emerald-200/75 hover:text-amber-300"
                         >
-                          Спочатку
+                          <RotateCcw size={12} strokeWidth={1.75} />
+                          <span>Спочатку</span>
                         </button>
                       )}
                     </div>
@@ -527,8 +576,8 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                             key={slot}
                             className={`w-12 h-14 rounded-2xl border-2 flex items-center justify-center text-2xl font-extrabold transition ${
                               filled
-                                ? 'border-teal-700 bg-teal-50 text-teal-900'
-                                : 'border-dashed border-stone-300 bg-[#faf6ef] text-stone-300'
+                                ? 'border-amber-400 bg-amber-400/15 text-amber-300'
+                                : 'border-dashed border-emerald-500/25 bg-[#060E0B] text-emerald-500/30'
                             }`}
                           >
                             {filled ? '•' : ''}
@@ -537,15 +586,15 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                       })}
                     </div>
 
-                    {/* Зручна цифрова клавіатура */}
-                    <div className="grid grid-cols-3 gap-2 max-w-[260px] mx-auto">
+                    {/* Зручна цифрова клавіатура (мінімум 48px висоти) */}
+                    <div className="grid grid-cols-3 gap-2 max-w-[264px] mx-auto">
                       {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
                         <button
                           key={d}
                           type="button"
                           disabled={busy || pin.length >= 4}
                           onClick={() => pressDigit(d)}
-                          className="h-12 rounded-2xl border border-line bg-white hover:bg-[#faf6ef] hover:border-teal-600 active:scale-95 disabled:opacity-45 text-xl font-extrabold text-stone-900 transition shadow-sm"
+                          className="h-12 rounded-xl border border-emerald-500/20 bg-[#08130F] hover:bg-emerald-950/70 hover:border-amber-400/50 active:scale-95 disabled:opacity-45 text-xl font-bold text-white transition"
                         >
                           {d}
                         </button>
@@ -554,7 +603,7 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                         type="button"
                         disabled={busy || pin.length === 0}
                         onClick={clearPin}
-                        className="h-12 rounded-2xl border border-line bg-[#f5efe6] hover:bg-[#e7e0d4] disabled:opacity-40 text-xs font-bold text-stone-700 transition"
+                        className="h-12 rounded-xl border border-emerald-500/15 bg-[#060E0B] hover:bg-emerald-950/50 disabled:opacity-40 text-xs font-semibold text-emerald-200/75 transition"
                       >
                         Очистити
                       </button>
@@ -562,7 +611,7 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                         type="button"
                         disabled={busy || pin.length >= 4}
                         onClick={() => pressDigit('0')}
-                        className="h-12 rounded-2xl border border-line bg-white hover:bg-[#faf6ef] hover:border-teal-600 active:scale-95 disabled:opacity-45 text-xl font-extrabold text-stone-900 transition shadow-sm"
+                        className="h-12 rounded-xl border border-emerald-500/20 bg-[#08130F] hover:bg-emerald-950/70 hover:border-amber-400/50 active:scale-95 disabled:opacity-45 text-xl font-bold text-white transition"
                       >
                         0
                       </button>
@@ -571,19 +620,19 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                         disabled={busy || pin.length === 0}
                         onClick={backspacePin}
                         aria-label="Стерти цифру"
-                        className="h-12 rounded-2xl border border-line bg-[#f5efe6] hover:bg-[#e7e0d4] disabled:opacity-40 text-lg font-bold text-stone-700 transition"
+                        className="h-12 rounded-xl border border-emerald-500/15 bg-[#060E0B] hover:bg-emerald-950/50 disabled:opacity-40 text-emerald-200/80 flex items-center justify-center transition"
                       >
-                        ⌫
+                        <Delete size={19} strokeWidth={1.75} />
                       </button>
                     </div>
 
-                    {/* Опція «Запам'ятати цей пристрій» (увімкнена за замовчуванням) */}
-                    <label className="flex items-center justify-center gap-2 text-xs text-stone-600 cursor-pointer pt-1">
+                    {/* Опція «Запам'ятати цей пристрій» */}
+                    <label className="flex items-center justify-center gap-2.5 min-h-[44px] text-xs text-emerald-200/80 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={rememberDevice}
                         onChange={(e) => setRememberDevice(e.target.checked)}
-                        className="rounded border-stone-300 text-teal-800 focus:ring-teal-700"
+                        className="w-4 h-4 rounded border-emerald-500/30 bg-[#060E0B] text-amber-400 focus:ring-amber-400/40"
                       />
                       <span>Запам’ятати цей пристрій</span>
                     </label>
@@ -591,8 +640,12 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                 )}
 
                 {error && (
-                  <div className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
-                    {error}
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 text-sm text-rose-200 bg-rose-950/60 border border-rose-500/30 rounded-xl p-3"
+                  >
+                    <AlertCircle size={17} strokeWidth={1.75} className="text-rose-400 shrink-0 mt-0.5" />
+                    <span>{error}</span>
                   </div>
                 )}
 
@@ -601,15 +654,18 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
                     type="button"
                     disabled={busy || pin.length !== 4}
                     onClick={handlePinSubmit}
-                    className="w-full py-3 rounded-2xl bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white text-sm font-bold transition shadow-sm"
+                    className="w-full min-h-[48px] py-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#060E0B] text-sm font-bold flex items-center justify-center gap-2 transition shadow-sm"
                   >
-                    {busy
-                      ? 'Перевіряємо…'
-                      : isSettingNewPin
-                        ? firstPin
-                          ? 'Зберегти PIN і увійти'
-                          : 'Далі (підтвердити PIN) →'
-                        : 'Увійти в клас'}
+                    <span>
+                      {busy
+                        ? 'Перевіряємо…'
+                        : isSettingNewPin
+                          ? firstPin
+                            ? 'Зберегти PIN і увійти'
+                            : 'Далі (підтвердити PIN)'
+                          : 'Увійти в клас'}
+                    </span>
+                    {!busy && <ArrowRight size={16} strokeWidth={1.75} />}
                   </button>
                 )}
               </div>
@@ -621,28 +677,31 @@ export default function StudentJoinPage({ onJoined, onTeacherLogin, onGoLiveJoin
           <button
             type="button"
             onClick={onGoNmt}
-            className="w-full py-3 px-4 rounded-2xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-sm font-extrabold flex items-center justify-center gap-2 transition shadow-sm"
+            className="w-full min-h-[44px] py-2.5 px-4 rounded-xl border border-emerald-500/20 bg-[#0D1915] hover:bg-emerald-950/60 text-emerald-100 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition"
           >
-            <span>⚡ Відкрита діагностика НМТ-2027 (без входу)</span>
+            <Zap size={16} strokeWidth={1.75} className="text-amber-400" />
+            <span>Відкрита діагностика НМТ-2027 (без входу)</span>
           </button>
         )}
 
-        <div className="flex items-center justify-center gap-4">
+        <div className="flex flex-wrap items-center justify-center gap-3">
           {onGoLiveJoin && (
             <button
               type="button"
               onClick={onGoLiveJoin}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold transition"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-300 text-xs font-semibold transition"
             >
-              🎮 Увійти в живу гру
+              <Gamepad2 size={15} strokeWidth={1.75} />
+              <span>Увійти в живу гру</span>
             </button>
           )}
           <button
             type="button"
             onClick={onTeacherLogin}
-            className="text-xs text-stone-500 hover:text-stone-800 underline underline-offset-2"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 text-xs text-emerald-200/75 hover:text-amber-300 transition"
           >
-            Вхід для вчителя
+            <GraduationCap size={14} strokeWidth={1.75} />
+            <span>Вхід для вчителя</span>
           </button>
         </div>
       </div>

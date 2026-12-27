@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ArrowRight, Compass, LogOut, ShieldCheck } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import AuthPage from './components/AuthPage';
 import CompleteProfile from './components/CompleteProfile';
@@ -176,7 +177,13 @@ export default function App() {
     return <NmtDiagnosticPage onGoHome={() => navigateTo('/')} />;
   }
 
-  if (session === undefined) return <p className="p-6 text-stone-500">Завантаження…</p>;
+  if (session === undefined) {
+    return (
+      <div className="min-h-screen bg-[#060E0B] flex items-center justify-center p-6 text-sm text-emerald-200/75">
+        Завантаження…
+      </div>
+    );
+  }
 
   // Маршрути живих ігор: /live/host/:id, /live/join, /live/play/:id
   if (liveRoute) {
@@ -328,37 +335,48 @@ export default function App() {
     : quests;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="bg-[#fffdf9]/95 backdrop-blur border-b border-line sticky top-0 z-30">
-        <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+    <div className="min-h-screen flex flex-col bg-[#060E0B] text-emerald-50">
+      <header className="bg-[#060E0B]/95 backdrop-blur-md border-b border-emerald-500/15 sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => { setSelectedQuest(null); setEditingQuest(undefined); }}
-            className="flex items-center gap-2.5 text-left"
+            className="flex items-center gap-2.5 text-left group"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-800 to-amber-700 text-amber-100 flex items-center justify-center">🧭</div>
-            <span className="font-editorial text-sm sm:text-base font-bold text-stone-900">Clio.UA</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center group-hover:bg-amber-400/20 transition">
+              <Compass size={18} strokeWidth={1.75} />
+            </div>
+            <span className="font-editorial text-sm sm:text-base font-bold text-emerald-50 tracking-tight">Clio.UA</span>
           </button>
           <div className="flex items-center gap-2">
-            <span className="px-3 py-1.5 rounded-full text-xs font-semibold border border-line bg-[#f5efe6] max-w-[200px] truncate">
+            <span className="px-3 py-1.5 rounded-full text-xs font-medium border border-emerald-500/15 bg-[#0D1915] text-emerald-50 max-w-[180px] sm:max-w-[220px] truncate">
               {profile?.full_name || session.user.email}
               {profileGradeLabel && !isTeacher ? ` • ${profileGradeLabel}` : ''}
             </span>
             {isTeacher && (
-              <span className="px-2 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">Учитель</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-bold">
+                <ShieldCheck size={13} strokeWidth={1.75} />
+                <span className="hidden sm:inline">Учитель</span>
+              </span>
             )}
             <button
+              type="button"
               onClick={() => supabase.auth.signOut()}
-              className="px-3 py-1.5 rounded-lg bg-stone-200 hover:bg-stone-300 text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D1915] hover:bg-emerald-500/10 border border-emerald-500/15 text-xs font-medium text-emerald-100 transition"
             >
-              Вийти
+              <LogOut size={14} strokeWidth={1.75} />
+              <span className="hidden sm:inline">Вийти</span>
             </button>
           </div>
         </div>
       </header>
 
       <main className={`flex-1 w-full mx-auto px-4 py-6 space-y-4 ${isTeacher ? 'max-w-6xl' : 'max-w-4xl'}`}>
-        {error && <div className="warm-card p-4 text-rose-700 text-sm">{error}</div>}
+        {error && (
+          <div className="p-4 rounded-2xl bg-rose-950/60 border border-rose-500/30 text-rose-200 text-sm">
+            {error}
+          </div>
+        )}
 
         {editingQuest !== undefined && isTeacher ? (
           <QuestEditor
@@ -400,11 +418,11 @@ export default function App() {
         ) : (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h1 className="font-editorial text-2xl font-bold">
+              <h1 className="font-editorial text-2xl font-bold text-emerald-50">
                 Вітаємо, {profile?.full_name?.split(' ')[1] || 'учню'}!
               </h1>
               {profileGradeLabel && (
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-900 border border-teal-200">
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
                   {profileGradeLabel}
                 </span>
               )}
@@ -414,26 +432,27 @@ export default function App() {
                 <button
                   key={q.id}
                   onClick={() => setSelectedQuest(q)}
-                  className="warm-card p-5 text-left hover:border-amber-400 hover:-translate-y-0.5 transition flex items-start justify-between gap-3"
+                  className="clio-dark-card p-5 text-left hover:border-amber-400/40 transition flex items-start justify-between gap-3"
                 >
                   <div>
-                    <div className="font-editorial text-lg font-bold text-stone-900">{q.title}</div>
-                    <div className="text-xs text-stone-500 mb-2">
+                    <div className="font-editorial text-lg font-bold text-emerald-50">{q.title}</div>
+                    <div className="text-xs text-emerald-200/75 mb-2">
                       {q.grade} клас • {q.subject}
                       {q.settings?.textbook ? ` • ${q.settings.textbook}` : ''}
                     </div>
-                    <p className="text-sm text-stone-600">{q.description}</p>
+                    <p className="text-sm text-emerald-200/75">{q.description}</p>
                   </div>
-                  <span className="shrink-0 px-3.5 py-1.5 rounded-xl bg-teal-800 text-white text-xs font-bold">
-                    Почати →
+                  <span className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 text-[#060E0B] text-xs font-bold">
+                    <span>Почати</span>
+                    <ArrowRight size={14} strokeWidth={1.75} />
                   </span>
                 </button>
               ))}
               {visibleQuestsForAuthStudent.length === 0 && !error && (
-                <p className="text-sm text-stone-500">Поки що немає активних квестів для {profileGradeLabel || 'твого класу'}.</p>
+                <p className="text-sm text-emerald-200/75">Поки що немає активних квестів для {profileGradeLabel || 'твого класу'}.</p>
               )}
             </div>
-            <WarmupsSection grade={profileGradeNum} onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)} />
+            <WarmupsSection dark grade={profileGradeNum} onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)} />
           </div>
         )}
       </main>
