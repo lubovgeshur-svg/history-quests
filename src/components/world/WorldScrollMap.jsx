@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getGradeColor, getZoneForElevation, WORLD_ZONES } from '../../data/clioWorldZones';
 import CharacterPin from './CharacterPin';
 import WorldMapCanvas16x9 from './WorldMapCanvas16x9';
@@ -85,6 +85,15 @@ export default function WorldScrollMap({
 
   const zonesTopDown = useMemo(() => [...WORLD_ZONES].reverse(), []);
   const modalZone = WORLD_ZONES.find((z) => z.id === modalZoneId) || null;
+
+  useEffect(() => {
+    if (!modalZoneId) return undefined;
+    function onKeyDown(e) {
+      if (e.key === 'Escape') setModalZoneId(null);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalZoneId]);
   const modalStudentsAll = modalZone ? groupedByZone[modalZone.id] || [] : [];
   const modalStudentsFiltered = modalStudentsAll.filter(
     (s) => modalGradeFilter === 'ALL' || Number(s.grade) === modalGradeFilter
@@ -169,6 +178,8 @@ export default function WorldScrollMap({
           currentStudentId={currentStudent?.id}
           focusZoneId={myZone.id}
           projectorMode={false}
+          titleLabel={mapScope === 'school' ? 'Вся школа' : 'Карта класу'}
+          isZoneModalOpen={Boolean(modalZoneId)}
           pickVisibleStudents={(zone, zoneStudents) =>
             mapScope === 'school'
               ? pickSchoolRepresentatives(zoneStudents, currentStudent?.id)
@@ -250,7 +261,7 @@ export default function WorldScrollMap({
           role="dialog"
           aria-modal="true"
           onClick={() => setModalZoneId(null)}
-          className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[110] bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}

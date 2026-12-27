@@ -372,6 +372,8 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
           mapScope={scope}
           focusZoneId={WORLD_ZONES[0].id}
           projectorMode={true}
+          titleLabel={scope === 'school' ? 'Вся школа' : 'Карта класу'}
+          isZoneModalOpen={Boolean(modalZoneId)}
           pickVisibleStudents={(zone, zoneStudents) =>
             scope === 'school' && gradeFilter === 'ALL'
               ? pickSchoolRepresentatives(zoneStudents)
@@ -497,7 +499,7 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
           role="dialog"
           aria-modal="true"
           onClick={() => setModalZoneId(null)}
-          className="fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[110] bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
