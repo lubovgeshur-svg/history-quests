@@ -5,10 +5,11 @@ import { gradeBadgeClass } from '../lib/questUtils';
 import { formatGradeLabel } from '../lib/clioSession';
 import TeacherClassesTab from './TeacherClassesTab';
 import TeacherTrafficLightTab from './TeacherTrafficLightTab';
+import TeacherWorldProjectorTab from './world/TeacherWorldProjectorTab';
 import WarmupsSection from './WarmupsSection';
 
 export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onOpenQuest, onEditQuest, onCreateQuest, onOpenProjector, onStartLive, onOpenWarmup }) {
-  const [tab, setTab] = useState('classes'); // 'classes' | 'traffic' | 'quests'
+  const [tab, setTab] = useState('classes'); // 'classes' | 'traffic' | 'world' | 'quests'
   const [attempts, setAttempts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -74,7 +75,7 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
             tab === 'classes' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
           }`}
         >
-          🏫 Мої класи та доступи
+          🏫 Мої класи
         </button>
         <button
           type="button"
@@ -83,7 +84,16 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
             tab === 'traffic' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
           }`}
         >
-          📊 Світлофор класу
+          📊 Світлофор
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('world')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+            tab === 'world' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
+          }`}
+        >
+          🏔 Всесвіт (Проєктор)
         </button>
         <button
           type="button"
@@ -92,7 +102,7 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
             tab === 'quests' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
           }`}
         >
-          🧭 Квести та оцінки
+          📝 Квести та оцінки
         </button>
       </div>
 
@@ -100,6 +110,8 @@ export default function TeacherDashboard({ teacherId, quests, onToggleQuest, onO
         <TeacherClassesTab teacherId={teacherId} onOpenProjector={onOpenProjector} onStartLive={onStartLive} />
       ) : tab === 'traffic' ? (
         <TeacherTrafficLightTab teacherId={teacherId} />
+      ) : tab === 'world' ? (
+        <TeacherWorldProjectorTab teacherId={teacherId} />
       ) : (
         <>
 

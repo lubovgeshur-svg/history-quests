@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { CLIO_SUBJECTS, generateJoinCode } from '../lib/clioSession';
+import { CLIO_SUBJECTS, formatGradeLabel, generateJoinCode } from '../lib/clioSession';
 import { parseAndValidateLessonPack } from '../lib/lessonPack';
 import { extractLiveQuestions, generateLivePin } from '../lib/liveGame';
 import ProjectorQrModal from './ProjectorQrModal';
@@ -8,6 +8,15 @@ import TopicAccessModal from './TopicAccessModal';
 import LessonMediaModal from './LessonMediaModal';
 
 const TRACK_LABELS = { basic: 'Базовий', standard: 'Стандарт', pro: 'Профі' };
+
+function shortSubjectTag(subject) {
+  const s = String(subject || '').trim();
+  if (!s) return '';
+  if (s === 'Історія України') return 'Іст. Укр.';
+  if (s === 'Всесвітня історія') return 'Всесв.';
+  if (s === 'Громадянська освіта') return 'Гром. осв.';
+  return s;
+}
 
 export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartLive }) {
   const [classes, setClasses] = useState([]);
@@ -18,11 +27,22 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  // Форма нового класу
+  // Вибір активного класу та підвкладки
+  const [selectedClassId, setSelectedClassId] = useState('');
+  const [subTab, setSubTab] = useState('topics'); // 'topics' | 'students'
+
+  // Модалка створення класу
+  const [createClassModalOpen, setCreateClassModalOpen] = useState(false);
   const [newClass, setNewClass] = useState({ name: '6 клас', grade: 6, subject: CLIO_SUBJECTS[0] });
   const [creatingClass, setCreatingClass] = useState(false);
 
-  // Стан для кожного класу (форма додавання теми, inline-підтвердження, завантаження JSON)
+  // Редагування 4-значного коду класу
+  const [editingCodeClassId, setEditingCodeClassId] = useState(null);
+  const [customCodeInput, setCustomCodeInput] = useState('');
+  const [savingCode, setSavingCode] = useState(false);
+
+  // Стан для тем, учнів, меню «•••» і модалок
+  const [openMenuTopicId, setOpenMenuTopicId] = useState(null);
   const [addingTopicFor, setAddingTopicFor] = useState(null);
   const [topicForm, setTopicForm] = useState({ topic_id: '', title: '', sort_order: 1 });
   const [jsonModalClass, setJsonModalClass] = useState(null);
@@ -55,6 +75,9 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
       if (clsErr) throw clsErr;
       const list = clsData || [];
       setClasses(list);
+      setSelectedClassId((prev) =>
+        prev && list.some((c) => c.id === prev) ? prev : list[0]?.id || ''
+      );
 
       if (list.length === 0) {
         setTopicsByClass({});
@@ -72,7 +95,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
           .order('sort_order', { ascending: true }),
         supabase
           .from('clio_students')
-          .select('id, class_id, display_name, pin_set, pin_locked_until, session_version')
+          .select('id, class_id, display_name, pin_set, pin_locked_until, session_version, elevation_m')
           .in('class_id', ids)
           .order('display_name', { ascending: true }),
         supabase.from('clio_lesson_packs').select('topic_id'),
@@ -105,6 +128,31 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
   useEffect(() => {
     if (teacherId) loadAll();
   }, [teacherId]);
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === 'Escape') {
+        setOpenMenuTopicId(null);
+        setEditingCodeClassId(null);
+        if (createClassModalOpen && !creatingClass) setCreateClassModalOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [createClassModalOpen, creatingClass]);
+
+  const gradeCounts = useMemo(() => {
+    const counts = {};
+    classes.forEach((c) => {
+      counts[c.grade] = (counts[c.grade] || 0) + 1;
+    });
+    return counts;
+  }, [classes]);
+
+  const activeClass = useMemo(
+    () => classes.find((c) => c.id === selectedClassId) || classes[0] || null,
+    [classes, selectedClassId]
+  );
 
   async function generateUniqueCode(grade) {
     for (let i = 0; i < 10; i++) {
@@ -141,8 +189,11 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
 
       if (insErr) throw insErr;
       setClasses((prev) => [...prev, data].sort((a, b) => a.grade - b.grade));
+      setSelectedClassId(data.id);
+      setSubTab('topics');
+      setCreateClassModalOpen(false);
       setNewClass({ name: `${newClass.grade} клас`, grade: newClass.grade, subject: newClass.subject });
-      flashNotice(`Клас «${data.name}» створено! Код: ${data.join_code}`);
+      flashNotice(`Клас «${formatGradeLabel(data.grade) || data.name}» створено! Код: ${data.join_code}`);
     } catch (e) {
       setError(e.message || 'Не вдалося створити клас.');
     } finally {
@@ -150,7 +201,45 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
     }
   }
 
+  async function handleSaveCustomCode(cls) {
+    const clean = String(customCodeInput || '').replace(/\D/g, '').trim();
+    if (clean.length !== 4) {
+      setError('Код класу має складатися рівно з 4 цифр.');
+      return;
+    }
+    setSavingCode(true);
+    setError('');
+    try {
+      if (clean !== cls.join_code) {
+        const { data: clash } = await supabase
+          .from('clio_classes')
+          .select('id')
+          .eq('join_code', clean)
+          .neq('id', cls.id)
+          .maybeSingle();
+        if (clash) {
+          setError(`Код ${clean} уже використовується іншим класом. Оберіть інший.`);
+          return;
+        }
+      }
+      const { error: updErr } = await supabase
+        .from('clio_classes')
+        .update({ join_code: clean })
+        .eq('id', cls.id);
+
+      if (updErr) throw updErr;
+      setClasses((prev) => prev.map((c) => (c.id === cls.id ? { ...c, join_code: clean } : c)));
+      setEditingCodeClassId(null);
+      flashNotice(`Код класу оновлено: ${clean}`);
+    } catch (e) {
+      setError(e.message || 'Не вдалося оновити код класу.');
+    } finally {
+      setSavingCode(false);
+    }
+  }
+
   async function handleRegenerateCode(cls) {
+    setSavingCode(true);
     setError('');
     try {
       const nextCode = await generateUniqueCode(cls.grade);
@@ -161,9 +250,13 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
 
       if (updErr) throw updErr;
       setClasses((prev) => prev.map((c) => (c.id === cls.id ? { ...c, join_code: nextCode } : c)));
-      flashNotice(`Код класу «${cls.name}» оновлено: ${nextCode}`);
+      setCustomCodeInput(nextCode);
+      setEditingCodeClassId(null);
+      flashNotice(`Код класу «${formatGradeLabel(cls.grade) || cls.name}» оновлено: ${nextCode}`);
     } catch (e) {
       setError(e.message || 'Не вдалося змінити код класу.');
+    } finally {
+      setSavingCode(false);
     }
   }
 
@@ -420,10 +513,17 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
     'w-full px-3 py-2 text-sm rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {error && (
-        <div className="warm-card p-3.5 text-sm text-rose-700 bg-rose-50 border-rose-200">
-          {error}
+        <div className="warm-card p-3.5 text-sm text-rose-700 bg-rose-50 border-rose-200 flex items-center justify-between gap-2">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="text-xs font-bold text-rose-700 hover:text-rose-900 px-1.5"
+          >
+            ✕
+          </button>
         </div>
       )}
       {notice && (
@@ -432,272 +532,531 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
         </div>
       )}
 
-      {/* Форма створення класу */}
-      <form onSubmit={handleCreateClass} className="warm-card p-5 space-y-3.5">
-        <h2 className="font-editorial text-base font-bold text-stone-900">Створити новий клас</h2>
-        <div className="grid sm:grid-cols-4 gap-3">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-stone-600 mb-1">Назва класу</label>
-            <input
-              type="text"
-              required
-              className={input}
-              value={newClass.name}
-              onChange={(e) => setNewClass({ ...newClass, name: e.target.value })}
-              placeholder="Напр. 6 клас"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-stone-600 mb-1">Клас</label>
-            <select
-              className={input}
-              value={newClass.grade}
-              onChange={(e) => {
-                const g = Number(e.target.value);
-                setNewClass({ ...newClass, grade: g, name: `${g} клас` });
-              }}
-            >
-              {[5, 6, 7, 8, 9, 10, 11].map((g) => (
-                <option key={g} value={g}>{g} клас</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-stone-600 mb-1">Предмет</label>
-            <select
-              className={input}
-              value={newClass.subject}
-              onChange={(e) => setNewClass({ ...newClass, subject: e.target.value })}
-            >
-              {CLIO_SUBJECTS.map((subj) => (
-                <option key={subj} value={subj}>{subj}</option>
-              ))}
-            </select>
-          </div>
+      {/* Верхній рядок: пігулки класів + кнопка «+ Новий клас» */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {!loading &&
+            classes.map((cls) => {
+              const label = formatGradeLabel(cls.grade) || cls.name;
+              const pillText =
+                gradeCounts[cls.grade] > 1 && cls.subject
+                  ? `${label} • ${shortSubjectTag(cls.subject)}`
+                  : label;
+              const active = activeClass?.id === cls.id;
+              return (
+                <button
+                  key={cls.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedClassId(cls.id);
+                    setOpenMenuTopicId(null);
+                    setEditingCodeClassId(null);
+                    setAddingTopicFor(null);
+                    setConfirmDeleteTopic(null);
+                    setConfirmDeleteStudent(null);
+                  }}
+                  className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold border transition ${
+                    active
+                      ? 'bg-stone-900 border-stone-900 text-amber-300 shadow-sm'
+                      : 'bg-white border-line text-stone-700 hover:bg-[#faf6ef]'
+                  }`}
+                >
+                  {pillText}
+                </button>
+              );
+            })}
         </div>
-        <div className="flex justify-end">
+
+        <button
+          type="button"
+          onClick={() => {
+            setNewClass({ name: '6 клас', grade: 6, subject: CLIO_SUBJECTS[0] });
+            setCreateClassModalOpen(true);
+          }}
+          className="px-4 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs sm:text-sm font-bold transition shadow-sm shrink-0"
+        >
+          + Новий клас
+        </button>
+      </div>
+
+      {/* Активний клас */}
+      {loading ? (
+        <div className="warm-card p-8 text-center text-sm text-stone-500">
+          Завантажуємо класи…
+        </div>
+      ) : !activeClass ? (
+        <div className="warm-card p-8 text-center space-y-3">
+          <p className="text-sm text-stone-600">
+            Поки що немає створених класів. Натисніть «+ Новий клас», щоб отримати 4-значний код і QR для проєктора.
+          </p>
           <button
-            type="submit"
-            disabled={creatingClass}
-            className="px-5 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white text-xs font-bold transition shadow-sm"
+            type="button"
+            onClick={() => setCreateClassModalOpen(true)}
+            className="px-5 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold transition"
           >
-            {creatingClass ? 'Створюємо…' : '+ Створити клас'}
+            + Новий клас
           </button>
         </div>
-      </form>
+      ) : (() => {
+        const cls = activeClass;
+        const topics = topicsByClass[cls.id] || [];
+        const students = studentsByClass[cls.id] || [];
+        const classDisplayTitle = formatGradeLabel(cls.grade) || cls.name;
+        const isEditingCode = editingCodeClassId === cls.id;
 
-      {/* Список класів */}
-      {loading ? (
-        <p className="text-sm text-stone-500">Завантажуємо класи…</p>
-      ) : classes.length === 0 ? (
-        <div className="warm-card p-6 text-center text-sm text-stone-500">
-          Поки що немає створених класів. Створіть перший клас вище — система автоматично згенерує код і QR для проєктора.
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {classes.map((cls) => {
-            const topics = topicsByClass[cls.id] || [];
-            const students = studentsByClass[cls.id] || [];
+        return (
+          <section className="warm-card p-5 space-y-5">
+            {/* Компактна шапка обраного класу */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-editorial text-xl sm:text-2xl font-bold text-stone-900">
+                    {classDisplayTitle}
+                  </h2>
 
-            return (
-              <section key={cls.id} className="warm-card p-5 space-y-5">
-                {/* Заголовок класу + QR-кнопка */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-editorial text-xl font-bold text-stone-900">{cls.name}</h3>
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-extrabold bg-amber-50 text-amber-900 border border-amber-200">
+                  {!isEditingCode ? (
+                    <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200">
+                      <span className="text-[11px] font-semibold text-amber-800">Код:</span>
+                      <span className="text-xs font-mono font-extrabold text-amber-950 tracking-wider">
                         {cls.join_code}
                       </span>
                       <button
                         type="button"
-                        onClick={() => handleRegenerateCode(cls)}
-                        className="px-2.5 py-0.5 rounded-lg bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-600 hover:text-stone-900 text-[11px] font-semibold transition"
-                      >
-                        Змінити код на 4 цифри
-                      </button>
-                    </div>
-                    <div className="text-xs text-stone-500 mt-0.5">
-                      {cls.grade} клас • {cls.subject} • Учнів: {students.length} • Тем: {topics.length}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setQrClass(cls)}
-                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-extrabold transition shadow-sm"
-                  >
-                    📺 Показати QR на проєктор
-                  </button>
-                </div>
-
-                {/* Теми класу */}
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-bold text-stone-800">Теми та доступи ({topics.length})</h4>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
+                        title="Редагувати 4-значний код"
                         onClick={() => {
-                          setJsonModalClass(cls);
-                          setJsonText('');
-                          setJsonError('');
+                          setEditingCodeClassId(cls.id);
+                          setCustomCodeInput(String(cls.join_code || ''));
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold transition shadow-sm"
+                        className="ml-1 text-[11px] text-amber-800 hover:text-stone-950 px-1 rounded hover:bg-amber-200/70 transition"
                       >
-                        + Завантажити JSON-урок
+                        ✏️
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (addingTopicFor === cls.id) {
-                            setAddingTopicFor(null);
-                          } else {
-                            setAddingTopicFor(cls.id);
-                            setTopicForm({
-                              topic_id: `topic-${cls.grade}-${topics.length + 1}`,
-                              title: '',
-                              sort_order: topics.length + 1,
-                            });
+                    </div>
+                  ) : (
+                    <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-amber-50 border border-amber-300">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={customCodeInput}
+                        onChange={(e) =>
+                          setCustomCodeInput(e.target.value.replace(/\D/g, '').slice(0, 4))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveCustomCode(cls);
                           }
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-bold transition"
+                        className="w-16 px-2 py-0.5 text-xs font-mono font-bold text-center rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        placeholder="0000"
+                        aria-label="Новий 4-значний код класу"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingCode || customCodeInput.length !== 4}
+                        onClick={() => handleSaveCustomCode(cls)}
+                        className="px-2 py-0.5 rounded-lg bg-teal-800 hover:bg-teal-900 disabled:opacity-40 text-white text-[11px] font-bold"
                       >
-                        {addingTopicFor === cls.id ? 'Скасувати' : '+ Додати тему'}
+                        Зберегти
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingCode}
+                        onClick={() => handleRegenerateCode(cls)}
+                        title="Згенерувати випадкові 4 цифри"
+                        className="px-2 py-0.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 text-[11px] font-bold"
+                      >
+                        🎲
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingCodeClassId(null)}
+                        className="px-1.5 py-0.5 rounded-lg text-stone-500 hover:text-stone-900 text-[11px] font-bold"
+                      >
+                        ✕
                       </button>
                     </div>
-                  </div>
-
-                  {addingTopicFor === cls.id && (
-                    <form
-                      onSubmit={(e) => handleAddTopic(e, cls.id)}
-                      className="p-3.5 rounded-2xl bg-[#faf6ef] border border-amber-200 grid sm:grid-cols-6 gap-2.5 items-end"
-                    >
-                      <div className="sm:col-span-2">
-                        <label className="block text-[11px] font-semibold text-stone-600 mb-1">Код теми (topic_id)</label>
-                        <input
-                          required
-                          className={input}
-                          value={topicForm.topic_id}
-                          onChange={(e) => setTopicForm({ ...topicForm, topic_id: e.target.value })}
-                          placeholder="topic-6-1"
-                        />
-                      </div>
-                      <div className="sm:col-span-3">
-                        <label className="block text-[11px] font-semibold text-stone-600 mb-1">Назва теми</label>
-                        <input
-                          required
-                          className={input}
-                          value={topicForm.title}
-                          onChange={(e) => setTopicForm({ ...topicForm, title: e.target.value })}
-                          placeholder="Напр. Первісні люди на території України"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-stone-600 mb-1">Порядок</label>
-                        <input
-                          type="number"
-                          min={1}
-                          className={input}
-                          value={topicForm.sort_order}
-                          onChange={(e) => setTopicForm({ ...topicForm, sort_order: Number(e.target.value) })}
-                        />
-                      </div>
-                      <div className="sm:col-span-6 flex justify-end">
-                        <button
-                          type="submit"
-                          className="px-4 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold"
-                        >
-                          Зберегти тему
-                        </button>
-                      </div>
-                    </form>
                   )}
+                </div>
 
-                  {topics.length === 0 ? (
-                    <p className="text-xs text-stone-400">Ще не додано жодної теми.</p>
-                  ) : (
-                    <div className="divide-y divide-line border border-line rounded-2xl overflow-hidden bg-white">
-                      {topics.map((topic) => (
-                        <div key={topic.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold text-stone-900">
+                <div className="text-xs text-stone-500">{cls.subject}</div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setQrClass(cls)}
+                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs sm:text-sm font-extrabold transition shadow-sm"
+              >
+                📺 Показати QR на проєктор
+              </button>
+            </div>
+
+            {/* 2 підвкладки: Теми (N) / Учні та PIN (N) */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex p-1 rounded-2xl bg-[#efe7da] gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubTab('topics');
+                    setOpenMenuTopicId(null);
+                  }}
+                  className={`px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+                    subTab === 'topics'
+                      ? 'bg-white text-stone-900 shadow-sm'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  📚 Теми ({topics.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubTab('students');
+                    setOpenMenuTopicId(null);
+                  }}
+                  className={`px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+                    subTab === 'students'
+                      ? 'bg-white text-stone-900 shadow-sm'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  👥 Учні та PIN ({students.length})
+                </button>
+              </div>
+
+              {subTab === 'topics' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJsonModalClass(cls);
+                      setJsonText('');
+                      setJsonError('');
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold transition shadow-sm"
+                  >
+                    + Завантажити JSON-урок
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (addingTopicFor === cls.id) {
+                        setAddingTopicFor(null);
+                      } else {
+                        setAddingTopicFor(cls.id);
+                        setTopicForm({
+                          topic_id: `topic-${cls.grade}-${topics.length + 1}`,
+                          title: '',
+                          sort_order: topics.length + 1,
+                        });
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-bold transition"
+                  >
+                    {addingTopicFor === cls.id ? 'Скасувати' : '+ Додати тему'}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Підвкладка 1: Теми */}
+            {subTab === 'topics' ? (
+              <div className="space-y-3">
+                {addingTopicFor === cls.id && (
+                  <form
+                    onSubmit={(e) => handleAddTopic(e, cls.id)}
+                    className="p-3.5 rounded-2xl bg-[#faf6ef] border border-amber-200 grid sm:grid-cols-6 gap-2.5 items-end"
+                  >
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                        Код теми (topic_id)
+                      </label>
+                      <input
+                        required
+                        className={input}
+                        value={topicForm.topic_id}
+                        onChange={(e) => setTopicForm({ ...topicForm, topic_id: e.target.value })}
+                        placeholder="topic-6-1"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                        Назва теми
+                      </label>
+                      <input
+                        required
+                        className={input}
+                        value={topicForm.title}
+                        onChange={(e) => setTopicForm({ ...topicForm, title: e.target.value })}
+                        placeholder="Напр. Первісні люди на території України"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                        Порядок
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        className={input}
+                        value={topicForm.sort_order}
+                        onChange={(e) =>
+                          setTopicForm({ ...topicForm, sort_order: Number(e.target.value) })
+                        }
+                      />
+                    </div>
+                    <div className="sm:col-span-6 flex justify-end">
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold"
+                      >
+                        Зберегти тему
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {topics.length === 0 ? (
+                  <p className="text-xs text-stone-400 py-4 text-center">
+                    Ще не додано жодної теми. Завантажте JSON-урок або додайте тему вручну.
+                  </p>
+                ) : (
+                  <div className="relative divide-y divide-line border border-line rounded-2xl bg-white">
+                    {openMenuTopicId && (
+                      <div
+                        className="fixed inset-0 z-20"
+                        onClick={() => setOpenMenuTopicId(null)}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {topics.map((topic) => {
+                      const hasPack = packTopicIds.has(topic.topic_id);
+                      const isMenuOpen = openMenuTopicId === topic.id;
+                      return (
+                        <div
+                          key={topic.id}
+                          className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-semibold text-stone-900 truncate">
                               <span className="text-stone-400 mr-1.5">{topic.sort_order}.</span>
                               {topic.title}
                             </div>
-                            <div className="text-[11px] font-mono text-stone-400 flex flex-wrap items-center gap-1.5">
-                              <span>{topic.topic_id}</span>
-                              {topic.track_level && topic.track_level !== 'standard' && (
-                                <span className="font-sans px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-semibold">
-                                  {TRACK_LABELS[topic.track_level] || topic.track_level}
-                                </span>
-                              )}
-                              {Array.isArray(topic.target_student_ids) && (
-                                <span className="font-sans px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-semibold">
-                                  🎯 Учнів: {topic.target_student_ids.length}
-                                </span>
-                              )}
-                            </div>
+                            {(topic.track_level && topic.track_level !== 'standard') ||
+                            Array.isArray(topic.target_student_ids) ? (
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                {topic.track_level && topic.track_level !== 'standard' && (
+                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-semibold">
+                                    {TRACK_LABELS[topic.track_level] || topic.track_level}
+                                  </span>
+                                )}
+                                {Array.isArray(topic.target_student_ids) && (
+                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-semibold">
+                                    🎯 Учнів: {topic.target_student_ids.length}
+                                  </span>
+                                )}
+                              </div>
+                            ) : null}
                           </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
+
+                          {confirmDeleteTopic === topic.id ? (
+                            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1">
+                              <span className="text-[11px] font-semibold text-rose-800">
+                                Видалити тему?
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteTopic(topic)}
+                                className="px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+                              >
+                                Так
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteTopic(null)}
+                                className="px-2 py-0.5 rounded-lg bg-white border border-line text-stone-700 text-[11px] font-semibold"
+                              >
+                                Ні
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => toggleTopicUnlock(topic)}
+                                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                                  topic.is_unlocked
+                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                                    : 'bg-stone-100 border-stone-200 text-stone-600 hover:bg-stone-200'
+                                }`}
+                              >
+                                {topic.is_unlocked ? '👁 Відкрито' : '🔒 Закрито'}
+                              </button>
+
+                              {hasPack && onStartLive && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLiveModalTopic({
+                                      classId: cls.id,
+                                      topicId: topic.topic_id,
+                                      title: topic.title,
+                                    })
+                                  }
+                                  className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 text-xs font-extrabold transition"
+                                >
+                                  🎮 Жива гра
+                                </button>
+                              )}
+
+                              {hasPack && onOpenProjector && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenProjector(topic.topic_id)}
+                                  className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-bold transition"
+                                >
+                                  🖥 На проєктор (16:9)
+                                </button>
+                              )}
+
+                              {/* Меню додаткових дій «•••» */}
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  aria-haspopup="menu"
+                                  aria-expanded={isMenuOpen}
+                                  title="Ще дії"
+                                  onClick={() =>
+                                    setOpenMenuTopicId((prev) =>
+                                      prev === topic.id ? null : topic.id
+                                    )
+                                  }
+                                  className="px-2.5 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-extrabold tracking-widest transition"
+                                >
+                                  •••
+                                </button>
+
+                                {isMenuOpen && (
+                                  <div
+                                    role="menu"
+                                    className="absolute right-0 mt-1.5 w-52 rounded-2xl bg-white border border-line shadow-xl z-30 py-1.5"
+                                  >
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenMenuTopicId(null);
+                                        setAccessModalTopic({ topic, students });
+                                      }}
+                                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-stone-800 hover:bg-[#faf6ef] flex items-center gap-2"
+                                    >
+                                      <span>⚙️</span>
+                                      <span>Налаштувати доступ</span>
+                                    </button>
+                                    {hasPack && (
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setOpenMenuTopicId(null);
+                                          setMediaModalTopic({
+                                            topicId: topic.topic_id,
+                                            title: topic.title,
+                                          });
+                                        }}
+                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-stone-800 hover:bg-[#faf6ef] flex items-center gap-2"
+                                      >
+                                        <span>🖼️</span>
+                                        <span>Додати фото</span>
+                                      </button>
+                                    )}
+                                    <div className="my-1 border-t border-line" />
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenMenuTopicId(null);
+                                        setConfirmDeleteTopic(topic.id);
+                                      }}
+                                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 flex items-center gap-2"
+                                    >
+                                      <span>🗑️</span>
+                                      <span>Видалити тему</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* Підвкладка 2: Учні та PIN */
+              <div className="space-y-2.5">
+                {students.length === 0 ? (
+                  <p className="text-xs text-stone-400 py-4 text-center">
+                    Учні з’являться тут автоматично, щойно зайдуть за QR-кодом або кодом {cls.join_code}.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-line border border-line rounded-2xl overflow-hidden bg-white">
+                    {students.map((st) => {
+                      const isLocked =
+                        st.pin_locked_until &&
+                        new Date(st.pin_locked_until).getTime() > Date.now();
+                      return (
+                        <div
+                          key={st.id}
+                          className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-stone-900">
+                              {st.display_name}
+                            </span>
+                            {isLocked ? (
+                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-semibold">
+                                🔒 Заблоковано
+                              </span>
+                            ) : st.pin_set ? (
+                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                                ✅ PIN задано
+                              </span>
+                            ) : (
+                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+                                ⏳ Очікує PIN
+                              </span>
+                            )}
+                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#faf6ef] border border-line text-stone-700 font-mono font-bold">
+                              🏔 {Number(st.elevation_m ?? 0)} м
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => setAccessModalTopic({ topic, students })}
-                              className="px-2.5 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-700 text-xs font-bold transition"
+                              onClick={() => handleResetPin(st)}
+                              className="px-2.5 py-1.5 rounded-xl bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-800 text-xs font-semibold transition"
                             >
-                              ⚙️ Доступ
-                            </button>
-                            {packTopicIds.has(topic.topic_id) && (
-                              <button
-                                type="button"
-                                onClick={() => setMediaModalTopic({ topicId: topic.topic_id, title: topic.title })}
-                                className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 text-xs font-bold transition"
-                              >
-                                🖼️ Додати фото
-                              </button>
-                            )}
-                            {packTopicIds.has(topic.topic_id) && onStartLive && (
-                              <button
-                                type="button"
-                                onClick={() => setLiveModalTopic({ classId: cls.id, topicId: topic.topic_id, title: topic.title })}
-                                className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 text-xs font-extrabold transition"
-                              >
-                                🎮 Жива гра
-                              </button>
-                            )}
-                            {packTopicIds.has(topic.topic_id) && onOpenProjector && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenProjector(topic.topic_id)}
-                                className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-bold transition"
-                              >
-                                🖥️ На проєктор (16:9)
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => toggleTopicUnlock(topic)}
-                              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
-                                topic.is_unlocked
-                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                                  : 'bg-stone-100 border-stone-200 text-stone-600 hover:bg-stone-200'
-                              }`}
-                            >
-                              {topic.is_unlocked ? '👁 Відкрито' : '🔒 Закрито'}
+                              🔑 Скинути PIN
                             </button>
 
-                            {confirmDeleteTopic === topic.id ? (
+                            {confirmDeleteStudent === st.id ? (
                               <div className="flex items-center gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => handleDeleteTopic(topic)}
-                                  className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+                                  onClick={() => handleDeleteStudent(st)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
                                 >
                                   Так
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => setConfirmDeleteTopic(null)}
-                                  className="px-2 py-1 rounded-lg bg-stone-200 text-stone-700 text-[11px] font-semibold"
+                                  onClick={() => setConfirmDeleteStudent(null)}
+                                  className="px-2 py-1.5 rounded-xl bg-stone-200 text-stone-700 text-xs font-semibold"
                                 >
                                   Ні
                                 </button>
@@ -705,95 +1064,123 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => setConfirmDeleteTopic(topic.id)}
-                                title="Видалити тему"
-                                className="px-2 py-1 rounded-lg text-stone-400 hover:text-rose-700 hover:bg-rose-50 text-xs"
+                                onClick={() => setConfirmDeleteStudent(st.id)}
+                                className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition"
                               >
-                                ✕
+                                Видалити
                               </button>
                             )}
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })()}
+
+      {/* Модальне вікно створення нового класу */}
+      {createClassModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !creatingClass && setCreateClassModalOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateClass}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#fffdf9] rounded-3xl border border-line shadow-2xl max-w-md w-full p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-editorial text-lg font-bold text-stone-900">
+                Створити новий клас
+              </h3>
+              <button
+                type="button"
+                disabled={creatingClass}
+                onClick={() => setCreateClassModalOpen(false)}
+                className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-600 mb-1">Клас</label>
+                  <select
+                    className={input}
+                    value={newClass.grade}
+                    onChange={(e) => {
+                      const g = Number(e.target.value);
+                      setNewClass({ ...newClass, grade: g, name: `${g} клас` });
+                    }}
+                  >
+                    {[5, 6, 7, 8, 9, 10, 11].map((g) => (
+                      <option key={g} value={g}>
+                        {g} клас
+                      </option>
+                    ))}
+                  </select>
                 </div>
-
-                {/* Учні класу */}
-                <div className="space-y-2.5 pt-2 border-t border-line">
-                  <h4 className="text-sm font-bold text-stone-800">Учні класу ({students.length})</h4>
-                  {students.length === 0 ? (
-                    <p className="text-xs text-stone-400">
-                      Учні з’являться тут автоматично, щойно зайдуть за QR-кодом або кодом {cls.join_code}.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-line border border-line rounded-2xl overflow-hidden bg-white">
-                      {students.map((st) => {
-                        const isLocked = st.pin_locked_until && new Date(st.pin_locked_until).getTime() > Date.now();
-                        return (
-                          <div key={st.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-semibold text-stone-900">{st.display_name}</span>
-                              {isLocked ? (
-                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-semibold">
-                                  🔒 Заблоковано
-                                </span>
-                              ) : st.pin_set ? (
-                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
-                                  🔑 PIN задано
-                                </span>
-                              ) : (
-                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
-                                  ⏳ Очікує PIN
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleResetPin(st)}
-                                className="px-2.5 py-1 rounded-lg bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-700 text-xs font-semibold transition"
-                              >
-                                🔑 Скинути PIN
-                              </button>
-
-                              {confirmDeleteStudent === st.id ? (
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteStudent(st)}
-                                    className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold"
-                                  >
-                                    Видалити
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeleteStudent(null)}
-                                    className="px-2 py-1 rounded-lg bg-stone-200 text-stone-700 text-xs font-semibold"
-                                  >
-                                    Ні
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteStudent(st.id)}
-                                  className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition"
-                                >
-                                  Видалити
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                <div>
+                  <label className="block text-xs font-semibold text-stone-600 mb-1">Предмет</label>
+                  <select
+                    className={input}
+                    value={newClass.subject}
+                    onChange={(e) => setNewClass({ ...newClass, subject: e.target.value })}
+                  >
+                    {CLIO_SUBJECTS.map((subj) => (
+                      <option key={subj} value={subj}>
+                        {subj}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </section>
-            );
-          })}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  Назва класу
+                </label>
+                <input
+                  type="text"
+                  required
+                  className={input}
+                  value={newClass.name}
+                  onChange={(e) => setNewClass({ ...newClass, name: e.target.value })}
+                  placeholder="6 клас"
+                />
+              </div>
+
+              <p className="text-[11px] text-stone-500">
+                4-значний цифровий код і QR для проєктора будуть згенеровані автоматично.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={creatingClass}
+                onClick={() => setCreateClassModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-white border border-line text-xs font-semibold text-stone-700"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                disabled={creatingClass}
+                className="px-5 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white text-xs font-bold transition shadow-sm"
+              >
+                {creatingClass ? 'Створюємо…' : 'Створити клас'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

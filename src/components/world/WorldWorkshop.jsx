@@ -18,7 +18,7 @@ export default function WorldWorkshop({ topics = [], progressList = [] }) {
   return (
     <div className="space-y-4">
       <div
-        className="relative w-full aspect-video min-h-[300px] rounded-3xl overflow-hidden border-2 border-[#4a3a2c] shadow-xl bg-cover bg-center flex flex-col justify-between p-4 sm:p-6"
+        className="relative w-full min-h-[420px] h-auto pb-6 rounded-3xl overflow-hidden border-2 border-[#4a3a2c] shadow-xl bg-cover bg-center flex flex-col justify-between gap-4 p-4 sm:p-6"
         style={{
           backgroundImage:
             "url('/clio-world/spaces/workshop.jpg'), linear-gradient(135deg, #2b2118 0%, #443426 50%, #1c2826 100%)",
@@ -44,14 +44,14 @@ export default function WorldWorkshop({ topics = [], progressList = [] }) {
         </div>
 
         {/* 7 стильних порожніх рам артефактів */}
-        <div className="relative z-10 grid grid-cols-4 sm:grid-cols-7 gap-2 sm:gap-3 my-auto py-4">
+        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3 my-auto py-2">
           {ARTIFACT_FRAMES.map((frame) => (
             <div
               key={frame.id}
-              className="aspect-[3/4] rounded-2xl border-2 border-dashed border-amber-300/60 bg-stone-950/55 backdrop-blur-sm flex flex-col items-center justify-center p-2 text-center gap-1.5 shadow-inner"
+              className="min-h-[110px] sm:min-h-[130px] rounded-2xl border-2 border-dashed border-amber-300/60 bg-stone-950/55 backdrop-blur-sm flex flex-col items-center justify-center p-3 text-center gap-1.5 shadow-inner"
             >
-              <span className="text-lg sm:text-2xl opacity-55">🏺</span>
-              <span className="text-[9px] sm:text-[10px] font-bold text-amber-100/80 leading-tight">
+              <span className="text-xl sm:text-2xl opacity-55">🏺</span>
+              <span className="text-[11px] font-bold text-amber-100/85 leading-tight">
                 {frame.title}
               </span>
             </div>
