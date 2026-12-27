@@ -121,10 +121,10 @@ export default function CharacterPin({
       {/* Коротке ім'я */}
       {!hideLabel && (
         <span
-          className={`mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold leading-none max-w-[76px] truncate shadow-sm border ${
+          className={`mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold leading-none max-w-[76px] truncate shadow-md border ${
             isCurrentUser
               ? 'bg-amber-300 text-stone-950 border-amber-500'
-              : 'bg-stone-950/75 text-white border-white/20 backdrop-blur-sm'
+              : 'bg-[#070f0c]/90 text-white border-amber-300/35 backdrop-blur-md'
           }`}
         >
           {shortName(displayName)}

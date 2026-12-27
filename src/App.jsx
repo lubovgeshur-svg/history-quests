@@ -357,7 +357,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-4">
+      <main className={`flex-1 w-full mx-auto px-4 py-6 space-y-4 ${isTeacher ? 'max-w-6xl' : 'max-w-4xl'}`}>
         {error && <div className="warm-card p-4 text-rose-700 text-sm">{error}</div>}
 
         {editingQuest !== undefined && isTeacher ? (

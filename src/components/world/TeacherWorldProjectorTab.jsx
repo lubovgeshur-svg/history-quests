@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { extractGradeNumber, formatGradeLabel } from '../../lib/clioSession';
 import { getGradeColor, getZoneForElevation, WORLD_ZONES } from '../../data/clioWorldZones';
 import CharacterPin from './CharacterPin';
+import WorldMapCanvas16x9 from './WorldMapCanvas16x9';
 
 const GRADE_FILTERS = ['ALL', 5, 6, 7, 8, 9, 10, 11];
 
@@ -360,105 +361,27 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
         )}
       </div>
 
-      {/* Сцена 16:9: ліворуч карта «Живий Сувій», праворуч спільна висота та легенда зон */}
+      {/* Сцена 16:9: ліворуч насичена 3D-карта 16:9, праворуч (на мобільних — знизу) спільна висота та легенда зон */}
       <div
-        className={`grid lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start ${
+        className={`grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start ${
           isFullscreen ? 'flex-1' : ''
         }`}
       >
-        {/* Карта «Живий Сувій» */}
-        <div
-          className={`rounded-3xl border p-3 sm:p-4 flex justify-center ${
-            isFullscreen
-              ? 'bg-stone-950/60 border-amber-300/25'
-              : 'warm-card'
-          }`}
-        >
-          <div
-            className={`relative w-full aspect-[2/3] rounded-3xl overflow-hidden border-2 border-[#d6c7ac] shadow-xl bg-cover bg-center ${
-              isFullscreen ? 'max-h-[78vh] max-w-[52vh]' : 'max-w-xl'
-            }`}
-            style={{
-              backgroundImage:
-                "url('/clio-world/spaces/scroll-map.jpg'), linear-gradient(180deg, #1e293b 0%, #334155 18%, #64748b 34%, #b59e7a 55%, #d6c5a4 78%, #2e4a3b 100%)",
-            }}
-          >
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/35" />
-
-            {WORLD_ZONES.map((zone) => {
-              const zoneStudents = groupedByZone[zone.id] || [];
-              const shownStudents =
-                scope === 'school' && gradeFilter === 'ALL'
-                  ? pickSchoolRepresentatives(zoneStudents)
-                  : zoneStudents.slice(0, zone.slots.length);
-              const hiddenCount = Math.max(0, zoneStudents.length - shownStudents.length);
-
-              return (
-                <div key={zone.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModalGradeFilter(scope === 'school' ? gradeFilter : 'ALL');
-                      setModalZoneId(zone.id);
-                    }}
-                    style={{ top: `${zone.labelY}%` }}
-                    className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 px-3 py-1 rounded-full bg-stone-950/80 hover:bg-stone-950 text-[#fffdf9] border border-amber-300/60 backdrop-blur-sm text-[10px] sm:text-xs font-bold flex items-center gap-1.5 shadow-md whitespace-nowrap transition"
-                  >
-                    <span className="text-amber-300">{zone.order}.</span>
-                    <span>{zone.name}</span>
-                    <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-stone-950 text-[10px] font-extrabold leading-none">
-                      {scope === 'school' ? `Учнів: ${zoneStudents.length}` : zoneStudents.length}
-                    </span>
-                  </button>
-
-                  {shownStudents.map((st, slotIdx) => {
-                    const slot = zone.slots[slotIdx % zone.slots.length];
-                    return (
-                      <div
-                        key={st.id}
-                        style={{
-                          left: `${slot.x}%`,
-                          top: `${slot.y}%`,
-                          zIndex: 10 + slotIdx,
-                        }}
-                        className="absolute -translate-x-1/2 -translate-y-full"
-                      >
-                        <CharacterPin
-                          avatarId={st.avatar_id}
-                          displayName={st.display_name}
-                          grade={st.grade}
-                          elevationM={st.elevation_m}
-                          size="sm"
-                          onClick={() => {
-                            setModalGradeFilter(scope === 'school' ? gradeFilter : 'ALL');
-                            setModalZoneId(zone.id);
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
-
-                  {hiddenCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalGradeFilter(scope === 'school' ? gradeFilter : 'ALL');
-                        setModalZoneId(zone.id);
-                      }}
-                      style={{
-                        left: `${zone.slots[zone.slots.length - 1].x}%`,
-                        top: `${zone.slots[zone.slots.length - 1].y - 3}%`,
-                      }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 z-30 px-2 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-stone-950 text-[10px] font-extrabold border border-amber-600 shadow"
-                    >
-                      +{hiddenCount}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <WorldMapCanvas16x9
+          groupedByZone={groupedByZone}
+          mapScope={scope}
+          focusZoneId={WORLD_ZONES[0].id}
+          projectorMode={true}
+          pickVisibleStudents={(zone, zoneStudents) =>
+            scope === 'school' && gradeFilter === 'ALL'
+              ? pickSchoolRepresentatives(zoneStudents)
+              : zoneStudents.slice(0, zone.slots.length)
+          }
+          onSelectZone={(zoneId) => {
+            setModalGradeFilter(scope === 'school' ? gradeFilter : 'ALL');
+            setModalZoneId(zoneId);
+          }}
+        />
 
         {/* Бокова панель 16:9: лише спільна висота та розподіл по зонах (без приватних оцінок) */}
         <aside className="space-y-3">

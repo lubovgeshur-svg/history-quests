@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { getGradeColor, getZoneForElevation, WORLD_ZONES } from '../../data/clioWorldZones';
 import CharacterPin from './CharacterPin';
+import WorldMapCanvas16x9 from './WorldMapCanvas16x9';
 
 const GRADE_FILTERS = ['ALL', 5, 6, 7, 8, 9, 10, 11];
 
@@ -82,6 +83,7 @@ export default function WorldScrollMap({
     return map;
   }, [sourceStudents]);
 
+  const zonesTopDown = useMemo(() => [...WORLD_ZONES].reverse(), []);
   const modalZone = WORLD_ZONES.find((z) => z.id === modalZoneId) || null;
   const modalStudentsAll = modalZone ? groupedByZone[modalZone.id] || [] : [];
   const modalStudentsFiltered = modalStudentsAll.filter(
@@ -159,21 +161,15 @@ export default function WorldScrollMap({
         </div>
       </div>
 
-      {/* Вертикальна карта 2:3 «Живий Сувій» */}
-      <div
-        className="relative w-full max-w-2xl mx-auto aspect-[2/3] rounded-3xl overflow-hidden border-2 border-[#d6c7ac] shadow-xl bg-cover bg-center"
-        style={{
-          backgroundImage:
-            "url('/clio-world/spaces/scroll-map.jpg'), linear-gradient(180deg, #1e293b 0%, #334155 18%, #64748b 34%, #b59e7a 55%, #d6c5a4 78%, #2e4a3b 100%)",
-        }}
-      >
-        {/* М'яке затемнення для читабельності бейджів */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/35" />
-
-        {/* 6 висотних зон (знизу догори) */}
-        {WORLD_ZONES.map((zone) => {
-          const zoneStudents = groupedByZone[zone.id] || [];
-          const visibleStudents =
+      {/* Насичена 3D-карта 16:9 + список 6 локацій (на мобільних список переноситься під карту) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">
+        <WorldMapCanvas16x9
+          groupedByZone={groupedByZone}
+          mapScope={mapScope}
+          currentStudentId={currentStudent?.id}
+          focusZoneId={myZone.id}
+          projectorMode={false}
+          pickVisibleStudents={(zone, zoneStudents) =>
             mapScope === 'school'
               ? pickSchoolRepresentatives(zoneStudents, currentStudent?.id)
               : (() => {
@@ -181,83 +177,71 @@ export default function WorldScrollMap({
                   const others = zoneStudents.filter((s) => s.id !== currentStudent?.id);
                   const ordered = me ? [me, ...others] : others;
                   return ordered.slice(0, zone.slots.length);
-                })();
+                })()
+          }
+          onSelectZone={(zoneId) => {
+            setModalGradeFilter('ALL');
+            setModalZoneId(zoneId);
+          }}
+          onSelectStudent={(st, zoneId) => {
+            if (st.id === currentStudent?.id && onOpenTent) onOpenTent();
+            else {
+              setModalGradeFilter('ALL');
+              setModalZoneId(zoneId);
+            }
+          }}
+        />
 
-          const hiddenCount = Math.max(0, zoneStudents.length - visibleStudents.length);
-
-          return (
-            <div key={zone.id}>
-              {/* Клікабельний бейдж локації та лічильник */}
-              <button
-                type="button"
-                onClick={() => {
-                  setModalGradeFilter('ALL');
-                  setModalZoneId(zone.id);
-                }}
-                style={{ top: `${zone.labelY}%` }}
-                className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 px-3 py-1 rounded-full bg-stone-950/75 hover:bg-stone-950/90 text-[#fffdf9] border border-amber-300/60 backdrop-blur-sm text-[10px] sm:text-xs font-bold flex items-center gap-1.5 shadow-md whitespace-nowrap transition"
-              >
-                <span className="text-amber-300">{zone.order}.</span>
-                <span>{zone.name}</span>
-                <span className="opacity-65 hidden sm:inline">({zone.minM}–{zone.maxM} м)</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-stone-950 text-[10px] font-extrabold leading-none">
-                  {mapScope === 'school' ? `Учнів тут: ${zoneStudents.length}` : zoneStudents.length}
-                </span>
-              </button>
-
-              {/* Розставлені по зміщених слотах фігурки */}
-              {visibleStudents.map((st, slotIdx) => {
-                const slot = zone.slots[slotIdx % zone.slots.length];
-                const isMe = st.id === currentStudent?.id;
-                return (
-                  <div
-                    key={st.id}
-                    style={{
-                      left: `${slot.x}%`,
-                      top: `${slot.y}%`,
-                      zIndex: isMe ? 30 : 10 + slotIdx,
-                    }}
-                    className="absolute -translate-x-1/2 -translate-y-full"
-                  >
-                    <CharacterPin
-                      avatarId={st.avatar_id}
-                      displayName={st.display_name}
-                      grade={st.grade}
-                      elevationM={st.elevation_m}
-                      isCurrentUser={isMe}
-                      size="sm"
-                      onClick={() => {
-                        if (isMe && onOpenTent) onOpenTent();
-                        else {
-                          setModalGradeFilter('ALL');
-                          setModalZoneId(zone.id);
-                        }
-                      }}
-                    />
-                  </div>
-                );
-              })}
-
-              {/* Бейдж «+N ще», якщо в зоні більше учнів ніж показаних фігурок */}
-              {hiddenCount > 0 && (
+        {/* Бічна панель 6 локацій (під картою на мобільних, праворуч на lg+) */}
+        <aside className="rounded-2xl border border-emerald-400/20 bg-[#0b1c17] text-white p-4 shadow-xl space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+              Локації сходження
+            </div>
+            <span className="text-[11px] text-emerald-200/75 font-semibold">
+              {mapScope === 'class' ? 'Мій клас' : 'Вся школа'}
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {zonesTopDown.map((z) => {
+              const count = (groupedByZone[z.id] || []).length;
+              const isMine = z.id === myZone.id;
+              return (
                 <button
+                  key={z.id}
                   type="button"
                   onClick={() => {
                     setModalGradeFilter('ALL');
-                    setModalZoneId(zone.id);
+                    setModalZoneId(z.id);
                   }}
-                  style={{
-                    left: `${zone.slots[zone.slots.length - 1].x}%`,
-                    top: `${zone.slots[zone.slots.length - 1].y - 3}%`,
-                  }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 z-30 px-2 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-stone-950 text-[10px] font-extrabold border border-amber-600 shadow"
+                  className={`w-full px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition ${
+                    isMine
+                      ? 'bg-emerald-900/60 border-amber-300/60 text-white'
+                      : 'bg-white/5 hover:bg-white/10 border-white/10 text-emerald-50'
+                  }`}
                 >
-                  +{hiddenCount}
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">
+                      <span className="text-amber-300 font-bold mr-1">{z.order}.</span>
+                      {z.name}
+                      {isMine && <span className="ml-1.5 text-[10px] text-amber-300">• ти тут</span>}
+                    </div>
+                    <div className="text-[10px] font-mono text-emerald-200/70">
+                      {z.minM}–{z.maxM} м
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-xs font-extrabold font-mono shrink-0 ${
+                      count > 0 ? 'bg-amber-400 text-stone-950' : 'bg-white/10 text-emerald-200/60'
+                    }`}
+                  >
+                    {count}
+                  </span>
                 </button>
-              )}
-            </div>
-          );
-        })}
+              );
+            })}
+          </div>
+        </aside>
       </div>
 
       {/* Модальне вікно галявини з фільтром по класах */}
