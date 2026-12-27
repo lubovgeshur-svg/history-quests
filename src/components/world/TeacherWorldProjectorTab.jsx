@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, Minimize2, Mountain, RefreshCw, Users, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { extractGradeNumber, formatGradeLabel } from '../../lib/clioSession';
+import { extractGradeNumber, formatGradeLabel, shortSubjectTag } from '../../lib/clioSession';
 import { getGradeColor, getZoneForElevation, WORLD_ZONES } from '../../data/clioWorldZones';
 import CharacterPin from './CharacterPin';
 import WorldMapCanvas16x9 from './WorldMapCanvas16x9';
@@ -9,15 +9,6 @@ import WorldVerticalPath from './WorldVerticalPath';
 import WorldMapZoomModal from './WorldMapZoomModal';
 
 const GRADE_FILTERS = ['ALL', 5, 6, 7, 8, 9, 10, 11];
-
-function shortSubjectTag(subject) {
-  const s = String(subject || '').trim();
-  if (!s) return '';
-  if (s === 'Історія України') return 'Іст. Укр.';
-  if (s === 'Всесвітня історія') return 'Всесв.';
-  if (s === 'Громадянська освіта') return 'Гром. осв.';
-  return s;
-}
 
 function pickSchoolRepresentatives(zoneStudents) {
   const maxVisible = 6;

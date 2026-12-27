@@ -13,6 +13,7 @@ import {
   Lock,
   QrCode,
   RefreshCw,
+  Scale,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -24,7 +25,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { extractGradeNumber, formatGradeLabel } from '../lib/clioSession';
+import { extractGradeNumber, formatGradeLabel, shortSubjectTag } from '../lib/clioSession';
 import {
   formatDurationUk,
   getGradeTone,
@@ -57,15 +58,6 @@ const WORK_FILTER_OPTIONS = [
   { key: 'warmup', label: 'Розминки' },
   { key: 'game', label: 'Ігри' },
 ];
-
-function shortSubjectTag(subject) {
-  const s = String(subject || '').trim();
-  if (!s) return '';
-  if (s === 'Історія України') return 'Іст. Укр.';
-  if (s === 'Всесвітня історія') return 'Всесв.';
-  if (s === 'Громадянська освіта') return 'Гром. осв.';
-  return s;
-}
 
 function loadSavedGrade() {
   try {
@@ -1025,18 +1017,24 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
           </button>
           {gradeClasses.map((c) => {
             const active = selectedClassId === c.id;
+            const isLaw = c.subject === 'Правознавство';
             return (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => setSelectedClassId(c.id)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold border transition ${
                   active
-                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                    ? isLaw
+                      ? 'bg-indigo-600 dark:bg-indigo-500 text-white border-indigo-600 dark:border-indigo-500'
+                      : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                    : isLaw
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'
                     : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                {shortSubjectTag(c.subject) || c.subject}
+                {isLaw && <Scale size={12} strokeWidth={1.75} />}
+                <span>{shortSubjectTag(c.subject) || c.subject}</span>
               </button>
             );
           })}

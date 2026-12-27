@@ -17,6 +17,7 @@ import {
   Pencil,
   Plus,
   QrCode,
+  Scale,
   SlidersHorizontal,
   Swords,
   Target,
@@ -26,7 +27,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { CLIO_SUBJECTS, formatGradeLabel, generateJoinCode } from '../lib/clioSession';
+import { CLIO_SUBJECTS, formatGradeLabel, generateJoinCode, shortSubjectTag } from '../lib/clioSession';
 import { parseAndValidateLessonPack } from '../lib/lessonPack';
 import { extractLiveQuestions, generateLivePin } from '../lib/liveGame';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
@@ -42,15 +43,6 @@ const SUB_TABS = [
   { key: 'warmups', label: 'Розминки', Icon: Zap },
   { key: 'games', label: 'Живі ігри', Icon: Gamepad2 },
 ];
-
-function shortSubjectTag(subject) {
-  const s = String(subject || '').trim();
-  if (!s) return '';
-  if (s === 'Історія України') return 'Іст. Укр.';
-  if (s === 'Всесвітня історія') return 'Всесв.';
-  if (s === 'Громадянська освіта') return 'Гром. осв.';
-  return s;
-}
 
 export default function TeacherActivitiesTab({
   teacherId,
@@ -84,6 +76,11 @@ export default function TeacherActivitiesTab({
   const [createClassModalOpen, setCreateClassModalOpen] = useState(false);
   const [newClass, setNewClass] = useState({ name: '6 клас', grade: 6, subject: CLIO_SUBJECTS[0] });
   const [creatingClass, setCreatingClass] = useState(false);
+
+  // Безпечне видалення класу
+  const [deleteClassTarget, setDeleteClassTarget] = useState(null);
+  const [deletingClass, setDeletingClass] = useState(false);
+  const [deleteClassError, setDeleteClassError] = useState('');
 
   // Редагування коду класу
   const [editingCodeClassId, setEditingCodeClassId] = useState(null);
@@ -202,11 +199,12 @@ export default function TeacherActivitiesTab({
         setOpenMenuTopicId(null);
         setEditingCodeClassId(null);
         if (createClassModalOpen && !creatingClass) setCreateClassModalOpen(false);
+        if (deleteClassTarget && !deletingClass) setDeleteClassTarget(null);
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [createClassModalOpen, creatingClass]);
+  }, [createClassModalOpen, creatingClass, deleteClassTarget, deletingClass]);
 
   const gradeCounts = useMemo(() => {
     const counts = {};
@@ -274,6 +272,79 @@ export default function TeacherActivitiesTab({
       setError(err.message || 'Не вдалося створити клас.');
     } finally {
       setCreatingClass(false);
+    }
+  }
+
+  async function handleDeleteClass() {
+    if (!deleteClassTarget || deletingClass) return;
+    const cls = deleteClassTarget;
+    setDeletingClass(true);
+    setDeleteClassError('');
+
+    try {
+      // 1. Збираємо залежні ID учнів та живих сесій для FK-безпечного очищення
+      const [stRes, sessRes] = await Promise.all([
+        supabase.from('clio_students').select('id').eq('class_id', cls.id),
+        supabase.from('clio_live_sessions').select('id').eq('class_id', cls.id),
+      ]);
+      const studentIds = (stRes.data || []).map((s) => s.id);
+      const sessionIds = (sessRes.data || []).map((s) => s.id);
+
+      // 2. Видаляємо дочірні записи у безпечному порядку
+      if (sessionIds.length > 0) {
+        await supabase.from('clio_live_players').delete().in('session_id', sessionIds);
+      }
+      if (studentIds.length > 0) {
+        await supabase.from('clio_live_players').delete().in('student_id', studentIds);
+        await supabase.from('clio_elevation_log').delete().in('student_id', studentIds);
+        await supabase.from('clio_lesson_progress').delete().in('student_id', studentIds);
+      }
+      await supabase.from('clio_live_sessions').delete().eq('class_id', cls.id);
+      await supabase.from('clio_question_stats').delete().eq('class_id', cls.id);
+      await supabase.from('clio_lesson_progress').delete().eq('class_id', cls.id);
+      await supabase.from('clio_topic_access').delete().eq('class_id', cls.id);
+      await supabase.from('clio_students').delete().eq('class_id', cls.id);
+
+      // 3. Видаляємо сам клас із перевіркою RLS
+      const { data: deletedRows, error: delErr } = await supabase
+        .from('clio_classes')
+        .delete()
+        .eq('id', cls.id)
+        .eq('teacher_id', teacherId)
+        .select('id');
+
+      if (delErr) throw delErr;
+      if (!deletedRows || deletedRows.length === 0) {
+        throw new Error(
+          'Клас не було видалено. Ймовірно, у Supabase відсутня RLS-політика DELETE для clio_classes.'
+        );
+      }
+
+      // 4. Миттєво оновлюємо локальний стан без перезавантаження
+      const remaining = classes.filter((c) => c.id !== cls.id);
+      setClasses(remaining);
+      setTopicsByClass((prev) => {
+        const next = { ...prev };
+        delete next[cls.id];
+        return next;
+      });
+      setStudentsByClass((prev) => {
+        const next = { ...prev };
+        delete next[cls.id];
+        return next;
+      });
+      setActiveSessions((prev) => prev.filter((s) => s.class_id !== cls.id));
+      if (selectedClassId === cls.id) {
+        setSelectedClassId(remaining[0]?.id || '');
+      }
+
+      const label = `${formatGradeLabel(cls.grade) || cls.name} · ${cls.subject}`;
+      setDeleteClassTarget(null);
+      flashNotice(`Клас «${label}» видалено.`);
+    } catch (err) {
+      setDeleteClassError(err.message || 'Не вдалося видалити клас.');
+    } finally {
+      setDeletingClass(false);
     }
   }
 
@@ -765,7 +836,18 @@ export default function TeacherActivitiesTab({
                         </div>
                       )}
                     </div>
-                    <div className="text-xs text-slate-600 dark:text-slate-300">{cls.subject}</div>
+                    <div className="pt-0.5">
+                      {cls.subject === 'Правознавство' ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
+                          <Scale size={13} strokeWidth={1.75} />
+                          <span>{cls.subject}</span>
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-600 dark:text-slate-300">
+                          {cls.subject}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -776,6 +858,18 @@ export default function TeacherActivitiesTab({
                     >
                       <QrCode size={15} strokeWidth={1.75} />
                       <span>Показати QR</span>
+                    </button>
+                    <button
+                      type="button"
+                      title="Видалити клас"
+                      aria-label={`Видалити клас ${classDisplayTitle} ${cls.subject}`}
+                      onClick={() => {
+                        setDeleteClassError('');
+                        setDeleteClassTarget(cls);
+                      }}
+                      className="p-2 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 border border-transparent hover:border-rose-200 dark:hover:border-rose-500/30 transition"
+                    >
+                      <Trash2 size={16} strokeWidth={1.75} />
                     </button>
                   </div>
                 </div>
@@ -1525,6 +1619,82 @@ export default function TeacherActivitiesTab({
           </form>
         </div>
       )}
+
+      {/* Модалка підтвердження безпечного видалення класу */}
+      {deleteClassTarget && (() => {
+        const studentCount = (studentsByClass[deleteClassTarget.id] || []).length;
+        const label = `${formatGradeLabel(deleteClassTarget.grade) || deleteClassTarget.name} · ${deleteClassTarget.subject}`;
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Видалити «${label}»`}
+            onClick={() => !deletingClass && setDeleteClassTarget(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="clio-surface shadow-xl max-w-md w-full p-6 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center shrink-0">
+                    <Trash2 size={18} strokeWidth={1.75} className="text-rose-600 dark:text-rose-400" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                      Видалити «{label}»?
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                      {studentCount > 0
+                        ? `У цьому класі є ${studentCount} учнів. Разом із класом буде видалено їхні прив'язки та дані цього класу.`
+                        : 'Клас порожній, його можна безпечно видалити.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Закрити"
+                  disabled={deletingClass}
+                  onClick={() => setDeleteClassTarget(null)}
+                  className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0"
+                >
+                  <X size={16} strokeWidth={1.75} />
+                </button>
+              </div>
+
+              {deleteClassError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl p-3"
+                >
+                  <AlertCircle size={15} strokeWidth={1.75} className="shrink-0 mt-0.5" />
+                  <span>{deleteClassError}</span>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={deletingClass}
+                  onClick={() => setDeleteClassTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+                >
+                  Скасувати
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingClass}
+                  onClick={handleDeleteClass}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold transition"
+                >
+                  {deletingClass ? 'Видаляємо…' : 'Видалити клас'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {qrClass && <ProjectorQrModal cls={qrClass} onClose={() => setQrClass(null)} />}
 

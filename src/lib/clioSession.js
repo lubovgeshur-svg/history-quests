@@ -23,7 +23,19 @@ export const CLIO_SUBJECTS = [
   'Всесвітня історія',
   'ДІС',
   'Громадянська освіта',
+  'Правознавство',
 ];
+
+/** Скорочена назва предмета для компактних перемикачів */
+export function shortSubjectTag(subject) {
+  const s = String(subject || '').trim();
+  if (!s) return '';
+  if (s === 'Історія України') return 'Іст. Укр.';
+  if (s === 'Всесвітня історія') return 'Всесв.';
+  if (s === 'Громадянська освіта') return 'Гром. осв.';
+  if (s === 'Правознавство') return 'Правозн.';
+  return s;
+}
 
 /** Хешує 4-значний PIN через Web Crypto API (SHA-256 із сіллю studentId) */
 export async function hashPin(studentId, pin) {
