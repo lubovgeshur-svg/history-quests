@@ -4,13 +4,10 @@ import { pickEffortBadge } from '../lib/lessonPack';
 import { loadSkin, saveSkin, SKINS, STATION_META } from '../lib/clioTheme';
 import { loadSfxEnabled, playDing, playSoftMiss, saveSfxEnabled } from '../lib/sfx';
 import { recordQuestionStat } from '../lib/questionStats';
-import {
-  awardClioElevation,
-  checkRematchAvailable,
-  computeBaseMeters,
-} from '../lib/elevation';
+import { checkRematchAvailable } from '../lib/elevation';
+import { awardStudentElevation } from '../lib/elevationEngine';
 import { useAntiCheat } from '../hooks/useAntiCheat';
-import { calculateGrade12, resolveGrade12 } from '../lib/grading';
+import { calculateGrade12, getHonestyStatus, resolveGrade12 } from '../lib/grading';
 import AntiCheatToast from './AntiCheatToast';
 import Station1Warmup from './lesson/Station1Warmup';
 import Station2Flashcards from './lesson/Station2Flashcards';
@@ -193,52 +190,72 @@ export default function LessonPage({
     }
   }
 
-  async function awardLessonElevation(extraStats) {
+  async function awardLessonElevation(mergedStats, extraStats) {
     if (mode === 'projector' || awardedRunRef.current === runId) return;
     awardedRunRef.current = runId;
 
-    const { tabSwitches, honestyInfo } = antiCheat.getSnapshot();
     const totalCount = Math.max(1, Number(extraStats.totalCount ?? 1));
-    const correctCount =
-      extraStats.correctCount !== undefined
-        ? Number(extraStats.correctCount)
-        : Math.round(((Number(extraStats.quizPct ?? 0)) / 100) * totalCount);
-    const baseMeters = computeBaseMeters(correctCount, totalCount);
+    const tabSwitches = Number(mergedStats.tabSwitches ?? 0);
+    const durationSec = mergedStats.durationSec ?? null;
+    const grade12 = mergedStats.grade12 ?? calculateGrade12(mergedStats.quizPct ?? 0, 100);
+    const honesty = getHonestyStatus(tabSwitches, durationSec, totalCount, grade12);
+    const honestyStatus = honesty?.status || 'clean';
 
     setElevationResult({
       loading: true,
-      awardedMeters: 0,
-      baseMeters,
-      honestyInfo,
-      tabSwitches,
+      awardedDelta: 0,
+      newElevation: 0,
+      leveledUp: false,
+      newStation: null,
+      isRepeatNoGain: false,
       isRematch,
       rematchAvailable: false,
     });
 
-    const res = await awardClioElevation({
-      studentId: studentSession?.studentId || null,
-      questId: topicId,
-      baseMeters,
-      honestyMultiplier: honestyInfo.multiplier,
-      tabSwitches,
-      isRematch,
-    });
+    try {
+      const res = await awardStudentElevation({
+        studentId: studentSession?.studentId || null,
+        activityType: 'lesson',
+        sourceId: topicId,
+        sourceTitle: pack?.meta?.title || topicId,
+        grade12,
+        honestyStatus,
+        tabSwitches,
+        isRematch,
+      });
 
-    if (res.persisted && res.awarded > 0) {
-      onElevationAwarded?.(res.awarded);
+      if (res.persisted && (res.awardedDelta > 0 || res.newElevation > 0)) {
+        onElevationAwarded?.({
+          delta: res.awardedDelta,
+          newElevation: res.newElevation,
+          newStreak: res.newStreak,
+        });
+      }
+
+      const rematchAvailable = await checkRematchAvailable(studentSession?.studentId || null, topicId);
+
+      setElevationResult({
+        loading: false,
+        awardedDelta: res.awardedDelta,
+        newElevation: res.newElevation,
+        leveledUp: res.leveledUp,
+        newStation: res.newStation,
+        isRepeatNoGain: res.isRepeatNoGain,
+        isRematch,
+        rematchAvailable,
+      });
+    } catch {
+      setElevationResult({
+        loading: false,
+        awardedDelta: 0,
+        newElevation: 0,
+        leveledUp: false,
+        newStation: null,
+        isRepeatNoGain: true,
+        isRematch,
+        rematchAvailable: true,
+      });
     }
-
-    const rematchAvailable = await checkRematchAvailable(studentSession?.studentId || null, topicId);
-
-    setElevationResult({
-      loading: false,
-      awardedMeters: res.awarded,
-      baseMeters,
-      honestyInfo,
-      tabSwitches,
-      isRematch,
-      rematchAvailable,
-    });
   }
 
   function handleStartRematch() {
@@ -266,8 +283,10 @@ export default function LessonPage({
       setCompleted(nextCompleted);
       setStats(merged);
       setStation('finish');
-      persistProgress(nextCompleted, merged);
-      awardLessonElevation(extraStats);
+      (async () => {
+        await persistProgress(nextCompleted, merged);
+        await awardLessonElevation(merged, extraStats);
+      })();
       return;
     }
 

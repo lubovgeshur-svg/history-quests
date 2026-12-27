@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Mountain, Sparkles } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { extractLiveQuestions, loadLivePlayer, TEAM_META } from '../../lib/liveGame';
+import { calculateGrade12 } from '../../lib/grading';
+import { awardStudentElevation } from '../../lib/elevationEngine';
 import { playDing, playSoftMiss } from '../../lib/sfx';
 import MediaImage from '../MediaImage';
 import SpeakButton from '../SpeakButton';
 
-export default function LivePlayPage({ sessionId, onExit }) {
+export default function LivePlayPage({ sessionId, studentSession, onElevationAwarded, onExit }) {
   const [player] = useState(() => loadLivePlayer(sessionId));
   const [session, setSession] = useState(null);
+  const [topicTitle, setTopicTitle] = useState('');
   const [questions, setQuestions] = useState([]);
   const [idx, setIdx] = useState(0);
   const [myCorrect, setMyCorrect] = useState(0);
@@ -15,6 +19,8 @@ export default function LivePlayPage({ sessionId, onExit }) {
   const [flashGreen, setFlashGreen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [elevationResult, setElevationResult] = useState(null);
+  const elevationAwardedRef = useRef(false);
 
   useEffect(() => {
     (async () => {
@@ -34,10 +40,11 @@ export default function LivePlayPage({ sessionId, onExit }) {
 
       const { data: packRow } = await supabase
         .from('clio_lesson_packs')
-        .select('pack_json')
+        .select('title, pack_json')
         .eq('topic_id', sData.topic_id)
         .maybeSingle();
 
+      if (packRow?.title) setTopicTitle(packRow.title);
       setQuestions(extractLiveQuestions(packRow?.pack_json));
       setLoading(false);
     })();
@@ -135,6 +142,37 @@ export default function LivePlayPage({ sessionId, onExit }) {
 
   const teamInfo = player?.team && TEAM_META[player.team] ? TEAM_META[player.team] : null;
   const doneAll = idx >= questions.length;
+  const isFinished = Boolean(session && (session.status === 'finished' || (session.status === 'playing' && doneAll)));
+
+  // Нарахування висоти після завершення живої гри (антифармінг delta-only)
+  useEffect(() => {
+    if (!isFinished || !session || !studentSession?.studentId || elevationAwardedRef.current) return;
+    elevationAwardedRef.current = true;
+    (async () => {
+      try {
+        const g12 = calculateGrade12(myCorrect, Math.max(1, questions.length));
+        const res = await awardStudentElevation({
+          studentId: studentSession.studentId,
+          activityType: 'game',
+          sourceId: `game:${session.id}`,
+          sourceTitle:
+            topicTitle || (session.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'),
+          grade12: g12,
+          honestyStatus: 'clean',
+        });
+        setElevationResult(res);
+        if (res.persisted && (res.awardedDelta > 0 || res.newElevation > 0)) {
+          onElevationAwarded?.({
+            delta: res.awardedDelta,
+            newElevation: res.newElevation,
+            newStreak: res.newStreak,
+          });
+        }
+      } catch {
+        // Не блокуємо завершення гри
+      }
+    })();
+  }, [isFinished, session, studentSession?.studentId, myCorrect, questions.length, topicTitle, onElevationAwarded]);
 
   return (
     <div className={`min-h-screen flex flex-col transition-colors duration-300 ${flashGreen ? 'bg-emerald-100' : 'bg-paper'}`}>
@@ -176,7 +214,7 @@ export default function LivePlayPage({ sessionId, onExit }) {
         )}
 
         {/* Фініш гри */}
-        {(session.status === 'finished' || (session.status === 'playing' && doneAll)) && (
+        {isFinished && (
           <div className="warm-card p-8 text-center space-y-5">
             <div className="text-5xl">🏆</div>
             <h1 className="font-editorial text-2xl font-bold text-stone-900">
@@ -187,6 +225,30 @@ export default function LivePlayPage({ sessionId, onExit }) {
                 ? `Твій внесок: ${myCorrect} влучань (${myCorrect * 100} шкоди Босу)!`
                 : `Ти додав ${myCorrect} поверхів до вежі своєї команди!`}
             </p>
+            {elevationResult && (
+              <div className="space-y-2">
+                {elevationResult.awardedDelta > 0 ? (
+                  <>
+                    <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold font-mono">
+                      <Mountain size={16} strokeWidth={1.75} className="text-emerald-600" />
+                      <span>+{elevationResult.awardedDelta} м до сходження</span>
+                    </div>
+                    {elevationResult.leveledUp && elevationResult.newStation?.name && (
+                      <div className="block">
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">
+                          <Sparkles size={13} strokeWidth={1.75} className="text-amber-600" />
+                          <span>Нова станція: {elevationResult.newStation.name}!</span>
+                        </span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-xs text-stone-500">
+                    Найкращий підйом за цю гру вже збережено
+                  </p>
+                )}
+              </div>
+            )}
             <p className="text-xs text-stone-500">Поглянь на проєктор, щоб побачити результати класу!</p>
             <button
               type="button"

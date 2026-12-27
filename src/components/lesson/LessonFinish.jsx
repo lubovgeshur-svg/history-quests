@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
+import { Mountain, Sparkles } from 'lucide-react';
 import ClioMascot from '../ClioMascot';
 import { playFanfare } from '../../lib/sfx';
 import { calculateGrade12, getGradeTone } from '../../lib/grading';
@@ -93,31 +94,32 @@ export default function LessonFinish({
         )}
       </div>
 
-      {/* Нарахована висота, бейдж чесності та 24-годинне право на реванш */}
+      {/* Нарахована висота сходження (антифармінг delta-only) та право на реванш */}
       {elevationResult && (
-        <div className="clio-card-soft p-4 max-w-md mx-auto space-y-3">
+        <div className="clio-card-soft p-4 max-w-md mx-auto space-y-2.5">
           {elevationResult.loading ? (
             <p className="text-xs opacity-75">Нараховуємо висоту сходження…</p>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-sm font-extrabold font-mono">
-                  🏔 +{elevationResult.awardedMeters} м до висоти
-                </span>
-                {elevationResult.honestyInfo && (
-                  <span
-                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border text-xs font-bold ${elevationResult.honestyInfo.badgeClass}`}
-                  >
-                    <span>{elevationResult.honestyInfo.icon}</span>
-                    <span>{elevationResult.honestyInfo.label}</span>
-                  </span>
-                )}
-              </div>
-              {elevationResult.isRematch && (
-                <p className="text-[11px] opacity-75">
-                  Реванш зараховано: додано лише позитивний приріст метрів (висота не зменшується).
+              {elevationResult.awardedDelta > 0 ? (
+                <div className="space-y-2">
+                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-extrabold font-mono">
+                    <Mountain size={16} strokeWidth={1.75} className="text-emerald-600 shrink-0" />
+                    <span>+{elevationResult.awardedDelta} м до сходження</span>
+                  </div>
+                  {elevationResult.leveledUp && elevationResult.newStation?.name && (
+                    <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">
+                      <Sparkles size={14} strokeWidth={1.75} className="text-amber-600 shrink-0" />
+                      <span>Нова станція: {elevationResult.newStation.name}!</span>
+                    </div>
+                  )}
+                </div>
+              ) : elevationResult.isRepeatNoGain ? (
+                <p className="text-xs font-medium opacity-80">
+                  Реванш зараховано (найкращий підйом за цю тему вже збережено)
                 </p>
-              )}
+              ) : null}
+
               {quizPct < 100 && elevationResult.rematchAvailable && onStartRematch && (
                 <div className="pt-1 space-y-1">
                   <button
@@ -125,7 +127,7 @@ export default function LessonFinish({
                     onClick={onStartRematch}
                     className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 text-xs sm:text-sm font-extrabold transition shadow-sm"
                   >
-                    ⚔️ Право на реванш (24 год)
+                    Право на реванш (24 год)
                   </button>
                   <p className="text-[11px] opacity-70">
                     Покращи результат — додамо різницю метрів, висота ніколи не зменшується.

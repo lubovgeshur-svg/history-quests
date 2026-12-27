@@ -85,10 +85,19 @@ export default function ClioWorldShell({
               .gte('created_at', startOfToday.toISOString()),
             supabase
               .from('clio_elevation_log')
-              .select('id, quest_id, meters_awarded, base_meters, honesty_multiplier, tab_switches, is_rematch, created_at')
+              .select('id, quest_id, meters_awarded, base_meters, honesty_multiplier, tab_switches, is_rematch, activity_type, source_title, created_at')
               .eq('student_id', studentSession.studentId)
               .order('created_at', { ascending: false })
-              .limit(5),
+              .limit(5)
+              .then(async (res) => {
+                if (!res.error) return res;
+                return supabase
+                  .from('clio_elevation_log')
+                  .select('id, quest_id, meters_awarded, base_meters, honesty_multiplier, tab_switches, is_rematch, created_at')
+                  .eq('student_id', studentSession.studentId)
+                  .order('created_at', { ascending: false })
+                  .limit(5);
+              }),
             supabase.from('quests').select('id, title'),
             supabase
               .from('clio_live_players')
@@ -171,10 +180,12 @@ export default function ClioWorldShell({
   const currentStudent = useMemo(() => {
     const found = enrichedStudents.find((s) => s.id === studentSession.studentId);
     const localElev = Number(studentSession.elevationM ?? 0);
+    const localStreak = Number(studentSession.streakDays ?? 0);
     if (found) {
       return {
         ...found,
-        elevation_m: Math.max(Number(found.elevation_m ?? 0), localElev),
+        elevation_m: Math.min(5000, Math.max(Number(found.elevation_m ?? 0), localElev)),
+        streak_days: Math.max(Number(found.streak_days ?? 0), localStreak),
       };
     }
     return {
@@ -182,8 +193,8 @@ export default function ClioWorldShell({
       class_id: studentSession.classId,
       display_name: studentSession.displayName,
       grade: studentSession.grade,
-      elevation_m: localElev,
-      streak_days: 0,
+      elevation_m: Math.min(5000, localElev),
+      streak_days: localStreak,
       streak_freeze_left: 0,
       avatar_id: null,
     };

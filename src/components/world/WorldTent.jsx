@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Mountain, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { formatGradeLabel } from '../../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../../lib/grading';
+import { WARMUPS_REGISTRY } from '../../data/warmupsRegistry';
 import {
   CHARACTER_CATEGORIES,
   CLIO_CHARACTERS,
@@ -10,11 +11,28 @@ import {
 } from '../../data/clioCharacters';
 import CharacterPin from './CharacterPin';
 
+function resolveElevationLogTitle(log, topicMap, questTitleMap) {
+  if (log?.source_title) return log.source_title;
+  const qid = String(log?.quest_id || '');
+  if (!qid) return 'Активність Clio.UA';
+  if (topicMap[qid]?.title) return topicMap[qid].title;
+  if (questTitleMap[qid]) return questTitleMap[qid];
+  if (qid.startsWith('warmup:')) {
+    const wid = qid.slice('warmup:'.length);
+    const w = WARMUPS_REGISTRY.find((it) => it.id === wid);
+    if (w?.title) return w.title;
+  }
+  if (qid.startsWith('game:')) return 'Жива гра';
+  return qid;
+}
+
 export default function WorldTent({
   currentStudent,
   progressList = [],
   topics = [],
   liveGameHistory = [],
+  elevationLogs = [],
+  questTitleMap = {},
   onAvatarUpdated,
   onOpenLesson,
 }) {
@@ -230,6 +248,54 @@ export default function WorldTent({
                   <span className="px-2.5 py-1 rounded-lg border font-mono text-xs font-bold bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-500/30 shrink-0">
                     {game.correctCount} відп.
                   </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Блок 4: Останні сходження (реальні записи з clio_elevation_log) */}
+      <section className="clio-surface p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <Mountain size={18} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
+          <h2 className="font-editorial text-lg font-bold text-slate-900 dark:text-slate-50">
+            Останні сходження
+          </h2>
+        </div>
+
+        {elevationLogs.length === 0 ? (
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Тут з’являться твої останні підйоми на гору Clio.UA.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-200 dark:divide-slate-700">
+            {elevationLogs.slice(0, 5).map((log) => {
+              const title = resolveElevationLogTitle(log, topicMap, questTitleMap);
+              const meters = Math.max(0, Number(log.meters_awarded ?? 0));
+              const dateText = log.created_at
+                ? new Date(log.created_at).toLocaleDateString('uk-UA', {
+                    day: '2-digit',
+                    month: '2-digit',
+                  })
+                : '';
+              return (
+                <div
+                  key={log.id}
+                  className="py-2.5 flex items-center justify-between gap-3 text-sm"
+                >
+                  <div className="min-w-0 truncate text-slate-800 dark:text-slate-100">
+                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                      +{meters} м
+                    </span>
+                    <span className="mx-1.5 text-slate-400">·</span>
+                    <span className="font-medium">{title}</span>
+                  </div>
+                  {dateText && (
+                    <span className="text-xs font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                      {dateText}
+                    </span>
+                  )}
                 </div>
               );
             })}

@@ -167,12 +167,26 @@ function AppContent() {
     navigateTo('/join');
   }
 
-  function handleElevationAwarded(deltaMeters) {
-    const delta = Math.max(0, Number(deltaMeters) || 0);
-    if (delta <= 0) return;
+  function handleElevationAwarded(payload) {
     setStudentSession((prev) => {
       if (!prev) return prev;
-      const next = { ...prev, elevationM: Number(prev.elevationM ?? 0) + delta };
+      const isObj = typeof payload === 'object' && payload !== null;
+      const delta = isObj ? Math.max(0, Number(payload.delta) || 0) : Math.max(0, Number(payload) || 0);
+      const nextElevRaw =
+        isObj && payload.newElevation !== undefined && payload.newElevation !== null
+          ? Number(payload.newElevation)
+          : Number(prev.elevationM ?? 0) + delta;
+      const nextElevation = Math.min(5000, Math.max(Number(prev.elevationM ?? 0), nextElevRaw));
+      const nextStreak =
+        isObj && payload.newStreak !== undefined && payload.newStreak !== null
+          ? Math.max(0, Number(payload.newStreak))
+          : prev.streakDays;
+
+      const next = {
+        ...prev,
+        elevationM: nextElevation,
+        ...(nextStreak !== undefined ? { streakDays: nextStreak } : {}),
+      };
       saveStudentSession(next);
       return next;
     });
@@ -180,7 +194,14 @@ function AppContent() {
 
   // Повністю публічний гостьовий маршрут /warmup/:id (без авторизації, зокрема для переходу з «ДзвінОК»)
   if (warmupId) {
-    return <WarmupViewer warmupId={warmupId} onBack={() => navigateTo('/')} />;
+    return (
+      <WarmupViewer
+        warmupId={warmupId}
+        studentSession={studentSession}
+        onElevationAwarded={handleElevationAwarded}
+        onBack={() => navigateTo('/')}
+      />
+    );
   }
 
   // Повністю публічний гостьовий маршрут /nmt-2027 (без авторизації та без очікування сесії)
@@ -212,7 +233,14 @@ function AppContent() {
       );
     }
     if (liveRoute.view === 'play') {
-      return <LivePlayPage sessionId={liveRoute.sessionId} onExit={() => navigateTo('/')} />;
+      return (
+        <LivePlayPage
+          sessionId={liveRoute.sessionId}
+          studentSession={studentSession}
+          onElevationAwarded={handleElevationAwarded}
+          onExit={() => navigateTo('/')}
+        />
+      );
     }
   }
 
