@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Mountain, Sparkles, TrendingUp, Users, X } from 'lucide-react';
 import { getGradeColor, getZoneForElevation, WORLD_ZONES } from '../../data/clioWorldZones';
 import CharacterPin from './CharacterPin';
 import WorldMapCanvas16x9 from './WorldMapCanvas16x9';
+import WorldVerticalPath from './WorldVerticalPath';
+import WorldMapZoomModal from './WorldMapZoomModal';
 
 const GRADE_FILTERS = ['ALL', 5, 6, 7, 8, 9, 10, 11];
 
@@ -18,7 +21,6 @@ function pickSchoolRepresentatives(zoneStudents, currentStudentId) {
     if (me.grade) usedGrades.add(Number(me.grade));
   }
 
-  // Спочатку по одному представнику кожного різного класу
   for (const st of zoneStudents) {
     if (picked.length >= maxVisible) break;
     if (usedIds.has(st.id)) continue;
@@ -30,7 +32,6 @@ function pickSchoolRepresentatives(zoneStudents, currentStudentId) {
     }
   }
 
-  // Якщо різних класів менше 6 — добираємо ще учнів до 6
   for (const st of zoneStudents) {
     if (picked.length >= maxVisible) break;
     if (usedIds.has(st.id)) continue;
@@ -51,11 +52,11 @@ export default function WorldScrollMap({
   const [mapScope, setMapScope] = useState('class'); // 'class' | 'school'
   const [modalZoneId, setModalZoneId] = useState(null);
   const [modalGradeFilter, setModalGradeFilter] = useState('ALL');
+  const [zoomModalOpen, setZoomModalOpen] = useState(false);
 
   const myElevation = Number(currentStudent?.elevation_m ?? 0);
   const myZone = getZoneForElevation(myElevation);
 
-  // Спільна висота класу
   const classTotalElevation = useMemo(
     () => classStudents.reduce((sum, s) => sum + Number(s.elevation_m ?? 0), 0),
     [classStudents]
@@ -85,6 +86,10 @@ export default function WorldScrollMap({
 
   const zonesTopDown = useMemo(() => [...WORLD_ZONES].reverse(), []);
   const modalZone = WORLD_ZONES.find((z) => z.id === modalZoneId) || null;
+  const modalStudentsAll = modalZone ? groupedByZone[modalZone.id] || [] : [];
+  const modalStudentsFiltered = modalStudentsAll.filter(
+    (s) => modalGradeFilter === 'ALL' || Number(s.grade) === modalGradeFilter
+  );
 
   useEffect(() => {
     if (!modalZoneId) return undefined;
@@ -94,74 +99,104 @@ export default function WorldScrollMap({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [modalZoneId]);
-  const modalStudentsAll = modalZone ? groupedByZone[modalZone.id] || [] : [];
-  const modalStudentsFiltered = modalStudentsAll.filter(
-    (s) => modalGradeFilter === 'ALL' || Number(s.grade) === modalGradeFilter
-  );
+
+  const pickVisible = (zone, zoneStudents) =>
+    mapScope === 'school'
+      ? pickSchoolRepresentatives(zoneStudents, currentStudent?.id)
+      : (() => {
+          const me = zoneStudents.find((s) => s.id === currentStudent?.id);
+          const others = zoneStudents.filter((s) => s.id !== currentStudent?.id);
+          const ordered = me ? [me, ...others] : others;
+          return ordered.slice(0, zone.slots.length);
+        })();
+
+  const handleOpenZone = (zoneId) => {
+    setModalGradeFilter('ALL');
+    setModalZoneId(zoneId);
+  };
+
+  const handleSelectStudent = (st, zoneId) => {
+    if (st.id === currentStudent?.id && onOpenTent) onOpenTent();
+    else handleOpenZone(zoneId);
+  };
 
   return (
     <div className="space-y-4">
-      {/* Антитоксична панель сходження */}
-      <div className="warm-card p-4 sm:p-5 space-y-4">
+      {/* Антитоксична панель сходження (Dark Emerald) */}
+      <div className="clio-dark-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-teal-800">
-              Живий Сувій Сходження
+          <div className="space-y-0.5">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+              <Mountain size={13} strokeWidth={1.75} />
+              <span>Карта сходження</span>
             </div>
-            <h1 className="font-editorial text-xl sm:text-2xl font-bold text-stone-900">
+            <h1 className="font-editorial text-xl sm:text-2xl font-bold text-slate-50">
               {myZone.name}
             </h1>
           </div>
 
-          <div className="inline-flex p-1 rounded-2xl bg-[#efe7da] gap-1">
+          <div className="inline-flex p-1 rounded-xl bg-[#060E0B] border border-emerald-500/15 gap-1">
             <button
               type="button"
               onClick={() => setMapScope('class')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
-                mapScope === 'class' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                mapScope === 'class'
+                  ? 'bg-amber-400 text-slate-950 font-bold'
+                  : 'text-slate-400 hover:text-slate-100'
               }`}
             >
-              Карта мого класу
+              Мій клас
             </button>
             <button
               type="button"
               onClick={() => setMapScope('school')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
-                mapScope === 'school' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                mapScope === 'school'
+                  ? 'bg-amber-400 text-slate-950 font-bold'
+                  : 'text-slate-400 hover:text-slate-100'
               }`}
             >
-              Загальна карта школи
+              Вся школа
             </button>
           </div>
         </div>
 
         <div className="grid sm:grid-cols-3 gap-3">
-          <div className="p-3.5 rounded-2xl bg-[#faf6ef] border border-line">
-            <div className="text-[11px] font-semibold text-stone-500">Твоя висота</div>
-            <div className="text-2xl font-extrabold text-teal-900 font-mono">{myElevation} м</div>
+          <div className="p-4 rounded-xl bg-[#060E0B] border border-emerald-500/15 space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+              <TrendingUp size={13} strokeWidth={1.75} className="text-emerald-400" />
+              <span>Твоя висота</span>
+            </div>
+            <div className="text-2xl font-extrabold text-slate-50 font-mono">
+              {myElevation.toLocaleString('uk-UA')} м
+            </div>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[#faf6ef] border border-line">
-            <div className="text-[11px] font-semibold text-stone-500">
-              Спільна висота ({classNameLabel})
+          <div className="p-4 rounded-xl bg-[#060E0B] border border-emerald-500/15 space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+              <Users size={13} strokeWidth={1.75} className="text-amber-400" />
+              <span>Спільна висота ({classNameLabel})</span>
             </div>
-            <div className="text-2xl font-extrabold text-amber-800 font-mono">
+            <div className="text-2xl font-extrabold text-amber-400 font-mono">
               {classTotalElevation.toLocaleString('uk-UA')} м
             </div>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1">
-            <div className="text-[11px] font-bold text-emerald-900">Найближчі орієнтири вище</div>
+          <div className="p-4 rounded-xl bg-emerald-500/8 border border-emerald-500/20 space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+              <Sparkles size={13} strokeWidth={1.75} />
+              <span>Орієнтири вище</span>
+            </div>
             {nearestAbove.length === 0 ? (
-              <div className="text-xs font-bold text-emerald-800">
-                🌟 Ти серед лідерів сходження класу!
+              <div className="text-xs font-semibold text-emerald-200 pt-0.5">
+                Ти серед лідерів сходження класу
               </div>
             ) : (
               nearestAbove.map((st) => {
                 const diff = Number(st.elevation_m ?? 0) - myElevation;
                 return (
-                  <div key={st.id} className="text-xs text-emerald-950 font-semibold truncate">
-                    Ще <span className="font-mono font-extrabold">+{diff} м</span> до {st.display_name}
+                  <div key={st.id} className="text-xs text-slate-200 truncate">
+                    Ще <span className="font-mono font-bold text-amber-400">+{diff} м</span> до {st.display_name}
                   </div>
                 );
               })
@@ -170,46 +205,37 @@ export default function WorldScrollMap({
         </div>
       </div>
 
-      {/* Насичена 3D-карта 16:9 + список 6 локацій (на мобільних список переноситься під карту) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">
+      {/* Мобільна (<768px): чистий вертикальний Duolingo-шлях + кнопка «Відкрити 3D-карту» */}
+      <div className="md:hidden">
+        <WorldVerticalPath
+          groupedByZone={groupedByZone}
+          currentZoneId={myZone.id}
+          currentElevation={myElevation}
+          onSelectZone={handleOpenZone}
+          onOpen3DMap={() => setZoomModalOpen(true)}
+        />
+      </div>
+
+      {/* Десктоп / планшет (md+): повноформатна 3D-карта 16:9 + список 6 локацій */}
+      <div className="hidden md:grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">
         <WorldMapCanvas16x9
           groupedByZone={groupedByZone}
           mapScope={mapScope}
           currentStudentId={currentStudent?.id}
           focusZoneId={myZone.id}
           projectorMode={false}
-          titleLabel={mapScope === 'school' ? 'Вся школа' : 'Карта класу'}
-          isZoneModalOpen={Boolean(modalZoneId)}
-          pickVisibleStudents={(zone, zoneStudents) =>
-            mapScope === 'school'
-              ? pickSchoolRepresentatives(zoneStudents, currentStudent?.id)
-              : (() => {
-                  const me = zoneStudents.find((s) => s.id === currentStudent?.id);
-                  const others = zoneStudents.filter((s) => s.id !== currentStudent?.id);
-                  const ordered = me ? [me, ...others] : others;
-                  return ordered.slice(0, zone.slots.length);
-                })()
-          }
-          onSelectZone={(zoneId) => {
-            setModalGradeFilter('ALL');
-            setModalZoneId(zoneId);
-          }}
-          onSelectStudent={(st, zoneId) => {
-            if (st.id === currentStudent?.id && onOpenTent) onOpenTent();
-            else {
-              setModalGradeFilter('ALL');
-              setModalZoneId(zoneId);
-            }
-          }}
+          pickVisibleStudents={pickVisible}
+          onSelectZone={handleOpenZone}
+          onSelectStudent={handleSelectStudent}
+          onOpenZoomModal={() => setZoomModalOpen(true)}
         />
 
-        {/* Бічна панель 6 локацій (під картою на мобільних, праворуч на lg+) */}
-        <aside className="rounded-2xl border border-emerald-400/20 bg-[#0b1c17] text-white p-4 shadow-xl space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+        <aside className="clio-dark-card p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 pb-1">
+            <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
               Локації сходження
             </div>
-            <span className="text-[11px] text-emerald-200/75 font-semibold">
+            <span className="text-[11px] text-slate-400 font-medium">
               {mapScope === 'class' ? 'Мій клас' : 'Вся школа'}
             </span>
           </div>
@@ -221,29 +247,30 @@ export default function WorldScrollMap({
                 <button
                   key={z.id}
                   type="button"
-                  onClick={() => {
-                    setModalGradeFilter('ALL');
-                    setModalZoneId(z.id);
-                  }}
-                  className={`w-full px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition ${
+                  onClick={() => handleOpenZone(z.id)}
+                  className={`w-full px-3 py-2.5 rounded-xl border flex items-center justify-between gap-2 text-left transition ${
                     isMine
-                      ? 'bg-emerald-900/60 border-amber-300/60 text-white'
-                      : 'bg-white/5 hover:bg-white/10 border-white/10 text-emerald-50'
+                      ? 'bg-amber-400/10 border-amber-400/40 text-slate-50'
+                      : 'bg-[#060E0B]/70 hover:bg-emerald-500/10 border-emerald-500/15 text-slate-200'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">
-                      <span className="text-amber-300 font-bold mr-1">{z.order}.</span>
+                      <span className="text-amber-400 font-bold mr-1">{z.order}.</span>
                       {z.name}
-                      {isMine && <span className="ml-1.5 text-[10px] text-amber-300">• ти тут</span>}
+                      {isMine && (
+                        <span className="ml-1.5 text-[10px] font-bold text-amber-400">• ти тут</span>
+                      )}
                     </div>
-                    <div className="text-[10px] font-mono text-emerald-200/70">
+                    <div className="text-[10px] font-mono text-slate-400">
                       {z.minM}–{z.maxM} м
                     </div>
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded-full text-xs font-extrabold font-mono shrink-0 ${
-                      count > 0 ? 'bg-amber-400 text-stone-950' : 'bg-white/10 text-emerald-200/60'
+                      count > 0
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-[#0D1915] border border-emerald-500/15 text-slate-500'
                     }`}
                   >
                     {count}
@@ -255,41 +282,57 @@ export default function WorldScrollMap({
         </aside>
       </div>
 
-      {/* Модальне вікно галявини з фільтром по класах */}
+      {/* Інтерактивна повноекранна 3D-карта на базі react-zoom-pan-pinch */}
+      <WorldMapZoomModal
+        open={zoomModalOpen}
+        onClose={() => setZoomModalOpen(false)}
+        titleLabel={mapScope === 'school' ? 'Вся школа' : 'Карта мого класу'}
+        groupedByZone={groupedByZone}
+        mapScope={mapScope}
+        currentStudentId={currentStudent?.id}
+        focusZoneId={myZone.id}
+        pickVisibleStudents={pickVisible}
+        onSelectZone={handleOpenZone}
+        onSelectStudent={handleSelectStudent}
+        isZoneModalOpen={Boolean(modalZoneId)}
+      />
+
+      {/* Модальне вікно галявини (Dark Emerald, поверх z-[100]) */}
       {modalZone && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={() => setModalZoneId(null)}
-          className="fixed inset-0 z-[110] bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#fffdf9] rounded-3xl border border-line shadow-2xl max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[88vh] flex flex-col"
+            className="bg-[#0D1915] text-slate-50 rounded-2xl border border-emerald-500/25 shadow-2xl max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[88vh] flex flex-col"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="text-xs font-bold text-teal-800">
+                <div className="text-xs font-semibold text-emerald-400">
                   Локація {modalZone.order} • {modalZone.minM}–{modalZone.maxM} м
                 </div>
-                <h2 className="font-editorial text-xl font-bold text-stone-900">
+                <h2 className="font-editorial text-xl font-bold text-slate-50">
                   {modalZone.name} ({modalStudentsFiltered.length})
                 </h2>
               </div>
               <button
                 type="button"
+                aria-label="Закрити"
                 onClick={() => setModalZoneId(null)}
-                className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-600"
+                className="p-2 rounded-xl bg-[#060E0B] hover:bg-emerald-500/15 border border-emerald-500/15 text-slate-300 transition"
               >
-                ✕
+                <X size={16} strokeWidth={1.75} />
               </button>
             </div>
 
-            {/* Фільтр по класах: Усі | 5 | 6 | 7 | 8 | 9 | 10 | 11 */}
+            {/* Фільтр по класах: Усі | 5..11 */}
             <div className="flex flex-wrap gap-1.5">
               {GRADE_FILTERS.map((g) => {
                 const active = modalGradeFilter === g;
-                const color = g === 'ALL' ? '#0f5c52' : getGradeColor(g);
+                const color = g === 'ALL' ? '#f59e0b' : getGradeColor(g);
                 return (
                   <button
                     key={String(g)}
@@ -298,8 +341,8 @@ export default function WorldScrollMap({
                     style={active ? { backgroundColor: color, borderColor: color } : undefined}
                     className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
                       active
-                        ? 'text-white shadow-sm'
-                        : 'bg-white border-line text-stone-700 hover:bg-[#faf6ef]'
+                        ? 'text-slate-950 shadow-sm'
+                        : 'bg-[#060E0B] border-emerald-500/20 text-slate-300 hover:border-emerald-400/40'
                     }`}
                   >
                     {g === 'ALL' ? 'Усі' : `${g}`}
@@ -310,7 +353,7 @@ export default function WorldScrollMap({
 
             <div className="flex-1 overflow-y-auto pr-1">
               {modalStudentsFiltered.length === 0 ? (
-                <div className="py-10 text-center text-sm text-stone-500">
+                <div className="py-10 text-center text-sm text-slate-400">
                   На цій галявині ще немає дослідників обраного класу.
                 </div>
               ) : (
@@ -320,8 +363,8 @@ export default function WorldScrollMap({
                       key={st.id}
                       className={`p-3 rounded-2xl border flex flex-col items-center text-center gap-1 ${
                         st.id === currentStudent?.id
-                          ? 'bg-amber-50 border-amber-300'
-                          : 'bg-white border-line'
+                          ? 'bg-amber-400/10 border-amber-400/40'
+                          : 'bg-[#060E0B] border-emerald-500/15'
                       }`}
                     >
                       <CharacterPin
@@ -333,11 +376,14 @@ export default function WorldScrollMap({
                         size="md"
                         hideLabel
                       />
-                      <div className="text-xs font-bold text-stone-900 truncate max-w-full mt-1">
+                      <div className="text-xs font-bold text-slate-100 truncate max-w-full mt-1">
                         {st.display_name}
                       </div>
-                      <div className="text-[11px] text-stone-500">
-                        {st.classLabel || `${st.grade} клас`} • <span className="font-mono font-semibold">{st.elevation_m ?? 0} м</span>
+                      <div className="text-[11px] text-slate-400">
+                        {st.classLabel || `${st.grade} клас`} •{' '}
+                        <span className="font-mono font-semibold text-emerald-400">
+                          {st.elevation_m ?? 0} м
+                        </span>
                       </div>
                     </div>
                   ))}

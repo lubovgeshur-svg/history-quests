@@ -9,7 +9,9 @@ export function getHonestyInfo(tabSwitches = 0) {
       shortLabel: '×1.2',
       label: 'Чесне сходження ×1.2',
       badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      darkBadgeClass: 'bg-emerald-400/10 text-emerald-400 border-emerald-400/25',
       icon: '🛡️',
+      iconKey: 'shield',
     };
   }
   if (n <= 2) {
@@ -18,7 +20,9 @@ export function getHonestyInfo(tabSwitches = 0) {
       shortLabel: '×1.0',
       label: 'Стандартний темп ×1.0',
       badgeClass: 'bg-amber-50 text-amber-900 border-amber-200',
+      darkBadgeClass: 'bg-amber-400/10 text-amber-300 border-amber-400/25',
       icon: '⏱️',
+      iconKey: 'clock',
     };
   }
   return {
@@ -26,7 +30,9 @@ export function getHonestyInfo(tabSwitches = 0) {
     shortLabel: '×0.5',
     label: 'Підказка знизила темп ×0.5',
     badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+    darkBadgeClass: 'bg-rose-500/10 text-rose-300 border-rose-500/25',
     icon: '👀',
+    iconKey: 'eye',
   };
 }
 

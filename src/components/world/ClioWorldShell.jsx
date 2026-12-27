@@ -157,14 +157,14 @@ export default function ClioWorldShell({
   return (
     <div className="space-y-4">
       {error && (
-        <div className="warm-card p-4 text-sm text-rose-700 bg-rose-50 border-rose-200">
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-sm text-rose-300">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="warm-card p-8 text-center text-sm text-stone-500">
-          Відкриваємо портал Всесвіту Clio.UA…
+        <div className="clio-dark-card p-10 text-center text-sm text-slate-400">
+          Завантажуємо простір Clio.UA…
         </div>
       ) : (
         <>

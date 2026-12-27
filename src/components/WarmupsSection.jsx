@@ -1,7 +1,8 @@
+import { ArrowRight, Clock, Zap } from 'lucide-react';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import { extractGradeNumber } from '../lib/clioSession';
 
-export default function WarmupsSection({ onOpenWarmup, grade = null, compact = false }) {
+export default function WarmupsSection({ onOpenWarmup, grade = null, compact = false, dark = false }) {
   if (!onOpenWarmup) return null;
 
   const targetGrade = grade !== null && grade !== undefined ? extractGradeNumber(grade) : null;
@@ -10,6 +11,56 @@ export default function WarmupsSection({ onOpenWarmup, grade = null, compact = f
     : WARMUPS_REGISTRY;
 
   if (items.length === 0) return null;
+
+  if (dark) {
+    return (
+      <section className={compact ? 'space-y-2.5' : 'clio-dark-card p-5 space-y-3.5'}>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="inline-flex items-center gap-2 font-editorial text-base sm:text-lg font-bold text-slate-50">
+            <Zap size={18} strokeWidth={1.75} className="text-amber-400" />
+            <span>Актуалізація до уроку</span>
+          </h2>
+          <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+            <Clock size={13} strokeWidth={1.75} />
+            5–8 хв
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {items.map((w) => (
+            <div
+              key={w.id}
+              className="p-4 rounded-xl bg-[#060E0B] border border-emerald-500/15 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-400/10 text-emerald-400 border border-emerald-400/25 font-semibold">
+                    {w.grade} клас · {w.paragraph}
+                  </span>
+                  <span className="text-slate-400">{w.subject}</span>
+                </div>
+                <div className="font-editorial text-sm sm:text-base font-bold text-slate-50 leading-snug">
+                  {w.title}
+                </div>
+                {!compact && w.subtitle && (
+                  <p className="text-xs text-slate-400 leading-snug">{w.subtitle}</p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenWarmup(w.id)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-xs font-semibold shrink-0 transition"
+              >
+                <span>Відкрити</span>
+                <ArrowRight size={14} strokeWidth={1.75} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className={compact ? 'space-y-2' : 'warm-card p-5 space-y-3'}>

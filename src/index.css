@@ -7,6 +7,11 @@
   box-shadow: 0 2px 12px -4px rgba(68, 52, 32, 0.06);
 }
 
+.clio-dark-card {
+  @apply bg-[#0D1915] border border-emerald-500/15 rounded-2xl text-slate-50;
+  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.65);
+}
+
 /* ===== 4 СКІНИ CLIO.UA ===== */
 .clio-skin-root {
   --clio-bg: #faf7f2;

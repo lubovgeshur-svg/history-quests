@@ -1,6 +1,6 @@
+import { ArrowRight, Castle, Flame, Gamepad2, Swords, Users } from 'lucide-react';
 import CharacterPin from './CharacterPin';
 
-// Півколо посадкових місць навколо нічного вогнища (у %)
 const CAMPFIRE_SEATS = [
   { x: 24, y: 74 },
   { x: 35, y: 80 },
@@ -22,7 +22,6 @@ export default function WorldCampfire({
   onJoinLiveByPin,
   onGoLiveJoin,
 }) {
-  // Однокласники, які заходили сьогодні (+ обов'язково поточний учень)
   const seated = classStudents
     .filter((st) => st.id === currentStudent?.id || todayActiveIds.has(st.id))
     .sort((a, b) => (a.id === currentStudent?.id ? -1 : b.id === currentStudent?.id ? 1 : 0))
@@ -30,95 +29,110 @@ export default function WorldCampfire({
 
   return (
     <div className="space-y-4">
-      {/* Сцена 16:9 «Нічне Вогнище спільноти» */}
+      {/* Сцена 16:9 «Нічне Вогнище спільноти» (без фіксованого min-h на aspect-video) */}
       <div
-        className="relative w-full aspect-video min-h-[260px] rounded-3xl overflow-hidden border-2 border-[#3b2f24] shadow-xl bg-cover bg-center"
+        className="relative w-full aspect-video rounded-2xl overflow-hidden border border-emerald-500/20 shadow-2xl bg-[#060E0B] bg-cover bg-center"
         style={{
           backgroundImage:
-            "url('/clio-world/spaces/campfire.jpg'), radial-gradient(circle at 50% 62%, #d97706 0%, #7c2d12 24%, #1e1b4b 62%, #0f172a 100%)",
+            "url('/clio-world/spaces/campfire.jpg'), radial-gradient(circle at 50% 62%, #b45309 0%, #451a03 28%, #0D1915 70%, #060E0B 100%)",
         }}
       >
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/30" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060E0B]/70 via-transparent to-[#060E0B]/35" />
 
-        <div className="absolute top-3 left-3 sm:top-5 sm:left-5 z-20 px-3.5 py-2 rounded-2xl bg-stone-950/70 backdrop-blur-sm border border-amber-400/40 text-white">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-            Нічне Вогнище спільноти
+        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20 px-3.5 py-2 rounded-xl bg-[#060E0B]/85 backdrop-blur-md border border-emerald-500/20 text-slate-50">
+          <div className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-400">
+            <Flame size={13} strokeWidth={1.75} />
+            <span>Нічне Вогнище</span>
           </div>
-          <div className="text-xs sm:text-sm font-semibold">
-            Сьогодні біля багаття: {seated.length}
+          <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-100 mt-0.5">
+            <Users size={13} strokeWidth={1.75} className="text-emerald-400" />
+            <span>Сьогодні поруч: {seated.length}</span>
           </div>
         </div>
 
-        {/* Фігурки однокласників півколом навколо вогнища */}
-        {seated.map((st, idx) => {
-          const seat = CAMPFIRE_SEATS[idx % CAMPFIRE_SEATS.length];
-          const isMe = st.id === currentStudent?.id;
-          return (
-            <div
-              key={st.id}
-              style={{ left: `${seat.x}%`, top: `${seat.y}%`, zIndex: isMe ? 30 : 10 + idx }}
-              className="absolute -translate-x-1/2 -translate-y-full"
-            >
-              <CharacterPin
-                avatarId={st.avatar_id}
-                displayName={st.display_name}
-                grade={st.grade}
-                elevationM={st.elevation_m}
-                isCurrentUser={isMe}
-                size="md"
-              />
-            </div>
-          );
-        })}
+        {/* Фігурки однокласників (приховані лише на дуже вузьких екранах, щоб не налізати) */}
+        <div className="hidden sm:block">
+          {seated.map((st, idx) => {
+            const seat = CAMPFIRE_SEATS[idx % CAMPFIRE_SEATS.length];
+            const isMe = st.id === currentStudent?.id;
+            return (
+              <div
+                key={st.id}
+                style={{ left: `${seat.x}%`, top: `${seat.y}%`, zIndex: isMe ? 30 : 10 + idx }}
+                className="absolute -translate-x-1/2 -translate-y-full"
+              >
+                <CharacterPin
+                  avatarId={st.avatar_id}
+                  displayName={st.display_name}
+                  grade={st.grade}
+                  elevationM={st.elevation_m}
+                  isCurrentUser={isMe}
+                  size="md"
+                />
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Активні живі ігри класу */}
-      <section className="warm-card p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-editorial text-lg font-bold text-stone-900">
-              🎮 Живі ігри твого класу
+      <section className="clio-dark-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2 className="inline-flex items-center gap-2 font-editorial text-lg font-bold text-slate-50">
+              <Gamepad2 size={19} strokeWidth={1.75} className="text-amber-400" />
+              <span>Живі ігри твого класу</span>
             </h2>
-            <p className="text-xs text-stone-500">
-              Приєднуйся до командної вежі або битви з Босом теми разом з однокласниками!
+            <p className="text-xs text-slate-400">
+              Приєднуйся до командної вежі або битви з Босом теми разом з однокласниками.
             </p>
           </div>
           <button
             type="button"
             onClick={onGoLiveJoin}
-            className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 text-xs sm:text-sm font-extrabold transition shadow-sm"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold transition shadow-sm"
           >
-            🎮 Увійти в живу гру за PIN
+            <Gamepad2 size={16} strokeWidth={1.75} />
+            <span>Увійти за PIN</span>
           </button>
         </div>
 
         {liveSessions.length > 0 ? (
-          <div className="grid sm:grid-cols-2 gap-3 pt-1">
-            {liveSessions.map((ls) => (
-              <div
-                key={ls.id}
-                className="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="text-sm font-bold text-stone-900">
-                    {ls.mode === 'boss' ? '🐉 Спільний Бос теми' : '🏰 Командна вежа'}
-                  </div>
-                  <div className="text-xs text-amber-900 font-mono font-bold">
-                    PIN: {ls.pin_code} • {ls.status === 'playing' ? 'Уже триває' : 'Очікуємо гравців'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onJoinLiveByPin(ls.pin_code)}
-                  className="px-4 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold shrink-0 transition"
+          <div className="grid sm:grid-cols-2 gap-3">
+            {liveSessions.map((ls) => {
+              const isBoss = ls.mode === 'boss';
+              return (
+                <div
+                  key={ls.id}
+                  className="p-4 rounded-xl bg-[#060E0B] border border-amber-400/35 flex items-center justify-between gap-3"
                 >
-                  Увійти →
-                </button>
-              </div>
-            ))}
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shrink-0">
+                      {isBoss ? <Swords size={18} strokeWidth={1.75} /> : <Castle size={18} strokeWidth={1.75} />}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-50 truncate">
+                        {isBoss ? 'Спільний Бос теми' : 'Командна вежа'}
+                      </div>
+                      <div className="text-xs text-emerald-400 font-mono font-semibold">
+                        PIN: {ls.pin_code} • {ls.status === 'playing' ? 'Триває' : 'Очікування'}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onJoinLiveByPin(ls.pin_code)}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0 transition"
+                  >
+                    <span>Увійти</span>
+                    <ArrowRight size={14} strokeWidth={1.75} />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         ) : (
-          <div className="p-3.5 rounded-2xl bg-[#faf6ef] border border-line text-xs text-stone-600">
+          <div className="p-4 rounded-xl bg-[#060E0B] border border-emerald-500/15 text-xs text-slate-400 leading-relaxed">
             Зараз немає активної гри від учителя. Коли вчитель запустить гру на проєкторі — вона з’явиться тут автоматично, або введи 4-значний PIN кнопкою вище.
           </div>
         )}
