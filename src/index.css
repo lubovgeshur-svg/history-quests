@@ -194,3 +194,21 @@
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
+
+/* ===== ВСЕСВІТ CLIO.UA 3.0 (60fps) ===== */
+@keyframes clioBreathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2.5px) scaleY(1.025); }
+}
+.clio-breathe {
+  transform-origin: bottom center;
+  animation: clioBreathe 3.4s ease-in-out infinite;
+}
+
+@keyframes clioHerePulse {
+  0%, 100% { transform: translateY(0) scale(1); opacity: 1; }
+  50% { transform: translateY(-3px) scale(1.06); opacity: 0.9; }
+}
+.clio-here-pulse {
+  animation: clioHerePulse 1.8s ease-in-out infinite;
+}

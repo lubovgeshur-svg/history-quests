@@ -13,10 +13,12 @@ import LiveJoinPage from './components/live/LiveJoinPage';
 import LivePlayPage from './components/live/LivePlayPage';
 import NmtDiagnosticPage from './pages/NmtDiagnosticPage';
 import WarmupViewer from './components/WarmupViewer';
+import ClioWorldShell from './components/world/ClioWorldShell';
 import { clearStudentSession, getCodeFromUrl, loadStudentSession } from './lib/clioSession';
 import { parseLessonRoute } from './lib/lessonPack';
 import { parseLiveRoute } from './lib/liveGame';
 import { parseWarmupRoute } from './data/warmupsRegistry';
+import { parseWorldRoute } from './data/clioWorldZones';
 
 function isJoinRoute() {
   return window.location.pathname === '/join' || Boolean(getCodeFromUrl());
@@ -33,6 +35,7 @@ export default function App() {
   const [joinView, setJoinView] = useState(() => isJoinRoute());
   const [nmtView, setNmtView] = useState(() => isNmtRoute());
   const [warmupId, setWarmupId] = useState(() => parseWarmupRoute());
+  const [worldSpace, setWorldSpace] = useState(() => parseWorldRoute());
   const [lessonRoute, setLessonRoute] = useState(() => parseLessonRoute());
   const [liveRoute, setLiveRoute] = useState(() => parseLiveRoute());
   const [teacherAuthView, setTeacherAuthView] = useState(false);
@@ -81,6 +84,7 @@ export default function App() {
       setJoinView(isJoinRoute());
       setNmtView(isNmtRoute());
       setWarmupId(parseWarmupRoute());
+      setWorldSpace(parseWorldRoute());
       setLessonRoute(parseLessonRoute());
       setLiveRoute(parseLiveRoute());
     };
@@ -125,6 +129,7 @@ export default function App() {
     setJoinView(path.startsWith('/join'));
     setNmtView(path === '/nmt-2027' || path === '/nmt-2027/');
     setWarmupId(parseWarmupRoute());
+    setWorldSpace(parseWorldRoute());
     setLessonRoute(parseLessonRoute());
     setLiveRoute(parseLiveRoute());
   }
@@ -221,11 +226,44 @@ export default function App() {
         />
       );
     }
+    if (worldSpace && studentSession) {
+      return (
+        <ClioWorldShell
+          space={worldSpace}
+          studentSession={studentSession}
+          onNavigate={(p) => navigateTo(p)}
+          onBackToTopics={() => navigateTo('/')}
+          onGoLiveJoin={() => navigateTo('/live/join')}
+          onOpenLesson={(tid, track) =>
+            navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
+          }
+        />
+      );
+    }
+    if (worldSpace && !studentSession) {
+      return (
+        <StudentJoinPage
+          onJoined={(data) => {
+            setStudentSession(data);
+            setTeacherAuthView(false);
+            navigateTo('/world');
+          }}
+          onGoLiveJoin={() => navigateTo('/live/join')}
+          onGoNmt={() => navigateTo('/nmt-2027')}
+          onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
+          onTeacherLogin={() => {
+            setTeacherAuthView(true);
+            navigateTo('/');
+          }}
+        />
+      );
+    }
     if (studentSession) {
       return (
         <StudentTopicsPage
           studentSession={studentSession}
           onLogout={handleStudentLogout}
+          onOpenWorld={() => navigateTo('/world')}
           onGoLiveJoin={() => navigateTo('/live/join')}
           onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
           onOpenLesson={(tid, track) =>

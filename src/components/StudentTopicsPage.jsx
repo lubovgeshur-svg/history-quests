@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import WarmupsSection from './WarmupsSection';
 
-export default function StudentTopicsPage({ studentSession, onLogout, onOpenLesson, onGoLiveJoin, onOpenWarmup }) {
+export default function StudentTopicsPage({ studentSession, onLogout, onOpenLesson, onGoLiveJoin, onOpenWarmup, onOpenWorld }) {
   const [topics, setTopics] = useState([]);
   const [packIds, setPackIds] = useState(() => new Set());
   const [progressByTopic, setProgressByTopic] = useState({});
@@ -129,6 +129,15 @@ export default function StudentTopicsPage({ studentSession, onLogout, onOpenLess
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {onOpenWorld && (
+                  <button
+                    type="button"
+                    onClick={onOpenWorld}
+                    className="px-4 py-1.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-extrabold transition shadow-sm"
+                  >
+                    🏔 Всесвіт Clio
+                  </button>
+                )}
                 {onGoLiveJoin && (
                   <button
                     type="button"
