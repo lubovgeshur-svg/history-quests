@@ -117,7 +117,11 @@ export default function BulkImportStudentsModal({
       const rows = parsed.newNames.map((displayName) => ({
         class_id: targetClassId,
         display_name: displayName,
+        emoji_pin: '',
         pin_set: false,
+        pin_failed_attempts: 0,
+        pin_locked_until: null,
+        session_version: 1,
       }));
 
       const { data, error: insErr } = await supabase

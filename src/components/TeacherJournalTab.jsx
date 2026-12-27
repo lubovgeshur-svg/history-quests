@@ -412,7 +412,7 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
     const list = [];
     const seenTopicIds = new Set();
 
-    // 1. Теми з clio_topic_access (JSON-уроки)
+    // 1. Теми з clio_topic_access (JSON-уроки), зберігаємо найновіші спочатку (за sort_order DESC)
     topics.forEach((t) => {
       if (seenTopicIds.has(t.topic_id)) return;
       seenTopicIds.add(t.topic_id);
@@ -425,6 +425,7 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         title: t.title,
         shortTitle: t.title,
         sortOrder: Number(t.sort_order ?? 0),
+        createdAt: null,
       });
     });
 
@@ -432,7 +433,8 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
     const questMap = new Map();
     gradeAttempts.forEach((a) => {
       if (!a.quest_id) return;
-      if (!questMap.has(a.quest_id)) {
+      const existing = questMap.get(a.quest_id);
+      if (!existing) {
         const qObj = quests.find((q) => q.id === a.quest_id);
         questMap.set(a.quest_id, {
           key: `quest:${a.quest_id}`,
@@ -441,8 +443,11 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
           questId: a.quest_id,
           title: a.quests?.title || qObj?.title || 'Квест',
           shortTitle: a.quests?.title || qObj?.title || 'Квест',
-          sortOrder: 1000,
+          sortOrder: 0,
+          createdAt: a.created_at || null,
         });
+      } else if (a.created_at && (!existing.createdAt || a.created_at > existing.createdAt)) {
+        existing.createdAt = a.created_at;
       }
     });
     questMap.forEach((qWork) => list.push(qWork));
@@ -461,11 +466,22 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         sessionId: s.id,
         mode: s.mode,
         status: s.status,
-        createdAt: s.created_at,
+        createdAt: s.created_at || null,
         title: `${modeShort}: ${baseTitle}${dateStr ? ` (${dateStr})` : ''}`,
-        shortTitle: `${modeShort}${dateStr ? ` · ${dateStr}` : ''}`,
-        sortOrder: 2000,
+        shortTitle: `${modeShort} ${dateStr || ''}`.trim(),
+        sortOrder: 0,
       });
+    });
+
+    // Сортування: найновіші роботи — зліва (одразу біля колонки «Середній»)
+    list.sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      if (a.kind === 'topic' && b.kind === 'topic') {
+        return b.sortOrder - a.sortOrder;
+      }
+      if (ta !== tb) return tb - ta;
+      return b.sortOrder - a.sortOrder;
     });
 
     return list;
@@ -636,7 +652,10 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
   const analytics = useMemo(() => {
     const lessonWorks = allWorks.filter((w) => w.type === 'lesson');
     const topicWorks = lessonWorks.filter((w) => w.kind === 'topic');
-    const latestTopic = topicWorks.length > 0 ? topicWorks[topicWorks.length - 1] : lessonWorks[lessonWorks.length - 1] || null;
+    const latestTopic =
+      topicWorks.length > 0
+        ? topicWorks.reduce((best, cur) => (cur.sortOrder > best.sortOrder ? cur : best), topicWorks[0])
+        : lessonWorks[0] || null;
 
     let doneLatest = 0;
     const totalStudents = allRows.length;
@@ -806,7 +825,11 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         .insert({
           class_id: targetClassId,
           display_name: cleanName,
+          emoji_pin: '',
           pin_set: false,
+          pin_failed_attempts: 0,
+          pin_locked_until: null,
+          session_version: 1,
         })
         .select('id, class_id, display_name, pin_set, pin_locked_until, session_version, elevation_m')
         .single();
@@ -1257,33 +1280,47 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
             <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse text-left">
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
-                    <th className="py-3 px-4 sticky left-0 z-10 bg-slate-50 dark:bg-slate-900/95 border-r border-slate-200 dark:border-slate-700 min-w-[230px] font-semibold">
+                  <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                    <th className="py-2.5 px-3 sticky left-0 z-20 bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 w-[185px] min-w-[185px] max-w-[185px] font-semibold">
                       Учень ({filteredRows.length})
                     </th>
-                    <th className="py-3 px-2.5 text-center font-semibold min-w-[78px]">
+                    <th className="py-2.5 px-1.5 sticky left-[185px] z-20 bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] text-center font-semibold w-[72px] min-w-[72px] max-w-[72px]">
                       Середній
                     </th>
-                    {visibleWorks.map((w) => (
-                      <th
-                        key={w.key}
-                        className="py-2.5 px-2 text-center min-w-[110px] max-w-[150px] font-semibold"
-                        title={w.title}
-                      >
-                        <div className="flex flex-col items-center gap-1">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${workTypeBadgeClass(
-                              w.type
-                            )}`}
-                          >
-                            {workTypeLabel(w.type)}
-                          </span>
-                          <span className="truncate max-w-[136px] text-slate-800 dark:text-slate-100">
-                            {w.shortTitle}
-                          </span>
-                        </div>
-                      </th>
-                    ))}
+                    {visibleWorks.map((w) => {
+                      const dotCls =
+                        w.type === 'warmup'
+                          ? 'bg-amber-500'
+                          : w.type === 'game'
+                          ? 'bg-violet-500'
+                          : 'bg-emerald-500';
+                      const textCls =
+                        w.type === 'warmup'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : w.type === 'game'
+                          ? 'text-violet-600 dark:text-violet-400'
+                          : 'text-emerald-600 dark:text-emerald-400';
+                      return (
+                        <th
+                          key={w.key}
+                          className="w-[78px] min-w-[78px] max-w-[84px] px-1.5 py-2 text-center align-top font-semibold"
+                          title={w.title}
+                        >
+                          <div className="flex flex-col items-center gap-1">
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] leading-none font-bold ${textCls}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
+                              <span>{workTypeLabel(w.type)}</span>
+                            </span>
+                            <span className="text-[11px] leading-tight line-clamp-2 whitespace-normal break-words text-slate-800 dark:text-slate-100">
+                              {w.shortTitle}
+                            </span>
+                          </div>
+                        </th>
+                      );
+                    })}
+                    <th aria-hidden="true" className="p-0" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
@@ -1299,28 +1336,28 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                         key={row.rowKey}
                         className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition"
                       >
-                        <td className="py-2.5 px-4 sticky left-0 z-10 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700">
-                          <div className="flex items-center justify-between gap-2">
+                        <td className="py-2 px-3 sticky left-0 z-10 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 w-[185px] min-w-[185px] max-w-[185px]">
+                          <div className="flex items-center justify-between gap-1.5">
                             <div className="min-w-0">
-                              <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+                              <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-50 truncate">
                                 {row.displayName}
                               </div>
-                              <div className="flex items-center gap-1.5 mt-0.5">
+                              <div className="flex items-center gap-1 mt-0.5">
                                 {row.source === 'clio' ? (
                                   isLocked ? (
                                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
-                                      <Lock size={11} strokeWidth={1.75} />
+                                      <Lock size={10} strokeWidth={1.75} />
                                       Блок PIN
                                     </span>
                                   ) : st.pin_set ? (
                                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                      <ShieldCheck size={11} strokeWidth={1.75} />
+                                      <ShieldCheck size={10} strokeWidth={1.75} />
                                       PIN
                                     </span>
                                   ) : (
                                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                                      <Clock size={11} strokeWidth={1.75} />
-                                      Очікує PIN
+                                      <Clock size={10} strokeWidth={1.75} />
+                                      Очікує
                                     </span>
                                   )
                                 ) : (
@@ -1332,41 +1369,41 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                             </div>
 
                             {row.source === 'clio' && st && (
-                              <div className="flex items-center gap-1 shrink-0">
+                              <div className="flex items-center gap-0.5 shrink-0">
                                 <button
                                   type="button"
                                   title="Скинути PIN"
                                   aria-label={`Скинути PIN для ${row.displayName}`}
                                   onClick={() => setResetPinTarget(st)}
-                                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-slate-600 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400 transition"
+                                  className="p-1 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-slate-600 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400 transition"
                                 >
-                                  <KeyRound size={13} strokeWidth={1.75} />
+                                  <KeyRound size={12} strokeWidth={1.75} />
                                 </button>
                                 <button
                                   type="button"
                                   title="Видалити учня"
                                   aria-label={`Видалити ${row.displayName}`}
                                   onClick={() => setDeleteStudentTarget(st)}
-                                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 transition"
+                                  className="p-1 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 transition"
                                 >
-                                  <Trash2 size={13} strokeWidth={1.75} />
+                                  <Trash2 size={12} strokeWidth={1.75} />
                                 </button>
                               </div>
                             )}
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-2 text-center">
+                        <td className="py-1.5 px-1.5 sticky left-[185px] z-10 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] text-center w-[72px] min-w-[72px] max-w-[72px]">
                           {avg !== null ? (
                             <span
-                              className={`inline-block px-2 py-0.5 rounded-lg border font-mono text-xs font-bold ${
+                              className={`w-12 h-8 mx-auto flex items-center justify-center rounded-lg border font-mono text-sm font-semibold ${
                                 getGradeTone(Math.round(avg)).badgeCls
                               }`}
                             >
                               {avg.toFixed(1)}
                             </span>
                           ) : (
-                            <span className="text-slate-400 dark:text-slate-500 font-mono">—</span>
+                            <span className="text-slate-400 dark:text-slate-500 font-mono text-sm">—</span>
                           )}
                         </td>
 
@@ -1374,18 +1411,20 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                           const cell = getCellData(row, w);
                           if (!cell) {
                             return (
-                              <td key={w.key} className="py-1.5 px-1.5 text-center">
+                              <td key={w.key} className="w-[78px] min-w-[78px] max-w-[84px] px-1.5 py-1.5 text-center">
                                 {w.kind === 'topic' && row.student ? (
                                   <button
                                     type="button"
                                     onClick={() => setActiveCell({ row, work: w, cell: null })}
-                                    className="w-full py-2 rounded-xl border border-transparent hover:border-slate-200 dark:hover:border-slate-600 text-slate-400 dark:text-slate-500 text-xs transition"
+                                    className="w-12 h-8 mx-auto flex items-center justify-center rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-600 text-slate-400 dark:text-slate-500 text-sm transition"
                                     title="Немає результату"
                                   >
                                     —
                                   </button>
                                 ) : (
-                                  <span className="text-slate-300 dark:text-slate-600">—</span>
+                                  <span className="w-12 h-8 mx-auto flex items-center justify-center text-slate-300 dark:text-slate-600 text-sm">
+                                    —
+                                  </span>
                                 )}
                               </td>
                             );
@@ -1394,13 +1433,15 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                           const needsHelp = cell.prog?.reflection === 'help';
                           const hasBadge = Boolean(cell.prog?.teacher_badge);
                           const honesty = cell.honesty;
+                          const honestyTooltip = honesty ? ` · ${honesty.label}` : '';
 
                           return (
-                            <td key={w.key} className="py-1.5 px-1.5 text-center">
+                            <td key={w.key} className="w-[78px] min-w-[78px] max-w-[84px] px-1.5 py-1.5 text-center">
                               <button
                                 type="button"
+                                title={`${w.title}: ${cell.displayValue}${honestyTooltip}`}
                                 onClick={() => setActiveCell({ row, work: w, cell })}
-                                className={`relative w-full py-2 px-2 rounded-xl border font-mono font-bold text-xs transition hover:opacity-90 inline-flex items-center justify-center gap-1 ${
+                                className={`relative w-12 h-8 mx-auto flex items-center justify-center gap-0.5 rounded-lg border font-mono text-sm font-semibold transition hover:opacity-90 ${
                                   cell.kind === 'game'
                                     ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-500/30'
                                     : gradeCellClass(cell.grade12)
@@ -1408,44 +1449,41 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                               >
                                 <span>{cell.displayValue}</span>
                                 {honesty?.status === 'flagged' && (
-                                  <ShieldAlert
-                                    size={12}
-                                    strokeWidth={2}
-                                    className="text-rose-600 dark:text-rose-400 shrink-0"
-                                    title={honesty.label}
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"
+                                    aria-label={honesty.label}
                                   />
                                 )}
                                 {honesty?.status === 'warning' && (
-                                  <AlertTriangle
-                                    size={12}
-                                    strokeWidth={2}
-                                    className="text-amber-600 dark:text-amber-400 shrink-0"
-                                    title={honesty.label}
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
+                                    aria-label={honesty.label}
                                   />
                                 )}
                                 {honesty?.status === 'clean' && (
                                   <span
-                                    className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
-                                    title={honesty.label}
+                                    className="w-1 h-1 rounded-full bg-emerald-500 shrink-0"
+                                    aria-label={honesty.label}
                                   />
                                 )}
                                 {needsHelp && (
                                   <span
-                                    className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"
+                                    className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-500 ring-1 ring-white dark:ring-slate-800"
                                     title="Потрібна підказка"
                                   />
                                 )}
                                 {hasBadge && (
                                   <Award
-                                    size={12}
-                                    strokeWidth={1.75}
-                                    className="text-amber-500 shrink-0"
+                                    size={10}
+                                    strokeWidth={2}
+                                    className="absolute -bottom-0.5 -right-0.5 text-amber-500 bg-white dark:bg-slate-800 rounded-full"
                                   />
                                 )}
                               </button>
                             </td>
                           );
                         })}
+                        <td aria-hidden="true" className="p-0" />
                       </tr>
                     );
                   })}
