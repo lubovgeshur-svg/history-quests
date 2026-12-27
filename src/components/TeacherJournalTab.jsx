@@ -19,6 +19,7 @@ import {
   Target,
   Trash2,
   UserPlus,
+  Users,
   X,
   Zap,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ import {
 import { TEAM_META } from '../lib/liveGame';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import ProjectorQrModal from './ProjectorQrModal';
+import BulkImportStudentsModal from './BulkImportStudentsModal';
 
 const GRADES = [5, 6, 7, 8, 9, 10, 11];
 const GRADE_STORAGE_KEY = 'clio_teacher_grade';
@@ -162,6 +164,7 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
   const [newStudentName, setNewStudentName] = useState('');
   const [newStudentClassId, setNewStudentClassId] = useState('');
   const [addingStudent, setAddingStudent] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [qrClass, setQrClass] = useState(null);
 
   function flashNotice(text) {
@@ -822,6 +825,26 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
     }
   }
 
+  function handleBulkImported({ addedStudents, targetGrade, targetClassId }) {
+    const count = addedStudents.length;
+    if (Number(targetGrade) === Number(selectedGrade)) {
+      const includesClass =
+        selectedClassId === 'ALL' || selectedClassId === targetClassId;
+      if (includesClass && count > 0) {
+        setStudents((prev) =>
+          [...prev, ...addedStudents].sort((a, b) =>
+            a.display_name.localeCompare(b.display_name, 'uk-UA')
+          )
+        );
+      } else if (count > 0) {
+        setSelectedClassId(targetClassId);
+      }
+    } else {
+      handleSelectGrade(targetGrade);
+    }
+    flashNotice(`Додано ${count} учнів у ${targetGrade} клас`);
+  }
+
   async function sendTeacherBadge(badgeText) {
     if (!activeCell || activeCell.work.kind !== 'topic' || !activeCell.row.student) return;
     setSavingBadge(true);
@@ -1134,6 +1157,17 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
             >
               <UserPlus size={14} strokeWidth={1.75} />
               <span>Учень</span>
+            </button>
+          )}
+
+          {classes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setBulkImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+            >
+              <Users size={14} strokeWidth={1.75} />
+              <span>Додати списком</span>
             </button>
           )}
 
@@ -1932,6 +1966,16 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
           </form>
         </div>
       )}
+
+      <BulkImportStudentsModal
+        open={bulkImportOpen}
+        onClose={() => setBulkImportOpen(false)}
+        initialGrade={selectedGrade}
+        initialClassId={activeClasses[0]?.id || ''}
+        classes={classes}
+        currentStudents={students}
+        onImported={handleBulkImported}
+      />
 
       {qrClass && <ProjectorQrModal cls={qrClass} onClose={() => setQrClass(null)} />}
     </div>
