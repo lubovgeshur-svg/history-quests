@@ -20,7 +20,7 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
       <div className="clio-card p-6 text-center space-y-3">
         <p className="text-sm opacity-80">Завершуємо урок!</p>
         <button
-          onClick={() => onComplete({ quizPct: 100, factPerfect: true })}
+          onClick={() => onComplete({ quizPct: 100, correctCount: 1, totalCount: 1, factPerfect: true })}
           className="px-6 py-2.5 rounded-xl clio-accent-btn text-sm font-bold"
         >
           До результатів →
@@ -73,8 +73,14 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
         setIdx(0);
         setQuizChoice(null);
       } else {
-        const pct = Math.round((factCorrect / Math.max(1, factcheck.length)) * 100);
-        onComplete({ quizPct: pct, factPerfect: factCorrect === factcheck.length });
+        const totalItems = Math.max(1, factcheck.length);
+        const pct = Math.round((factCorrect / totalItems) * 100);
+        onComplete({
+          quizPct: pct,
+          correctCount: factCorrect,
+          totalCount: totalItems,
+          factPerfect: factCorrect === factcheck.length,
+        });
       }
     }
 
@@ -202,11 +208,13 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
       setIdx((i) => i + 1);
       setQuizChoice(null);
     } else {
-      const totalItems = factcheck.length + quickQuiz.length;
+      const totalItems = Math.max(1, factcheck.length + quickQuiz.length);
       const totalRight = factCorrect + quizCorrect;
-      const pct = Math.round((totalRight / Math.max(1, totalItems)) * 100);
+      const pct = Math.round((totalRight / totalItems) * 100);
       onComplete({
         quizPct: pct,
+        correctCount: totalRight,
+        totalCount: totalItems,
         factPerfect: factcheck.length > 0 && factCorrect === factcheck.length,
       });
     }

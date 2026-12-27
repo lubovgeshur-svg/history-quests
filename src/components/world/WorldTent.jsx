@@ -6,12 +6,36 @@ import {
   getCharacterById,
 } from '../../data/clioCharacters';
 import { getZoneForElevation } from '../../data/clioWorldZones';
+import { getHonestyInfoByMultiplier } from '../../lib/elevation';
 import CharacterPin from './CharacterPin';
+
+const TRACK_SUFFIX_LABELS = {
+  gr1: 'ГР1',
+  gr2: 'ГР2',
+  gr3: 'ГР3',
+  summative: 'Підсумкова',
+};
+
+function resolveLogTitle(questId, topicMap, questTitleMap) {
+  const raw = String(questId || '');
+  if (!raw) return 'Завдання';
+  if (topicMap[raw]?.title) return topicMap[raw].title;
+  if (raw.includes(':')) {
+    const [baseId, trackKey] = raw.split(':');
+    const qTitle = questTitleMap[baseId];
+    const trackLabel = TRACK_SUFFIX_LABELS[trackKey] || trackKey;
+    if (qTitle) return `${qTitle} • ${trackLabel}`;
+  }
+  if (questTitleMap[raw]) return questTitleMap[raw];
+  return raw;
+}
 
 export default function WorldTent({
   currentStudent,
   progressList = [],
   topics = [],
+  elevationLogs = [],
+  questTitleMap = {},
   onAvatarUpdated,
   onOpenLesson,
 }) {
@@ -126,6 +150,66 @@ export default function WorldTent({
           {error}
         </div>
       )}
+
+      {/* Останні сходження (із clio_elevation_log) */}
+      <section className="warm-card p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-editorial text-lg font-bold text-stone-900">
+            🏔 Останні сходження
+          </h2>
+          <span className="text-xs font-semibold text-stone-500">
+            {myZone.name}
+          </span>
+        </div>
+
+        {elevationLogs.length === 0 ? (
+          <p className="text-sm text-stone-500">
+            Заверши урок або квест, щоб побачити тут нараховані метри та бейдж чесності.
+          </p>
+        ) : (
+          <div className="divide-y divide-line">
+            {elevationLogs.slice(0, 5).map((log) => {
+              const honesty = getHonestyInfoByMultiplier(log.honesty_multiplier);
+              const title = resolveLogTitle(log.quest_id, topicMap, questTitleMap);
+              return (
+                <div
+                  key={log.id}
+                  className="py-2.5 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-bold text-stone-900 truncate">
+                        {title}
+                      </span>
+                      {log.is_rematch && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                          ⚔️ Реванш
+                        </span>
+                      )}
+                    </div>
+                    {log.created_at && (
+                      <div className="text-[11px] text-stone-400">
+                        {new Date(log.created_at).toLocaleString('uk-UA')}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${honesty.badgeClass}`}
+                    >
+                      {honesty.icon} {honesty.shortLabel}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-extrabold font-mono">
+                      +{Number(log.meters_awarded ?? 0)} м
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Вибір персонажа з 16 фігурок у 4 категоріях */}
       <section className="warm-card p-5 space-y-5">
@@ -242,7 +326,7 @@ export default function WorldTent({
                   {canRematch && onOpenLesson && (
                     <button
                       type="button"
-                      onClick={() => onOpenLesson(prog.topic_id, t?.track_level || 'standard')}
+                      onClick={() => onOpenLesson(prog.topic_id, t?.track_level || 'standard', { rematch: true })}
                       className="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 text-xs font-extrabold shrink-0 transition shadow-sm"
                     >
                       ⚔️ Реванш

@@ -19,6 +19,8 @@ export default function ClioWorldShell({
   const [topics, setTopics] = useState([]);
   const [liveSessions, setLiveSessions] = useState([]);
   const [todayActiveIds, setTodayActiveIds] = useState(() => new Set());
+  const [elevationLogs, setElevationLogs] = useState([]);
+  const [questTitleMap, setQuestTitleMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -62,14 +64,29 @@ export default function ClioWorldShell({
         });
 
         let activeSet = new Set();
+        let recentLogs = [];
+        let qTitleMap = {};
         try {
-          const { data: logData } = await supabase
-            .from('clio_elevation_log')
-            .select('student_id, created_at')
-            .gte('created_at', startOfToday.toISOString());
-          activeSet = new Set((logData || []).map((r) => r.student_id));
+          const [logRes, myLogRes, qRes] = await Promise.all([
+            supabase
+              .from('clio_elevation_log')
+              .select('student_id, created_at')
+              .gte('created_at', startOfToday.toISOString()),
+            supabase
+              .from('clio_elevation_log')
+              .select('id, quest_id, meters_awarded, base_meters, honesty_multiplier, tab_switches, is_rematch, created_at')
+              .eq('student_id', studentSession.studentId)
+              .order('created_at', { ascending: false })
+              .limit(5),
+            supabase.from('quests').select('id, title'),
+          ]);
+          activeSet = new Set((logRes.data || []).map((r) => r.student_id));
+          recentLogs = myLogRes.data || [];
+          (qRes.data || []).forEach((q) => {
+            qTitleMap[q.id] = q.title;
+          });
         } catch {
-          // Якщо таблиця порожня або недоступна — не ламаємо простір Вогнища
+          // Якщо таблиця порожня або недоступна — не ламаємо простори Clio.UA
         }
 
         if (cancelled) return;
@@ -79,6 +96,8 @@ export default function ClioWorldShell({
         setTopics(tpRes.data || []);
         setLiveSessions(liveRes.data || []);
         setTodayActiveIds(activeSet);
+        setElevationLogs(recentLogs);
+        setQuestTitleMap(qTitleMap);
       } catch (e) {
         if (!cancelled) setError(e.message || 'Не вдалося завантажити Всесвіт Clio.UA.');
       } finally {
@@ -109,18 +128,24 @@ export default function ClioWorldShell({
   );
 
   const currentStudent = useMemo(() => {
-    return (
-      enrichedStudents.find((s) => s.id === studentSession.studentId) || {
-        id: studentSession.studentId,
-        class_id: studentSession.classId,
-        display_name: studentSession.displayName,
-        grade: studentSession.grade,
-        elevation_m: 0,
-        streak_days: 0,
-        streak_freeze_left: 0,
-        avatar_id: null,
-      }
-    );
+    const found = enrichedStudents.find((s) => s.id === studentSession.studentId);
+    const localElev = Number(studentSession.elevationM ?? 0);
+    if (found) {
+      return {
+        ...found,
+        elevation_m: Math.max(Number(found.elevation_m ?? 0), localElev),
+      };
+    }
+    return {
+      id: studentSession.studentId,
+      class_id: studentSession.classId,
+      display_name: studentSession.displayName,
+      grade: studentSession.grade,
+      elevation_m: localElev,
+      streak_days: 0,
+      streak_freeze_left: 0,
+      avatar_id: null,
+    };
   }, [enrichedStudents, studentSession]);
 
   function handleAvatarUpdated(newAvatarId) {
@@ -170,6 +195,8 @@ export default function ClioWorldShell({
               currentStudent={currentStudent}
               progressList={progressList}
               topics={topics}
+              elevationLogs={elevationLogs}
+              questTitleMap={questTitleMap}
               onAvatarUpdated={handleAvatarUpdated}
               onOpenLesson={onOpenLesson}
             />

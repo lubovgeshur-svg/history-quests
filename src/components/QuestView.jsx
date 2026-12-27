@@ -7,7 +7,7 @@ import Track2Module from './Track2Module';
 import Track3Module from './Track3Module';
 import SummativeModule from './SummativeModule';
 
-export default function QuestView({ quest, studentId, onBack }) {
+export default function QuestView({ quest, studentId, clioStudentId = null, onElevationAwarded, onBack }) {
   const [questions, setQuestions] = useState([]);
   const [attempts, setAttempts] = useState([]);
   const [active, setActive] = useState(null); // null | 'gr1' | 'gr2' | 'gr3' | 'summative'
@@ -58,16 +58,16 @@ export default function QuestView({ quest, studentId, onBack }) {
   }
 
   if (active === 'gr1') {
-    return <Track1Module quest={quest} questions={questions} studentId={studentId} prevBest={bestGr1} onBack={() => setActive(null)} onComplete={onComplete} />;
+    return <Track1Module quest={quest} questions={questions} studentId={studentId} clioStudentId={clioStudentId} onElevationAwarded={onElevationAwarded} prevBest={bestGr1} onBack={() => setActive(null)} onComplete={onComplete} />;
   }
   if (active === 'gr2') {
-    return <Track2Module quest={quest} questions={questions} studentId={studentId} prevBest={bestGr2} onBack={() => setActive(null)} onComplete={onComplete} />;
+    return <Track2Module quest={quest} questions={questions} studentId={studentId} clioStudentId={clioStudentId} onElevationAwarded={onElevationAwarded} prevBest={bestGr2} onBack={() => setActive(null)} onComplete={onComplete} />;
   }
   if (active === 'gr3') {
-    return <Track3Module quest={quest} questions={questions} studentId={studentId} onBack={() => setActive(null)} onComplete={onComplete} />;
+    return <Track3Module quest={quest} questions={questions} studentId={studentId} clioStudentId={clioStudentId} onElevationAwarded={onElevationAwarded} onBack={() => setActive(null)} onComplete={onComplete} />;
   }
   if (active === 'summative') {
-    return <SummativeModule quest={quest} questions={questions} studentId={studentId} onBack={() => setActive(null)} onComplete={onComplete} />;
+    return <SummativeModule quest={quest} questions={questions} studentId={studentId} clioStudentId={clioStudentId} onElevationAwarded={onElevationAwarded} onBack={() => setActive(null)} onComplete={onComplete} />;
   }
 
   const modules = quest.settings?.modules || {};

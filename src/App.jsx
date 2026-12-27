@@ -22,6 +22,7 @@ import {
   formatGradeLabel,
   getCodeFromUrl,
   loadStudentSession,
+  saveStudentSession,
 } from './lib/clioSession';
 import { parseLessonRoute } from './lib/lessonPack';
 import { parseLiveRoute } from './lib/liveGame';
@@ -154,6 +155,17 @@ export default function App() {
     navigateTo('/join');
   }
 
+  function handleElevationAwarded(deltaMeters) {
+    const delta = Math.max(0, Number(deltaMeters) || 0);
+    if (delta <= 0) return;
+    setStudentSession((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, elevationM: Number(prev.elevationM ?? 0) + delta };
+      saveStudentSession(next);
+      return next;
+    });
+  }
+
   // Повністю публічний гостьовий маршрут /warmup/:id (без авторизації, зокрема для переходу з «ДзвінОК»)
   if (warmupId) {
     return <WarmupViewer warmupId={warmupId} onBack={() => navigateTo('/')} />;
@@ -193,7 +205,9 @@ export default function App() {
         topicId={lessonRoute.topicId}
         mode={lessonRoute.mode}
         trackLevel={lessonRoute.trackLevel}
+        initialRematch={lessonRoute.isRematch}
         studentSession={studentSession}
+        onElevationAwarded={handleElevationAwarded}
         onBack={() => navigateTo('/')}
       />
     );
@@ -262,9 +276,13 @@ export default function App() {
               studentSession={studentSession}
               onNavigate={navigateTo}
               onGoLiveJoin={() => navigateTo('/live/join')}
-              onOpenLesson={(tid, track) =>
-                navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
-              }
+              onOpenLesson={(tid, track, opts) => {
+                const params = new URLSearchParams();
+                if (track && track !== 'standard') params.set('track', track);
+                if (opts?.rematch) params.set('rematch', '1');
+                const qs = params.toString();
+                navigateTo(`/lesson/${encodeURIComponent(tid)}${qs ? `?${qs}` : ''}`);
+              }}
             />
           ) : (
             <StudentTopicsPage
@@ -275,9 +293,13 @@ export default function App() {
                 setTeacherAuthView(true);
                 navigateTo('/');
               }}
-              onOpenLesson={(tid, track) =>
-                navigateTo(`/lesson/${encodeURIComponent(tid)}${track && track !== 'standard' ? `?track=${encodeURIComponent(track)}` : ''}`)
-              }
+              onOpenLesson={(tid, track, opts) => {
+                const params = new URLSearchParams();
+                if (track && track !== 'standard') params.set('track', track);
+                if (opts?.rematch) params.set('rematch', '1');
+                const qs = params.toString();
+                navigateTo(`/lesson/${encodeURIComponent(tid)}${qs ? `?${qs}` : ''}`);
+              }}
             />
           )}
         </StudentLayout>
@@ -356,7 +378,13 @@ export default function App() {
             onBack={() => setEditingQuest(undefined)}
           />
         ) : selectedQuest ? (
-          <QuestView quest={selectedQuest} studentId={session.user.id} onBack={() => setSelectedQuest(null)} />
+          <QuestView
+            quest={selectedQuest}
+            studentId={session.user.id}
+            clioStudentId={studentSession?.studentId || null}
+            onElevationAwarded={handleElevationAwarded}
+            onBack={() => setSelectedQuest(null)}
+          />
         ) : isTeacher ? (
           <TeacherDashboard
             teacherId={session.user.id}

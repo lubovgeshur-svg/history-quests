@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { pickEffortBadge } from '../lib/lessonPack';
 import { loadSkin, saveSkin, SKINS, STATION_META } from '../lib/clioTheme';
 import { loadSfxEnabled, playDing, playSoftMiss, saveSfxEnabled } from '../lib/sfx';
 import { recordQuestionStat } from '../lib/questionStats';
+import {
+  awardClioElevation,
+  checkRematchAvailable,
+  computeBaseMeters,
+} from '../lib/elevation';
+import { useAntiCheat } from '../hooks/useAntiCheat';
+import AntiCheatToast from './AntiCheatToast';
 import Station1Warmup from './lesson/Station1Warmup';
 import Station2Flashcards from './lesson/Station2Flashcards';
 import Station3Pairs from './lesson/Station3Pairs';
@@ -12,7 +19,15 @@ import LessonFinish from './lesson/LessonFinish';
 import ProjectorLessonView from './lesson/ProjectorLessonView';
 import SnowOverlay from './lesson/SkinEffects';
 
-export default function LessonPage({ topicId, mode = 'student', trackLevel = 'standard', studentSession, onBack }) {
+export default function LessonPage({
+  topicId,
+  mode = 'student',
+  trackLevel = 'standard',
+  initialRematch = false,
+  studentSession,
+  onElevationAwarded,
+  onBack,
+}) {
   const [pack, setPack] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -21,7 +36,12 @@ export default function LessonPage({ topicId, mode = 'student', trackLevel = 'st
   const [skinMenuOpen, setSkinMenuOpen] = useState(false);
   const [sfxEnabled, setSfxEnabled] = useState(() => loadSfxEnabled());
 
-  const [station, setStation] = useState(1); // 1..4 | 'finish'
+  const [isRematch, setIsRematch] = useState(Boolean(initialRematch));
+  const [runId, setRunId] = useState(0);
+  const [elevationResult, setElevationResult] = useState(null);
+  const awardedRunRef = useRef(-1);
+
+  const [station, setStation] = useState(() => (initialRematch ? 4 : 1)); // 1..4 | 'finish'
   const [completed, setCompleted] = useState([]);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
@@ -33,6 +53,8 @@ export default function LessonPage({ topicId, mode = 'student', trackLevel = 'st
     badge: '',
     reflection: null,
   });
+
+  const antiCheat = useAntiCheat(mode !== 'projector' && station === 4, runId);
 
   useEffect(() => {
     (async () => {
@@ -135,6 +157,62 @@ export default function LessonPage({ topicId, mode = 'student', trackLevel = 'st
     }
   }
 
+  async function awardLessonElevation(extraStats) {
+    if (mode === 'projector' || awardedRunRef.current === runId) return;
+    awardedRunRef.current = runId;
+
+    const { tabSwitches, honestyInfo } = antiCheat.getSnapshot();
+    const totalCount = Math.max(1, Number(extraStats.totalCount ?? 1));
+    const correctCount =
+      extraStats.correctCount !== undefined
+        ? Number(extraStats.correctCount)
+        : Math.round(((Number(extraStats.quizPct ?? 0)) / 100) * totalCount);
+    const baseMeters = computeBaseMeters(correctCount, totalCount);
+
+    setElevationResult({
+      loading: true,
+      awardedMeters: 0,
+      baseMeters,
+      honestyInfo,
+      tabSwitches,
+      isRematch,
+      rematchAvailable: false,
+    });
+
+    const res = await awardClioElevation({
+      studentId: studentSession?.studentId || null,
+      questId: topicId,
+      baseMeters,
+      honestyMultiplier: honestyInfo.multiplier,
+      tabSwitches,
+      isRematch,
+    });
+
+    if (res.persisted && res.awarded > 0) {
+      onElevationAwarded?.(res.awarded);
+    }
+
+    const rematchAvailable = await checkRematchAvailable(studentSession?.studentId || null, topicId);
+
+    setElevationResult({
+      loading: false,
+      awardedMeters: res.awarded,
+      baseMeters,
+      honestyInfo,
+      tabSwitches,
+      isRematch,
+      rematchAvailable,
+    });
+  }
+
+  function handleStartRematch() {
+    setIsRematch(true);
+    setRunId((r) => r + 1);
+    setElevationResult(null);
+    setCombo(0);
+    setStation(4);
+  }
+
   function markStationDone(num, extraStats = {}) {
     const nextCompleted = completed.includes(num) ? completed : [...completed, num];
     const merged = { ...stats, ...extraStats };
@@ -145,6 +223,7 @@ export default function LessonPage({ topicId, mode = 'student', trackLevel = 'st
       setStats(merged);
       setStation('finish');
       persistProgress(nextCompleted, merged);
+      awardLessonElevation(extraStats);
       return;
     }
 
@@ -353,6 +432,7 @@ export default function LessonPage({ topicId, mode = 'student', trackLevel = 'st
         )}
         {station === 4 && (
           <Station4Check
+            key={runId}
             factcheck={pack.factcheck}
             quickQuiz={pack.quick_quiz}
             combo={combo}
@@ -360,7 +440,7 @@ export default function LessonPage({ topicId, mode = 'student', trackLevel = 'st
             onHit={handleHit}
             onMiss={handleMiss}
             onRecordStat={handleRecordStat}
-            onComplete={({ quizPct, factPerfect }) => markStationDone(4, { quizPct, factPerfect })}
+            onComplete={(res) => markStationDone(4, res)}
           />
         )}
         {station === 'finish' && (
@@ -371,11 +451,14 @@ export default function LessonPage({ topicId, mode = 'student', trackLevel = 'st
             maxCombo={maxCombo}
             sfxEnabled={sfxEnabled}
             savedReflection={stats.reflection}
+            elevationResult={elevationResult}
+            onStartRematch={handleStartRematch}
             onSelectReflection={handleReflection}
             onBack={onBack}
           />
         )}
       </main>
+      <AntiCheatToast message={antiCheat.toastMessage} onDismiss={antiCheat.dismissToast} />
     </div>
   );
 }

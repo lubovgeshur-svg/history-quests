@@ -9,7 +9,18 @@ const REFLECTIONS = [
   { key: 'help', emoji: '🟠', label: 'Потрібна підказка вчителя', cls: 'border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-950' },
 ];
 
-export default function LessonFinish({ title, quizPct, badge, maxCombo = 0, sfxEnabled = true, savedReflection, onSelectReflection, onBack }) {
+export default function LessonFinish({
+  title,
+  quizPct,
+  badge,
+  maxCombo = 0,
+  sfxEnabled = true,
+  savedReflection,
+  elevationResult,
+  onStartRematch,
+  onSelectReflection,
+  onBack,
+}) {
   const [picked, setPicked] = useState(savedReflection || null);
   const [saving, setSaving] = useState(false);
 
@@ -66,6 +77,50 @@ export default function LessonFinish({ title, quizPct, badge, maxCombo = 0, sfxE
           </div>
         )}
       </div>
+
+      {/* Нарахована висота, бейдж чесності та 24-годинне право на реванш */}
+      {elevationResult && (
+        <div className="clio-card-soft p-4 max-w-md mx-auto space-y-3">
+          {elevationResult.loading ? (
+            <p className="text-xs opacity-75">Нараховуємо висоту сходження…</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-sm font-extrabold font-mono">
+                  🏔 +{elevationResult.awardedMeters} м до висоти
+                </span>
+                {elevationResult.honestyInfo && (
+                  <span
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border text-xs font-bold ${elevationResult.honestyInfo.badgeClass}`}
+                  >
+                    <span>{elevationResult.honestyInfo.icon}</span>
+                    <span>{elevationResult.honestyInfo.label}</span>
+                  </span>
+                )}
+              </div>
+              {elevationResult.isRematch && (
+                <p className="text-[11px] opacity-75">
+                  Реванш зараховано: додано лише позитивний приріст метрів (висота не зменшується).
+                </p>
+              )}
+              {quizPct < 100 && elevationResult.rematchAvailable && onStartRematch && (
+                <div className="pt-1 space-y-1">
+                  <button
+                    type="button"
+                    onClick={onStartRematch}
+                    className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-500 text-stone-950 text-xs sm:text-sm font-extrabold transition shadow-sm"
+                  >
+                    ⚔️ Право на реванш (24 год)
+                  </button>
+                  <p className="text-[11px] opacity-70">
+                    Покращи результат — додамо різницю метрів, висота ніколи не зменшується.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* 1-клікова формувальна рефлексія */}
       <div className="pt-3 border-t border-black/10 space-y-3 text-left max-w-md mx-auto">

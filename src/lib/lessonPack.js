@@ -36,6 +36,7 @@ export function parseLessonRoute() {
       topicId: decodeURIComponent(m[1]),
       mode: params.get('mode') === 'projector' ? 'projector' : 'student',
       trackLevel: ['basic', 'standard', 'pro'].includes(track) ? track : 'standard',
+      isRematch: params.get('rematch') === '1',
     };
   } catch {
     return null;

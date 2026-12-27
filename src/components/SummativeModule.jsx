@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { gradeSummative, levelLabel } from '../lib/grading';
 import { gradeBadgeClass, revealAnswers, saveAttempt, shuffleOptions, useActivityTracker } from '../lib/questUtils';
+import { awardClioElevation, checkRematchAvailable, computeBaseMeters } from '../lib/elevation';
+import { useAntiCheat } from '../hooks/useAntiCheat';
+import AntiCheatToast from './AntiCheatToast';
+import QuestElevationBanner from './QuestElevationBanner';
 
-export default function SummativeModule({ quest, questions, studentId, onBack, onComplete }) {
+export default function SummativeModule({ quest, questions, studentId, clioStudentId = null, onElevationAwarded, onBack, onComplete }) {
   const variants = useMemo(() => {
     const s = new Set(questions.filter((q) => q.stage === 'summative').map((q) => q.variant));
     return [...s].sort((a, b) => a - b);
@@ -18,6 +22,10 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
   const [checked, setChecked] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [isRematch, setIsRematch] = useState(false);
+  const [runId, setRunId] = useState(0);
+  const [elevationResult, setElevationResult] = useState(null);
+  const awardedRunRef = useRef(-1);
 
   const reflectionPrompts = quest.settings?.reflection_prompts || [];
 
@@ -49,6 +57,7 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
   }, [items]);
 
   const getActivity = useActivityTracker(!checked);
+  const antiCheat = useAntiCheat(!checked, runId);
 
   function moveOrder(i, dir) {
     const j = i + dir;
@@ -62,7 +71,8 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
     setBusy(true);
     setError('');
     try {
-      const { durationSec, tabSwitches } = getActivity();
+      const { durationSec } = getActivity();
+      const { tabSwitches, honestyInfo } = antiCheat.getSnapshot();
       const keysMap = await revealAnswers(items.map((q) => q.id));
 
       let s1 = 0, s2 = 0, s3 = 0, s4 = 0;
@@ -110,13 +120,45 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
           ...(reflectionPrompts.length > 0 ? { reflection } : {}),
         },
       });
-      setChecked({ keysMap, s1, s2, s3, s4, total24, grade12, saved });
+      const accuracyPct = Math.round((total24 / 24) * 100);
+      setChecked({ keysMap, s1, s2, s3, s4, total24, accuracyPct, grade12, saved });
       onComplete(saved);
+
+      if (awardedRunRef.current !== runId) {
+        awardedRunRef.current = runId;
+        const questKey = `${quest.id}:summative`;
+        const baseMeters = computeBaseMeters(total24, 24);
+        setElevationResult({ loading: true, awardedMeters: 0, honestyInfo, isRematch, rematchAvailable: false });
+        const res = await awardClioElevation({
+          studentId: clioStudentId,
+          questId: questKey,
+          baseMeters,
+          honestyMultiplier: honestyInfo.multiplier,
+          tabSwitches,
+          isRematch,
+        });
+        if (res.persisted && res.awarded > 0) onElevationAwarded?.(res.awarded);
+        const rematchAvailable = await checkRematchAvailable(clioStudentId, questKey);
+        setElevationResult({ loading: false, awardedMeters: res.awarded, honestyInfo, isRematch, rematchAvailable });
+      }
     } catch (e) {
       setError(e.message || 'Помилка перевірки');
     } finally {
       setBusy(false);
     }
+  }
+
+  function startRematch() {
+    setIsRematch(true);
+    setRunId((r) => r + 1);
+    setElevationResult(null);
+    setB1Ans({});
+    setB2Order(b2?.options || []);
+    setB3Marks({});
+    setB3Fixes({});
+    setB4Ans({});
+    setReflection({});
+    setChecked(null);
   }
 
   return (
@@ -154,6 +196,11 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
           <button onClick={onBack} className="px-4 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold">
             До квесту →
           </button>
+          <QuestElevationBanner
+            elevationResult={elevationResult}
+            accuracyPct={checked.accuracyPct}
+            onRematch={startRematch}
+          />
         </div>
       )}
 
@@ -304,6 +351,7 @@ export default function SummativeModule({ quest, questions, studentId, onBack, o
           </button>
         </div>
       )}
+      <AntiCheatToast message={antiCheat.toastMessage} onDismiss={antiCheat.dismissToast} />
     </div>
   );
 }

@@ -1,13 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { gradeCases, levelLabel, scoreOpenAnswer } from '../lib/grading';
 import { gradeBadgeClass, revealAnswers, saveAttempt, shuffleOptions, useActivityTracker } from '../lib/questUtils';
+import { awardClioElevation, checkRematchAvailable, computeBaseMeters } from '../lib/elevation';
+import { useAntiCheat } from '../hooks/useAntiCheat';
+import AntiCheatToast from './AntiCheatToast';
+import QuestElevationBanner from './QuestElevationBanner';
 
-export default function Track3Module({ quest, questions, studentId, onBack, onComplete }) {
+export default function Track3Module({ quest, questions, studentId, clioStudentId = null, onElevationAwarded, onBack, onComplete }) {
   const [q1Ans, setQ1Ans] = useState({});
   const [q2Ans, setQ2Ans] = useState({}); // текст для відкритого питання АБО origIdx для 2-го тесту
   const [checked, setChecked] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [isRematch, setIsRematch] = useState(false);
+  const [runId, setRunId] = useState(0);
+  const [elevationResult, setElevationResult] = useState(null);
+  const awardedRunRef = useRef(-1);
 
   const items = useMemo(
     () => questions.filter((q) => q.stage === 'practice' && q.module === 'ГР3'),
@@ -26,12 +34,14 @@ export default function Track3Module({ quest, questions, studentId, onBack, onCo
   }, [items]);
 
   const getActivity = useActivityTracker(!checked);
+  const antiCheat = useAntiCheat(!checked, runId);
 
   async function handleCheck() {
     setBusy(true);
     setError('');
     try {
-      const { durationSec, tabSwitches } = getActivity();
+      const { durationSec } = getActivity();
+      const { tabSwitches, honestyInfo } = antiCheat.getSnapshot();
       const keysMap = await revealAnswers(items.map((q) => q.id));
       let totalPts = 0;
       let maxPts = 0;
@@ -68,13 +78,41 @@ export default function Track3Module({ quest, questions, studentId, onBack, onCo
         tabSwitches,
         details: { track: 'ГР3', points: totalPts, max: maxPts, open_answers: q2Ans },
       });
-      setChecked({ keysMap, totalPts, maxPts, finalGrade, perCase, saved });
+      const accuracyPct = Math.round((totalPts / Math.max(1, maxPts)) * 100);
+      setChecked({ keysMap, totalPts, maxPts, accuracyPct, finalGrade, perCase, saved });
       onComplete(saved);
+
+      if (awardedRunRef.current !== runId) {
+        awardedRunRef.current = runId;
+        const questKey = `${quest.id}:gr3`;
+        const baseMeters = computeBaseMeters(totalPts, Math.max(1, maxPts));
+        setElevationResult({ loading: true, awardedMeters: 0, honestyInfo, isRematch, rematchAvailable: false });
+        const res = await awardClioElevation({
+          studentId: clioStudentId,
+          questId: questKey,
+          baseMeters,
+          honestyMultiplier: honestyInfo.multiplier,
+          tabSwitches,
+          isRematch,
+        });
+        if (res.persisted && res.awarded > 0) onElevationAwarded?.(res.awarded);
+        const rematchAvailable = await checkRematchAvailable(clioStudentId, questKey);
+        setElevationResult({ loading: false, awardedMeters: res.awarded, honestyInfo, isRematch, rematchAvailable });
+      }
     } catch (e) {
       setError(e.message || 'Помилка перевірки');
     } finally {
       setBusy(false);
     }
+  }
+
+  function startRematch() {
+    setIsRematch(true);
+    setRunId((r) => r + 1);
+    setElevationResult(null);
+    setQ1Ans({});
+    setQ2Ans({});
+    setChecked(null);
   }
 
   return (
@@ -101,6 +139,11 @@ export default function Track3Module({ quest, questions, studentId, onBack, onCo
           <button onClick={onBack} className="px-4 py-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold">
             До модулів →
           </button>
+          <QuestElevationBanner
+            elevationResult={elevationResult}
+            accuracyPct={checked.accuracyPct}
+            onRematch={startRematch}
+          />
         </div>
       )}
 
@@ -226,6 +269,7 @@ export default function Track3Module({ quest, questions, studentId, onBack, onCo
           </button>
         </div>
       )}
+      <AntiCheatToast message={antiCheat.toastMessage} onDismiss={antiCheat.dismissToast} />
     </div>
   );
 }

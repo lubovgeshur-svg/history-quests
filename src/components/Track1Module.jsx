@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { applyRetryBonus, gradeSingleChoice, levelLabel } from '../lib/grading';
 import { gradeBadgeClass, revealAnswers, saveAttempt, shuffleOptions, useActivityTracker } from '../lib/questUtils';
+import { awardClioElevation, checkRematchAvailable, computeBaseMeters } from '../lib/elevation';
+import { useAntiCheat } from '../hooks/useAntiCheat';
+import AntiCheatToast from './AntiCheatToast';
+import QuestElevationBanner from './QuestElevationBanner';
 
-export default function Track1Module({ quest, questions, studentId, prevBest, onBack, onComplete }) {
+export default function Track1Module({ quest, questions, studentId, clioStudentId = null, onElevationAwarded, prevBest, onBack, onComplete }) {
   const [attemptNum, setAttemptNum] = useState(1);
   const [answers, setAnswers] = useState({});
   const [stepMode, setStepMode] = useState(true);
@@ -10,6 +14,10 @@ export default function Track1Module({ quest, questions, studentId, prevBest, on
   const [checked, setChecked] = useState(null); // { keysMap, correctCount, rawGrade, finalGrade, bonus, saved }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [isRematch, setIsRematch] = useState(false);
+  const [runId, setRunId] = useState(0);
+  const [elevationResult, setElevationResult] = useState(null);
+  const awardedRunRef = useRef(-1);
 
   const items = useMemo(
     () => questions.filter((q) => q.stage === 'practice' && q.module === 'ГР1' && q.variant === attemptNum),
@@ -24,6 +32,7 @@ export default function Track1Module({ quest, questions, studentId, prevBest, on
   }, [items]);
 
   const getActivity = useActivityTracker(!checked);
+  const antiCheat = useAntiCheat(!checked, runId);
   const answeredCount = items.filter((q) => answers[q.id] !== undefined).length;
   const hasAttempt2 = questions.some((q) => q.stage === 'practice' && q.module === 'ГР1' && q.variant === 2);
 
@@ -31,7 +40,8 @@ export default function Track1Module({ quest, questions, studentId, prevBest, on
     setBusy(true);
     setError('');
     try {
-      const { durationSec, tabSwitches } = getActivity();
+      const { durationSec } = getActivity();
+      const { tabSwitches, honestyInfo } = antiCheat.getSnapshot();
       const keysMap = await revealAnswers(items.map((q) => q.id));
       let correctCount = 0;
       items.forEach((q) => {
@@ -56,9 +66,28 @@ export default function Track1Module({ quest, questions, studentId, prevBest, on
         tabSwitches,
         details: { track: 'ГР1', attempt: attemptNum, correct: correctCount, total: items.length, bonus },
       });
-      setChecked({ keysMap, correctCount, rawGrade, finalGrade, bonus, saved });
+      const accuracyPct = Math.round((correctCount / Math.max(1, items.length)) * 100);
+      setChecked({ keysMap, correctCount, accuracyPct, rawGrade, finalGrade, bonus, saved });
       setStepMode(false);
       onComplete(saved);
+
+      if (awardedRunRef.current !== runId) {
+        awardedRunRef.current = runId;
+        const questKey = `${quest.id}:gr1`;
+        const baseMeters = computeBaseMeters(correctCount, items.length);
+        setElevationResult({ loading: true, awardedMeters: 0, honestyInfo, isRematch, rematchAvailable: false });
+        const res = await awardClioElevation({
+          studentId: clioStudentId,
+          questId: questKey,
+          baseMeters,
+          honestyMultiplier: honestyInfo.multiplier,
+          tabSwitches,
+          isRematch,
+        });
+        if (res.persisted && res.awarded > 0) onElevationAwarded?.(res.awarded);
+        const rematchAvailable = await checkRematchAvailable(clioStudentId, questKey);
+        setElevationResult({ loading: false, awardedMeters: res.awarded, honestyInfo, isRematch, rematchAvailable });
+      }
     } catch (e) {
       setError(e.message || 'Не вдалося перевірити відповіді');
     } finally {
@@ -68,6 +97,19 @@ export default function Track1Module({ quest, questions, studentId, prevBest, on
 
   function startAttempt2() {
     setAttemptNum(2);
+    setIsRematch(false);
+    setRunId((r) => r + 1);
+    setElevationResult(null);
+    setAnswers({});
+    setIdx(0);
+    setChecked(null);
+    setStepMode(true);
+  }
+
+  function startRematch() {
+    setIsRematch(true);
+    setRunId((r) => r + 1);
+    setElevationResult(null);
     setAnswers({});
     setIdx(0);
     setChecked(null);
@@ -169,6 +211,11 @@ export default function Track1Module({ quest, questions, studentId, prevBest, on
               До модулів →
             </button>
           </div>
+          <QuestElevationBanner
+            elevationResult={elevationResult}
+            accuracyPct={checked.accuracyPct}
+            onRematch={startRematch}
+          />
         </div>
       )}
 
@@ -211,6 +258,7 @@ export default function Track1Module({ quest, questions, studentId, prevBest, on
           )}
         </>
       )}
+      <AntiCheatToast message={antiCheat.toastMessage} onDismiss={antiCheat.dismissToast} />
     </div>
   );
 }
