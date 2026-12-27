@@ -88,6 +88,34 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // Перевірка актуальності session_version довіреного пристрою: якщо вчитель скинув PIN → автоматичний вихід
+  useEffect(() => {
+    if (!studentSession?.studentId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, error: err } = await supabase
+          .from('clio_students')
+          .select('session_version')
+          .eq('id', studentSession.studentId)
+          .maybeSingle();
+        if (cancelled || err) return;
+        const localVer = Number(studentSession.sessionVersion ?? 1);
+        const dbVer = data ? Number(data.session_version ?? 1) : null;
+        if (!data || dbVer !== localVer) {
+          clearStudentSession();
+          setStudentSession(null);
+          navigateTo('/join');
+        }
+      } catch {
+        // Не викидаємо учня при тимчасовій відсутності мережі
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [studentSession?.studentId, studentSession?.sessionVersion]);
+
   function navigateTo(path) {
     try {
       window.history.pushState({}, '', path);

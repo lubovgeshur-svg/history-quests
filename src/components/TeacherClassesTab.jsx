@@ -72,7 +72,7 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
           .order('sort_order', { ascending: true }),
         supabase
           .from('clio_students')
-          .select('id, class_id, display_name, emoji_pin')
+          .select('id, class_id, display_name, pin_set, pin_locked_until, session_version')
           .in('class_id', ids)
           .order('display_name', { ascending: true }),
         supabase.from('clio_lesson_packs').select('topic_id'),
@@ -374,9 +374,16 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
 
   async function handleResetPin(student) {
     setError('');
+    const nextVersion = Number(student.session_version || 1) + 1;
     const { error: updErr } = await supabase
       .from('clio_students')
-      .update({ emoji_pin: '' })
+      .update({
+        pin_hash: null,
+        pin_set: false,
+        pin_failed_attempts: 0,
+        pin_locked_until: null,
+        session_version: nextVersion,
+      })
       .eq('id', student.id);
 
     if (updErr) {
@@ -386,10 +393,12 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
     setStudentsByClass((prev) => ({
       ...prev,
       [student.class_id]: (prev[student.class_id] || []).map((s) =>
-        s.id === student.id ? { ...s, emoji_pin: '' } : s
+        s.id === student.id
+          ? { ...s, pin_set: false, pin_locked_until: null, session_version: nextVersion }
+          : s
       ),
     }));
-    flashNotice(`PIN для учня ${student.display_name} скинуто — при вході дитина обере 2 нових емодзі.`);
+    flashNotice(`PIN для учня ${student.display_name} скинуто, старі сесії вимкнено — дитина задасть нові 4 цифри.`);
   }
 
   async function handleDeleteStudent(student) {
@@ -719,59 +728,66 @@ export default function TeacherClassesTab({ teacherId, onOpenProjector, onStartL
                     </p>
                   ) : (
                     <div className="divide-y divide-line border border-line rounded-2xl overflow-hidden bg-white">
-                      {students.map((st) => (
-                        <div key={st.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <span className="text-sm font-semibold text-stone-900">{st.display_name}</span>
-                            {st.emoji_pin ? (
-                              <span className="text-base px-2 py-0.5 rounded-lg bg-[#faf6ef] border border-line" title="Емодзі-PIN">
-                                {st.emoji_pin}
-                              </span>
-                            ) : (
-                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
-                                PIN скинуто
-                              </span>
-                            )}
-                          </div>
+                      {students.map((st) => {
+                        const isLocked = st.pin_locked_until && new Date(st.pin_locked_until).getTime() > Date.now();
+                        return (
+                          <div key={st.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold text-stone-900">{st.display_name}</span>
+                              {isLocked ? (
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-semibold">
+                                  🔒 Заблоковано
+                                </span>
+                              ) : st.pin_set ? (
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                                  🔑 PIN задано
+                                </span>
+                              ) : (
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+                                  ⏳ Очікує PIN
+                                </span>
+                              )}
+                            </div>
 
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleResetPin(st)}
-                              className="px-2.5 py-1 rounded-lg bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-700 text-xs font-semibold transition"
-                            >
-                              Скинути PIN
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleResetPin(st)}
+                                className="px-2.5 py-1 rounded-lg bg-[#f5efe6] hover:bg-[#e7e0d4] text-stone-700 text-xs font-semibold transition"
+                              >
+                                🔑 Скинути PIN
+                              </button>
 
-                            {confirmDeleteStudent === st.id ? (
-                              <div className="flex items-center gap-1">
+                              {confirmDeleteStudent === st.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteStudent(st)}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold"
+                                  >
+                                    Видалити
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteStudent(null)}
+                                    className="px-2 py-1 rounded-lg bg-stone-200 text-stone-700 text-xs font-semibold"
+                                  >
+                                    Ні
+                                  </button>
+                                </div>
+                              ) : (
                                 <button
                                   type="button"
-                                  onClick={() => handleDeleteStudent(st)}
-                                  className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold"
+                                  onClick={() => setConfirmDeleteStudent(st.id)}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition"
                                 >
                                   Видалити
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteStudent(null)}
-                                  className="px-2 py-1 rounded-lg bg-stone-200 text-stone-700 text-xs font-semibold"
-                                >
-                                  Ні
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteStudent(st.id)}
-                                className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition"
-                              >
-                                Видалити
-                              </button>
-                            )}
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

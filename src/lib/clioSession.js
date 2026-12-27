@@ -1,17 +1,21 @@
 export const STUDENT_SESSION_KEY = 'clio_student_session';
 
-export const EMOJI_GRID = [
-  '🦊', '🦉', '🦁', '🐼',
-  '⚡', '🔥', '🌟', '🚀',
-  '🛡️', '🧭', '🎨', '🏆',
-];
-
 export const CLIO_SUBJECTS = [
   'Історія України',
   'Всесвітня історія',
   'ДІС',
   'Громадянська освіта',
 ];
+
+/** Хешує 4-значний PIN через Web Crypto API (SHA-256 із сіллю studentId) */
+export async function hashPin(studentId, pin) {
+  const payload = `${String(studentId)}:${String(pin).trim()}`;
+  const data = new TextEncoder().encode(payload);
+  const digest = await window.crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
 
 /** Безпечне читання сесії учня з localStorage */
 export function loadStudentSession() {
@@ -26,7 +30,7 @@ export function loadStudentSession() {
   }
 }
 
-/** Безпечне збереження сесії учня в localStorage */
+/** Безпечне збереження сесії учня в localStorage (з sessionVersion) */
 export function saveStudentSession(session) {
   try {
     window.localStorage.setItem(STUDENT_SESSION_KEY, JSON.stringify(session));

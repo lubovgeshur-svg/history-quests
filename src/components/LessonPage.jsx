@@ -93,20 +93,43 @@ export default function LessonPage({ topicId, mode = 'student', trackLevel = 'st
   async function persistProgress(nextCompleted, nextStats) {
     if (!studentSession?.studentId) return;
     try {
+      // Антисаботаж: зчитуємо наявний запис, щоб повторна гірша спроба не зменшила кращий результат чи elevation_m
+      const { data: existing } = await supabase
+        .from('clio_lesson_progress')
+        .select('*')
+        .eq('student_id', studentSession.studentId)
+        .eq('topic_id', topicId)
+        .maybeSingle();
+
+      const prevStations = Array.isArray(existing?.completed_stations) ? existing.completed_stations : [];
+      const mergedStations = Array.from(new Set([...prevStations, ...nextCompleted])).sort((a, b) => a - b);
+
+      const prevScore = existing?.quiz_score ?? null;
+      const incomingScore = nextStats.quizPct ?? null;
+      const bestScore =
+        prevScore === null && incomingScore === null
+          ? null
+          : Math.max(Number(prevScore ?? 0), Number(incomingScore ?? 0));
+
+      const payload = {
+        class_id: studentSession.classId,
+        student_id: studentSession.studentId,
+        topic_id: topicId,
+        completed_stations: mergedStations,
+        quiz_score: bestScore,
+        reflection: nextStats.reflection ?? existing?.reflection ?? null,
+        badge: nextStats.badge || existing?.badge || null,
+      };
+
+      // Якщо в таблиці є колонка elevation_m — гарантуємо монотонне зростання (антисаботаж)
+      if (existing && Object.prototype.hasOwnProperty.call(existing, 'elevation_m')) {
+        const computedElevation = mergedStations.length * 100 + Number(bestScore ?? 0);
+        payload.elevation_m = Math.max(Number(existing.elevation_m ?? 0), computedElevation);
+      }
+
       await supabase
         .from('clio_lesson_progress')
-        .upsert(
-          {
-            class_id: studentSession.classId,
-            student_id: studentSession.studentId,
-            topic_id: topicId,
-            completed_stations: nextCompleted,
-            quiz_score: nextStats.quizPct,
-            reflection: nextStats.reflection,
-            badge: nextStats.badge || null,
-          },
-          { onConflict: 'student_id,topic_id' }
-        );
+        .upsert(payload, { onConflict: 'student_id,topic_id' });
     } catch {
       // Не блокуємо учня при тимчасовій помилці мережі
     }
