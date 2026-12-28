@@ -142,74 +142,153 @@ function createDuelAudio() {
   };
 }
 
-function drawFortress(ctx, { x, groundY, side, color, bodyColor, recoil, hitFlash, hp, worldId }) {
-  const dir = side === 'left' ? 1 : -1;
-  ctx.save();
-  ctx.translate(x, groundY);
-
-  // Основа бастіону
-  ctx.fillStyle = hitFlash > 0.15 ? 'rgba(255, 255, 255, 0.85)' : bodyColor;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2.5;
-
-  if (worldId === 'cossack') {
-    // Козацька Січ: дерев'яні вежі + частокіл
-    ctx.beginPath();
-    ctx.rect(-48, -96, 96, 96);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-58, -96);
-    ctx.lineTo(0, -138);
-    ctx.lineTo(58, -96);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (worldId === 'antiquity') {
-    // Античний поліс: мармурова цитадель із колонами
-    ctx.fillRect(-52, -104, 104, 104);
-    ctx.strokeRect(-52, -104, 104, 104);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    [-34, -12, 10, 32].forEach((cx) => ctx.fillRect(cx - 5, -92, 10, 80));
-    ctx.beginPath();
-    ctx.moveTo(-58, -104);
-    ctx.lineTo(0, -134);
-    ctx.lineTo(58, -104);
-    ctx.closePath();
-    ctx.fillStyle = bodyColor;
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    // Архів XX ст.: індустріальний сталевий бастіон
-    ctx.fillRect(-50, -102, 100, 102);
-    ctx.strokeRect(-50, -102, 100, 102);
-    ctx.fillRect(-38, -124, 76, 22);
-    ctx.strokeRect(-38, -124, 76, 22);
+const VISUAL_WORLDS = {
+  cossack: {
+    skyTop: '#040917', skyMid: '#0D1B36', skyBot: '#182A4A',
+    hillFar: '#0A1529', hillNear: '#0E1F38', ground: '#08121E',
+    glow: 'rgba(251, 146, 60, 0.14)', ember: 'rgba(251, 146, 60, 0.65)'
+  },
+  archive: {
+    skyTop: '#07080B', skyMid: '#13161E', skyBot: '#1D222D',
+    hillFar: '#0E1016', hillNear: '#151821', ground: '#0A0C10',
+    glow: 'rgba(251, 191, 36, 0.12)', ember: 'rgba(251, 191, 36, 0.55)'
+  },
+  antiquity: {
+    skyTop: '#0B0714', skyMid: '#1B132C', skyBot: '#291D3D',
+    hillFar: '#140E21', hillNear: '#1C142D', ground: '#0E0A17',
+    glow: 'rgba(52, 211, 153, 0.13)', ember: 'rgba(52, 211, 153, 0.55)'
   }
+};
 
-  // Прапор-ядро
-  ctx.fillStyle = color;
+function drawWorldBackdrop(ctx, W, H, groundY, worldKey, ts, embers) {
+  const w = VISUAL_WORLDS[worldKey] || VISUAL_WORLDS.cossack;
+  // 1. Об'ємне небо
+  const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+  sky.addColorStop(0, w.skyTop);
+  sky.addColorStop(0.55, w.skyMid);
+  sky.addColorStop(1, w.skyBot);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // 2. Радіальне сяйво горизонту + тонкі прожектори
+  const glow = ctx.createRadialGradient(W * 0.5, groundY, 20, W * 0.5, groundY, W * 0.55);
+  glow.addColorStop(0, w.glow);
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, groundY);
+
+  // 3. Дальні та ближні силуети пагорбів
+  ctx.fillStyle = w.hillFar;
   ctx.beginPath();
-  ctx.arc(0, -64, 9, 0, Math.PI * 2);
+  ctx.moveTo(0, groundY);
+  ctx.quadraticCurveTo(W * 0.22, groundY - 95, W * 0.48, groundY - 38);
+  ctx.quadraticCurveTo(W * 0.78, groundY - 110, W, groundY - 25);
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
   ctx.fill();
 
-  // Гармата з віддачею
-  ctx.save();
-  ctx.translate(dir * 34 - dir * recoil, -62);
-  ctx.rotate(dir * -0.26);
-  ctx.fillStyle = '#CBD5E1';
-  ctx.fillRect(dir === 1 ? -6 : -34, -8, 40, 16);
-  ctx.fillStyle = color;
-  ctx.fillRect(dir === 1 ? 26 : -34, -10, 10, 20);
-  ctx.restore();
+  ctx.fillStyle = w.hillNear;
+  ctx.beginPath();
+  ctx.moveTo(0, groundY);
+  ctx.quadraticCurveTo(W * 0.3, groundY - 45, W * 0.55, groundY - 12);
+  ctx.quadraticCurveTo(W * 0.82, groundY - 52, W, groundY - 10);
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
+  ctx.fill();
 
-  // Смужка диму при низькому HP
-  if (hp <= 40) {
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+  // 4. Земля + світлова лінія горизонту
+  ctx.fillStyle = w.ground;
+  ctx.fillRect(0, groundY, W, H - groundY);
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke();
+
+  // 5. Живі іскри, що піднімаються вгору
+  ctx.fillStyle = w.ember;
+  for (const e of embers) {
     ctx.beginPath();
-    ctx.arc(dir * -12, -135 - Math.sin(performance.now() * 0.006) * 8, 14, 0, Math.PI * 2);
+    ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+function drawDetailedBastion(ctx, x, groundY, side, accent, recoil, hitFlash, ts) {
+  ctx.save();
+  ctx.translate(x, groundY);
+  const dir = side === 1 ? 1 : -1;
+
+  // Світіння під фортецею
+  const baseGlow = ctx.createRadialGradient(0, 0, 8, 0, 0, 95);
+  baseGlow.addColorStop(0, side === 1 ? 'rgba(16,185,129,0.28)' : 'rgba(245,158,11,0.28)');
+  baseGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = baseGlow;
+  ctx.fillRect(-95, -95, 190, 95);
+
+  // Прапор, що майорить на вітрі
+  const wave = Math.sin(ts * 0.006 + side) * 4;
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -86); ctx.lineTo(0, -124); ctx.stroke();
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.moveTo(0, -122);
+  ctx.quadraticCurveTo(dir * 16, -118 + wave, dir * 32, -112 - wave * 0.5);
+  ctx.lineTo(0, -104);
+  ctx.closePath();
+  ctx.fill();
+
+  // Головний кам'яний бастіон із зубцями (кренеляж — БЕЗ трикутного даху!)
+  const wallGrad = ctx.createLinearGradient(0, -88, 0, 0);
+  wallGrad.addColorStop(0, hitFlash > 0.1 ? '#9F1239' : '#1E293B');
+  wallGrad.addColorStop(1, hitFlash > 0.1 ? '#4C0519' : '#0B1320');
+  ctx.fillStyle = wallGrad;
+  ctx.strokeStyle = hitFlash > 0.1 ? '#FB7185' : accent;
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = hitFlash > 0.1 ? '#F43F5E' : accent;
+  ctx.shadowBlur = 16;
+
+  ctx.beginPath();
+  ctx.moveTo(-58, 0);
+  ctx.lineTo(-52, -74);
+  // Зубці вежі
+  ctx.lineTo(-38, -74); ctx.lineTo(-38, -60);
+  ctx.lineTo(-22, -60); ctx.lineTo(-22, -86);
+  ctx.lineTo(22, -86);  ctx.lineTo(22, -60);
+  ctx.lineTo(38, -60);  ctx.lineTo(38, -74);
+  ctx.lineTo(52, -74);
+  ctx.lineTo(58, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Світлова арка воріт
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = side === 1 ? 'rgba(16,185,129,0.22)' : 'rgba(245,158,11,0.22)';
+  ctx.beginPath();
+  ctx.arc(0, -18, 16, Math.PI, 0);
+  ctx.lineTo(16, 0); ctx.lineTo(-16, 0); ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Енергетичне ядро вежі
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.arc(0, -56, 7 + Math.sin(ts * 0.005) * 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Масивна гармата на бойовій платформі з віддачею
+  ctx.save();
+  ctx.translate(dir * (36 - recoil), -52);
+  ctx.rotate(dir * -0.32);
+  ctx.fillStyle = '#0F172A';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.roundRect(dir === 1 ? -6 : -42, -9, 48, 18, 6);
+  ctx.fill();
+  ctx.stroke();
+  // Дульне кільце
+  ctx.fillStyle = accent;
+  ctx.fillRect(dir === 1 ? 36 : -42, -10, 6, 20);
+  ctx.restore();
 
   ctx.restore();
 }
@@ -657,7 +736,7 @@ export default function BastionDuelGame({
     const isLeft = side === 'left';
     const startX = isLeft ? 128 : g.width - 128;
     const targetX = isLeft ? g.width - 110 : 110;
-    const groundY = g.height - (g.width < 640 ? 185 : 155);
+    const groundY = g.height - (g.width < 640 ? 220 : 185);
 
     if (isLeft) g.leftRecoil = 14;
     else g.rightRecoil = 14;
@@ -841,6 +920,14 @@ export default function BastionDuelGame({
     window.addEventListener('resize', resize);
     if (isSolo) scheduleBotTurn();
 
+    const embers = Array.from({ length: 42 }, () => ({
+      x: Math.random() * g.width,
+      y: Math.random() * g.height,
+      r: 1.1 + Math.random() * 2.2,
+      vy: 14 + Math.random() * 26,
+      vx: (Math.random() - 0.5) * 14,
+    }));
+
     let last = performance.now();
     const tick = (now) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
@@ -855,9 +942,21 @@ export default function BastionDuelGame({
       const w = g.width;
       const h = g.height;
       const isMobile = w < 640;
-      const groundY = h - (isMobile ? 185 : 155);
+      const groundY = h - (isMobile ? 220 : 185);
       const leftX = isMobile ? 64 : 112;
       const rightX = w - (isMobile ? 64 : 112);
+
+      // Оновлення живих іскор фону
+      for (const e of embers) {
+        e.y -= e.vy * dt;
+        e.x += (e.vx + Math.sin(now * 0.001 + e.r * 5) * 8) * dt;
+        if (e.y < -6) {
+          e.y = groundY + 12;
+          e.x = Math.random() * w;
+        }
+        if (e.x < -8) e.x = w + 8;
+        if (e.x > w + 8) e.x = -8;
+      }
 
       // Фізика параболічних снарядів
       for (let i = g.projectiles.length - 1; i >= 0; i -= 1) {
@@ -920,47 +1019,33 @@ export default function BastionDuelGame({
         ctx.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake);
       }
 
-      // Фон
-      const bg = ctx.createLinearGradient(0, 0, 0, h);
-      bg.addColorStop(0, g.world.bgTop);
-      bg.addColorStop(1, g.world.bgBottom);
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
-
-      if (g.world.filmEdges && w >= 640) {
-        ctx.fillStyle = 'rgba(0,0,0,0.38)';
-        ctx.fillRect(0, 0, 26, h);
-        ctx.fillRect(w - 26, 0, 26, h);
-        ctx.fillStyle = 'rgba(245,158,11,0.16)';
-        for (let py = 14; py < h; py += 44) {
-          ctx.fillRect(6, py, 14, 22);
-          ctx.fillRect(w - 20, py, 14, 22);
-        }
-      }
-
-      // Земля / горизонт
-      ctx.fillStyle = g.world.groundColor;
-      ctx.fillRect(0, groundY, w, h - groundY);
-      ctx.strokeStyle = g.world.groundLine;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, groundY);
-      ctx.lineTo(w, groundY);
-      ctx.stroke();
+      // Фон, пагорби, земля та живі іскри (Canvas-еталон)
+      const worldKey = g.world.id === 'archive20' ? 'archive' : g.world.id;
+      drawWorldBackdrop(ctx, w, h, groundY, worldKey, now, embers);
 
       // Енергетичний канат із пульсуючим ядром
       const ropeY = groundY - 58;
-      ctx.strokeStyle = g.world.ropeColor;
-      ctx.globalAlpha = 0.5;
-      ctx.lineWidth = 5;
+      const markerX = leftX + 36 + ((rightX - 36 - (leftX + 36)) * g.ropePos) / 100;
+      ctx.save();
+      ctx.strokeStyle = '#10B981';
+      ctx.shadowColor = '#10B981';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(leftX + 36, ropeY);
+      ctx.lineTo(markerX, ropeY);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#F59E0B';
+      ctx.shadowColor = '#F59E0B';
+      ctx.beginPath();
+      ctx.moveTo(markerX, ropeY);
       ctx.lineTo(rightX - 36, ropeY);
       ctx.stroke();
-      ctx.globalAlpha = 1;
 
-      const markerX = leftX + 36 + ((rightX - 36 - (leftX + 36)) * g.ropePos) / 100;
       const pulseR = 10 + Math.sin(now * 0.008) * 3;
+      ctx.shadowColor = '#FCD34D';
+      ctx.shadowBlur = 18;
       ctx.beginPath();
       ctx.arc(markerX, ropeY, pulseR + 6, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
@@ -969,39 +1054,20 @@ export default function BastionDuelGame({
       ctx.arc(markerX, ropeY, pulseR, 0, Math.PI * 2);
       ctx.fillStyle = '#FCD34D';
       ctx.fill();
+      ctx.restore();
 
-      // 2 деталізовані фортеці
+      // 2 деталізовані кам'яні бастіони з кренеляжем (без трикутних дахів)
       const fortScale = isMobile ? 0.68 : 1;
       ctx.save();
       ctx.translate(leftX, groundY);
       ctx.scale(fortScale, fortScale);
-      drawFortress(ctx, {
-        x: 0,
-        groundY: 0,
-        side: 'left',
-        color: g.world.leftColor,
-        bodyColor: g.world.leftBody,
-        recoil: g.leftRecoil,
-        hitFlash: g.leftFlash,
-        hp: g.leftHp,
-        worldId: g.world.id,
-      });
+      drawDetailedBastion(ctx, 0, 0, 1, '#10B981', g.leftRecoil, g.leftFlash, now);
       ctx.restore();
 
       ctx.save();
       ctx.translate(rightX, groundY);
       ctx.scale(fortScale, fortScale);
-      drawFortress(ctx, {
-        x: 0,
-        groundY: 0,
-        side: 'right',
-        color: g.world.rightColor,
-        bodyColor: g.world.rightBody,
-        recoil: g.rightRecoil,
-        hitFlash: g.rightFlash,
-        hp: g.rightHp,
-        worldId: g.world.id,
-      });
+      drawDetailedBastion(ctx, 0, 0, 2, '#F59E0B', g.rightRecoil, g.rightFlash, now);
       ctx.restore();
 
       // Снаряди (гарматні ядра)
@@ -1132,7 +1198,7 @@ export default function BastionDuelGame({
   if (phase === 'lobby') {
     return (
       <div
-        className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-[#060B18] text-slate-50 flex flex-col font-sans"
+        className="fixed inset-0 z-[100] bg-[#050B1C] overflow-hidden h-dvh w-screen text-slate-50 flex flex-col font-sans"
         role="dialog"
         aria-modal="true"
         aria-label="Дуель Бастіонів"
@@ -1477,7 +1543,7 @@ export default function BastionDuelGame({
 
   return (
     <div
-      className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-[#060B18] text-slate-50 select-none font-sans"
+      className="fixed inset-0 z-[100] bg-[#050B1C] overflow-hidden h-dvh w-screen text-slate-50 select-none font-sans"
       role="dialog"
       aria-modal="true"
       aria-label="Дуель Бастіонів — Арена"
@@ -1620,7 +1686,7 @@ export default function BastionDuelGame({
                     type="button"
                     disabled={hud.leftCooldown}
                     onClick={() => handleSideAnswer('left', idx)}
-                    className="min-h-[48px] px-3 py-2.5 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-45 text-left sm:text-center flex items-center gap-2 text-xs sm:text-sm font-bold text-white transition"
+                    className="min-h-[76px] px-3 py-2.5 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-45 text-left sm:text-center flex items-center gap-2 text-xs sm:text-sm leading-snug whitespace-normal break-words font-bold text-white transition"
                   >
                     <span className="shrink-0 w-6 h-6 rounded-lg bg-sky-500/25 text-sky-200 font-display text-xs font-black flex items-center justify-center">
                       {LEFT_KEYS_LABELS[idx]}
@@ -1648,12 +1714,12 @@ export default function BastionDuelGame({
                       type="button"
                       disabled={hud.leftCooldown}
                       onClick={() => handleSideAnswer('left', idx)}
-                      className="min-h-[54px] px-2.5 py-2 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
+                      className="min-h-[76px] px-2.5 py-2.5 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
                     >
                       <span className="px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-200 font-display text-[10px] font-black">
                         {LEFT_KEYS_LABELS[idx]}
                       </span>
-                      <span className="text-[11px] sm:text-xs font-bold text-white leading-tight line-clamp-2">
+                      <span className="text-xs sm:text-sm leading-snug whitespace-normal break-words font-bold text-white">
                         {opt}
                       </span>
                     </button>
@@ -1676,12 +1742,12 @@ export default function BastionDuelGame({
                       type="button"
                       disabled={hud.rightCooldown}
                       onClick={() => handleSideAnswer('right', idx)}
-                      className="min-h-[54px] px-2.5 py-2 rounded-xl border border-orange-400/45 bg-[#0D1915]/92 hover:bg-orange-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
+                      className="min-h-[76px] px-2.5 py-2.5 rounded-xl border border-orange-400/45 bg-[#0D1915]/92 hover:bg-orange-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
                     >
                       <span className="px-1.5 py-0.5 rounded bg-orange-500/25 text-orange-200 font-display text-[10px] font-black">
                         {RIGHT_KEYS_LABELS[idx]}
                       </span>
-                      <span className="text-[11px] sm:text-xs font-bold text-white leading-tight line-clamp-2">
+                      <span className="text-xs sm:text-sm leading-snug whitespace-normal break-words font-bold text-white">
                         {opt}
                       </span>
                     </button>
