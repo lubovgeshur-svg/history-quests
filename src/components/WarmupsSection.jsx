@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Clock, Crosshair, FileSearch, Monitor, Zap } from 'lucide-react';
+import { ArrowRight, Clock, Crosshair, FileSearch, Link2, Monitor, Zap } from 'lucide-react';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import { fetchDynamicMarkerWarmups } from '../data/markerDetectorPacks';
 import { extractGradeNumber } from '../lib/clioSession';
@@ -56,6 +56,7 @@ export default function WarmupsSection({
         {items.map((w) => {
           const isDetector = w.type === 'marker_detector';
           const isSniper = w.type === 'visual_sniper';
+          const isPairs = w.type === 'logic_pairs';
           const prog = progressByTopic ? progressByTopic[`warmup:${w.id}`] : null;
           const g12 = resolveGrade12(prog);
           const hasScore = g12 !== null;
@@ -74,6 +75,7 @@ export default function WarmupsSection({
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                     {isDetector && <FileSearch size={13} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />}
                     {isSniper && <Crosshair size={13} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />}
+                    {isPairs && <Link2 size={13} strokeWidth={1.75} className="text-sky-600 dark:text-sky-400" />}
                     <span>{w.grade} клас · {w.paragraph}</span>
                   </span>
                   {hasScore && (
@@ -115,7 +117,8 @@ export default function WarmupsSection({
         {items.map((w) => {
           const isDetector = w.type === 'marker_detector';
           const isSniper = w.type === 'visual_sniper';
-          const supportsProjector = isDetector || isSniper;
+          const isPairs = w.type === 'logic_pairs';
+          const supportsProjector = isDetector || isSniper || isPairs;
           return (
             <div
               key={w.id}
@@ -126,6 +129,7 @@ export default function WarmupsSection({
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 font-semibold">
                     {isDetector && <FileSearch size={12} strokeWidth={1.75} />}
                     {isSniper && <Crosshair size={12} strokeWidth={1.75} />}
+                    {isPairs && <Link2 size={12} strokeWidth={1.75} />}
                     <span>{w.grade} клас · {w.paragraph}</span>
                   </span>
                   <span className="text-slate-500 dark:text-slate-400">{w.subject}</span>

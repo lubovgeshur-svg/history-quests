@@ -14,6 +14,7 @@ import { fetchMarkerDetectorPackById } from '../data/markerDetectorPacks';
 import { awardStudentElevation } from '../lib/elevationEngine';
 import MarkerDetectorWarmup from './MarkerDetectorWarmup';
 import VisualSniperWarmup from './VisualSniperWarmup';
+import LogicPairsWarmup from './LogicPairsWarmup';
 
 export default function WarmupViewer({
   warmupId,
@@ -78,7 +79,12 @@ export default function WarmupViewer({
   }, [warmup, studentSession?.studentId, claiming, onElevationAwarded]);
 
   useEffect(() => {
-    if (warmup?.type === 'marker_detector' || warmup?.type === 'visual_sniper' || dynamicPack) return undefined;
+    if (
+      warmup?.type === 'marker_detector' ||
+      warmup?.type === 'visual_sniper' ||
+      warmup?.type === 'logic_pairs' ||
+      dynamicPack
+    ) return undefined;
     const onFsChange = () => {
       try {
         setIsFullscreen(Boolean(document.fullscreenElement));
@@ -107,6 +113,18 @@ export default function WarmupViewer({
   }, [onBack, handleCompleteWarmup, warmup?.type, dynamicPack]);
 
   // Інтерактивні формати розминок (вбудовані або завантажені JSON)
+  if (warmup?.type === 'logic_pairs' && warmup.pack) {
+    return (
+      <LogicPairsWarmup
+        pack={warmup.pack}
+        mode={mode}
+        studentSession={studentSession}
+        onElevationAwarded={onElevationAwarded}
+        onBack={onBack}
+      />
+    );
+  }
+
   if (warmup?.type === 'visual_sniper' && warmup.pack) {
     return (
       <VisualSniperWarmup
@@ -132,6 +150,17 @@ export default function WarmupViewer({
   }
 
   if (dynamicPack) {
+    if (dynamicPack.meta?.type === 'logic_pairs') {
+      return (
+        <LogicPairsWarmup
+          pack={dynamicPack}
+          mode={mode}
+          studentSession={studentSession}
+          onElevationAwarded={onElevationAwarded}
+          onBack={onBack}
+        />
+      );
+    }
     if (dynamicPack.meta?.type === 'visual_sniper') {
       return (
         <VisualSniperWarmup

@@ -140,7 +140,26 @@ export function visualSniperPackToWarmupEntry(pack) {
   };
 }
 
-const DYNAMIC_WARMUP_TYPES = new Set(['marker_detector', 'visual_sniper']);
+/** Перетворює JSON-пакет logic_pairs у запис реєстру розминок */
+export function logicPairsPackToWarmupEntry(pack) {
+  const meta = pack?.meta || {};
+  const rounds = Array.isArray(pack?.rounds) ? pack.rounds : [];
+  const minutes = Number(meta.estimated_minutes) > 0 ? Number(meta.estimated_minutes) : 4;
+  return {
+    id: String(meta.id || ''),
+    type: 'logic_pairs',
+    subject: meta.subject || 'Історія України',
+    grade: Number(meta.grade) || 11,
+    paragraph: 'Логічні пари 4×4',
+    title: meta.title || String(meta.id || 'Логічні пари 4×4'),
+    subtitle: `${rounds.length} раунди на встановлення відповідності`,
+    duration: `${minutes} хв`,
+    exercisesCount: rounds.length,
+    pack,
+  };
+}
+
+const DYNAMIC_WARMUP_TYPES = new Set(['marker_detector', 'visual_sniper', 'logic_pairs']);
 
 /** Завантажує динамічно імпортовані пакети marker_detector та visual_sniper із clio_lesson_packs */
 export async function fetchDynamicMarkerWarmups(grade = null) {
@@ -169,9 +188,13 @@ export async function fetchDynamicMarkerWarmups(grade = null) {
             subject: pack.meta.subject || row.subject,
           },
         };
-        return normalizedPack.meta.type === 'visual_sniper'
-          ? visualSniperPackToWarmupEntry(normalizedPack)
-          : markerPackToWarmupEntry(normalizedPack);
+        if (normalizedPack.meta.type === 'visual_sniper') {
+          return visualSniperPackToWarmupEntry(normalizedPack);
+        }
+        if (normalizedPack.meta.type === 'logic_pairs') {
+          return logicPairsPackToWarmupEntry(normalizedPack);
+        }
+        return markerPackToWarmupEntry(normalizedPack);
       })
       .filter((entry) => entry.id && (targetGrade === null || Number(entry.grade) === targetGrade));
   } catch {

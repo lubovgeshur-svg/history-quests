@@ -59,6 +59,26 @@ export function parseAndValidateLessonPack(rawText) {
     return { ok: true, pack: obj };
   }
 
+  // Підтримка нового типу розминки «Логічні пари 4×4» (type: "logic_pairs")
+  if (obj.meta.type === 'logic_pairs') {
+    if (!Array.isArray(obj.rounds) || obj.rounds.length === 0) {
+      return { ok: false, error: 'Пакет logic_pairs має містити непорожній масив rounds.' };
+    }
+    for (let i = 0; i < obj.rounds.length; i += 1) {
+      const r = obj.rounds[i];
+      if (!r || !Array.isArray(r.pairs) || r.pairs.length < 2) {
+        return { ok: false, error: `У rounds[${i}] потрібно щонайменше 2 пари (pairs).` };
+      }
+      for (let j = 0; j < r.pairs.length; j += 1) {
+        const p = r.pairs[j];
+        if (!p || !String(p.left || '').trim() || !String(p.right || '').trim()) {
+          return { ok: false, error: `У rounds[${i}].pairs[${j}] потрібні непорожні left та right.` };
+        }
+      }
+    }
+    return { ok: true, pack: obj };
+  }
+
   const hasAnyStation =
     obj.warmup ||
     (Array.isArray(obj.flashcards) && obj.flashcards.length > 0) ||

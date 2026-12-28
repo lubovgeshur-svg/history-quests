@@ -451,7 +451,9 @@ export default function TeacherActivitiesTab({
     const topicId = String(pack.meta.id).trim();
     const title = String(pack.meta.title).trim();
     const isInteractiveWarmup =
-      pack.meta.type === 'marker_detector' || pack.meta.type === 'visual_sniper';
+      pack.meta.type === 'marker_detector' ||
+      pack.meta.type === 'visual_sniper' ||
+      pack.meta.type === 'logic_pairs';
 
     setUploadingJson(true);
     try {
@@ -478,7 +480,11 @@ export default function TeacherActivitiesTab({
         setJsonModalMode('lesson');
         setJsonText('');
         const kindLabel =
-          pack.meta.type === 'visual_sniper' ? 'НМТ-Снайпер' : 'НМТ-Детектор';
+          pack.meta.type === 'visual_sniper'
+            ? 'НМТ-Снайпер'
+            : pack.meta.type === 'logic_pairs'
+              ? 'Логічні пари 4×4'
+              : 'НМТ-Детектор';
         flashNotice(`Розминку «${title}» (${kindLabel}) збережено у розділі «Розминки».`);
         return;
       }
@@ -1618,7 +1624,7 @@ export default function TeacherActivitiesTab({
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                   {jsonModalMode === 'warmup'
-                    ? 'Формати marker_detector або visual_sniper: клас (5–11) та предмет беруться автоматично з meta.'
+                    ? 'Формати marker_detector, visual_sniper або logic_pairs: клас (5–11) та предмет беруться автоматично з meta.'
                     : `Клас: ${formatGradeLabel(jsonModalClass.grade) || jsonModalClass.name} (${jsonModalClass.subject})`}
                 </p>
               </div>
@@ -1661,7 +1667,7 @@ export default function TeacherActivitiesTab({
                 }}
                 placeholder={
                   jsonModalMode === 'warmup'
-                    ? '{"meta":{"id":"...","type":"marker_detector" | "visual_sniper","grade":11,"title":"..."},"items":[...]}'
+                    ? '{"meta":{"id":"...","type":"marker_detector" | "visual_sniper" | "logic_pairs","grade":11,"title":"..."},...}'
                     : '{"meta":{"id":"hist6-p1","title":"..."},"warmup":{...},...}'
                 }
                 className={`${inputCls} font-mono text-xs`}
