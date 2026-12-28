@@ -152,7 +152,11 @@ export default function TeacherDashboard({
           </div>
 
           {duelOpen && (
-            <BastionDuelGame mode="projector" onClose={() => setDuelOpen(false)} />
+            <BastionDuelGame
+              mode="projector"
+              teacherId={teacherId}
+              onClose={() => setDuelOpen(false)}
+            />
           )}
 
           {stormOpen && (

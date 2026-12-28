@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Flame,
+  Keyboard,
   Play,
+  Shuffle,
   Swords,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
   X,
@@ -22,8 +26,30 @@ import {
 const GRADE_FILTERS = ['ALL', 5, 6, 7, 8, 9, 10, 11];
 const LEFT_KEYS_LABELS = ['Q', 'W', 'E'];
 const RIGHT_KEYS_LABELS = ['I', 'O', 'P'];
+const GRADES_LIST = [5, 6, 7, 8, 9, 10, 11];
 const GLASS_CARD =
   'bg-[#0D1915]/88 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8)]';
+
+/** Алгоритм Fisher-Yates для чесного випадкового поділу класу */
+function shuffleList(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function splitIntoTwoTeams(students) {
+  const shuffled = shuffleList(students);
+  const left = [];
+  const right = [];
+  shuffled.forEach((st, idx) => {
+    if (idx % 2 === 0) left.push(st);
+    else right.push(st);
+  });
+  return { left, right };
+}
 
 // ===== Процедурний Web Audio API синтезатор =====
 function createDuelAudio() {
@@ -190,6 +216,7 @@ function drawFortress(ctx, { x, groundY, side, color, bodyColor, recoil, hitFlas
 
 export default function BastionDuelGame({
   mode = 'projector',
+  teacherId = null,
   initialPack = null,
   studentSession = null,
   onElevationAwarded,
@@ -209,6 +236,17 @@ export default function BastionDuelGame({
   const [rightName, setRightName] = useState(() => (isSolo ? 'ОЛІМП-БОТ' : 'ОЛІМП · СХІД'));
   const [udlCalm, setUdlCalm] = useState(false);
   const [muted, setMuted] = useState(false);
+
+  // Режим поділу класу та авто-естафета пар (тільки mode="projector")
+  const [projectorFormat, setProjectorFormat] = useState('class'); // 'class' | 'quick'
+  const [rosterGrade, setRosterGrade] = useState(6);
+  const [rosterByGrade, setRosterByGrade] = useState({});
+  const [loadingRoster, setLoadingRoster] = useState(!isSolo);
+  const [absentIds, setAbsentIds] = useState(() => new Set());
+  const [leftTeamRoster, setLeftTeamRoster] = useState([]);
+  const [rightTeamRoster, setRightTeamRoster] = useState([]);
+  const [hasSplitOnce, setHasSplitOnce] = useState(false);
+  const [pairIdx, setPairIdx] = useState(0);
 
   // Реактивний HUD
   const [hud, setHud] = useState({
@@ -301,6 +339,145 @@ export default function BastionDuelGame({
       active = false;
     };
   }, [isSolo, initialPack]);
+
+  // Завантаження реальних класів та учнів із Supabase (БЕЗ pin_hash) для поділу на 2 команди
+  useEffect(() => {
+    if (isSolo) return undefined;
+    let active = true;
+    (async () => {
+      setLoadingRoster(true);
+      try {
+        let uid = teacherId;
+        if (!uid) {
+          const { data: userRes } = await supabase.auth.getUser();
+          uid = userRes?.user?.id || null;
+        }
+        if (!uid) {
+          if (active) setLoadingRoster(false);
+          return;
+        }
+
+        const { data: clsData, error: clsErr } = await supabase
+          .from('clio_classes')
+          .select('id, name, grade, subject')
+          .eq('teacher_id', uid)
+          .order('grade', { ascending: true });
+        if (clsErr || !Array.isArray(clsData) || clsData.length === 0) {
+          if (active) setLoadingRoster(false);
+          return;
+        }
+
+        const classIds = clsData.map((c) => c.id);
+        const classGradeById = {};
+        clsData.forEach((c) => {
+          classGradeById[c.id] = Number(c.grade);
+        });
+
+        const { data: stData, error: stErr } = await supabase
+          .from('clio_students')
+          .select('id, class_id, display_name')
+          .in('class_id', classIds)
+          .order('display_name', { ascending: true });
+
+        if (!active || stErr || !Array.isArray(stData)) {
+          if (active) setLoadingRoster(false);
+          return;
+        }
+
+        const grouped = {};
+        const seenByGrade = {};
+        stData.forEach((st) => {
+          const g = classGradeById[st.class_id];
+          if (!GRADES_LIST.includes(g)) return;
+          if (!grouped[g]) {
+            grouped[g] = [];
+            seenByGrade[g] = new Set();
+          }
+          const norm = String(st.display_name || '').trim().toLowerCase();
+          if (!norm || seenByGrade[g].has(norm)) return;
+          seenByGrade[g].add(norm);
+          grouped[g].push({ id: st.id, display_name: st.display_name });
+        });
+
+        if (!active) return;
+        setRosterByGrade(grouped);
+
+        const firstWithStudents = GRADES_LIST.find((g) => (grouped[g] || []).length > 0);
+        if (firstWithStudents) {
+          setRosterGrade(firstWithStudents);
+          const initSplit = splitIntoTwoTeams(grouped[firstWithStudents]);
+          setLeftTeamRoster(initSplit.left);
+          setRightTeamRoster(initSplit.right);
+          setHasSplitOnce(true);
+        }
+      } catch {
+        // Якщо список не завантажився — учитель завжди може перейти на 1-на-1
+      } finally {
+        if (active) setLoadingRoster(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isSolo, teacherId]);
+
+  const gradeStudents = useMemo(
+    () => rosterByGrade[rosterGrade] || [],
+    [rosterByGrade, rosterGrade]
+  );
+
+  const handleSelectRosterGrade = useCallback(
+    (g) => {
+      setRosterGrade(g);
+      setAbsentIds(new Set());
+      const list = rosterByGrade[g] || [];
+      if (list.length > 0) {
+        const sp = splitIntoTwoTeams(list);
+        setLeftTeamRoster(sp.left);
+        setRightTeamRoster(sp.right);
+        setHasSplitOnce(true);
+      } else {
+        setLeftTeamRoster([]);
+        setRightTeamRoster([]);
+        setHasSplitOnce(false);
+      }
+    },
+    [rosterByGrade]
+  );
+
+  const handleRandomSplit = useCallback(() => {
+    const present = gradeStudents.filter((s) => !absentIds.has(s.id));
+    const sp = splitIntoTwoTeams(present);
+    setLeftTeamRoster(sp.left);
+    setRightTeamRoster(sp.right);
+    setHasSplitOnce(true);
+  }, [gradeStudents, absentIds]);
+
+  const handleToggleAbsent = useCallback((studentId) => {
+    setAbsentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(studentId)) next.delete(studentId);
+      else next.add(studentId);
+      return next;
+    });
+  }, []);
+
+  const activeLeftRoster = useMemo(
+    () => leftTeamRoster.filter((s) => !absentIds.has(s.id)),
+    [leftTeamRoster, absentIds]
+  );
+  const activeRightRoster = useMemo(
+    () => rightTeamRoster.filter((s) => !absentIds.has(s.id)),
+    [rightTeamRoster, absentIds]
+  );
+  const isClassRelayActive =
+    !isSolo && projectorFormat === 'class' && activeLeftRoster.length > 0 && activeRightRoster.length > 0;
+  const currentLeftShooter = isClassRelayActive
+    ? activeLeftRoster[pairIdx % activeLeftRoster.length]
+    : null;
+  const currentRightShooter = isClassRelayActive
+    ? activeRightRoster[pairIdx % activeRightRoster.length]
+    : null;
 
   const filteredPacks = useMemo(() => {
     if (gradeFilter === 'ALL') return packs;
@@ -543,8 +720,11 @@ export default function BastionDuelGame({
           launchCannonball(side, 25, 11, false);
         }
 
-        // Перехід до наступного раунду
+        // Перехід до наступного раунду та авто-естафета наступної пари
         g.roundIdx = (g.roundIdx + 1) % g.rounds.length;
+        if (!isSolo && projectorFormat === 'class') {
+          setPairIdx((p) => p + 1);
+        }
         syncHud();
       } else {
         // Осічка -> перезарядка 1.4 с
@@ -567,7 +747,7 @@ export default function BastionDuelGame({
         schedule(() => syncHud(), 1420);
       }
     },
-    [launchCannonball, schedule, spawnBurst, syncHud]
+    [launchCannonball, schedule, spawnBurst, syncHud, isSolo, projectorFormat]
   );
 
   // Планування пострілу ШІ-бота «Олімп-Бот» у solo-режимі
@@ -630,6 +810,7 @@ export default function BastionDuelGame({
     g.packMeta = activePack.meta || {};
     g.world = activeWorld;
 
+    setPairIdx(0);
     setPhase('playing');
     syncHud();
   }, [activePack, activeWorld, clearTimers, syncHud]);
@@ -980,8 +1161,8 @@ export default function BastionDuelGame({
           </button>
         </header>
 
-        <main className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 py-5 flex flex-col items-center">
-          <div className={`my-auto w-full ${isSolo ? 'max-w-md' : 'max-w-4xl'} rounded-3xl p-5 sm:p-6 space-y-5 ${GLASS_CARD}`}>
+        <main className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col items-center">
+          <div className={`my-auto w-full ${isSolo ? 'max-w-md' : 'max-w-5xl'} rounded-3xl p-5 sm:p-6 space-y-4 ${GLASS_CARD}`}>
             <div className="text-center space-y-1">
               <h1 className="font-display text-2xl sm:text-3xl font-black text-white">
                 {activePack?.meta?.title || 'Артилерія та Канат'}
@@ -989,10 +1170,147 @@ export default function BastionDuelGame({
               <p className="text-xs sm:text-sm text-slate-300">
                 {isSolo
                   ? 'Захисти свою фортецю проти ШІ-бота «Олімп-Бот»'
-                  : 'Q / W / E проти I / O / P — 3 влучання поспіль запускають Супер-Залп'}
+                  : 'Оберіть формат, тему — і натискайте «Почати дуель»'}
               </p>
             </div>
 
+            {/* Крок 1: Перемикач формату для вчителя */}
+            {!isSolo && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProjectorFormat('class')}
+                  className={`py-2.5 px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition ${
+                    projectorFormat === 'class'
+                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/25'
+                  }`}
+                >
+                  <Users size={16} strokeWidth={1.75} />
+                  <span>Весь клас (2 команди)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProjectorFormat('quick')}
+                  className={`py-2.5 px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition ${
+                    projectorFormat === 'quick'
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/25'
+                  }`}
+                >
+                  <Swords size={16} strokeWidth={1.75} />
+                  <span>Швидка дуель 1-на-1 (без списку)</span>
+                </button>
+              </div>
+            )}
+
+            {/* Режим «Весь клас (2 команди)»: вибір класу + випадковий поділ у 2 колонки */}
+            {!isSolo && projectorFormat === 'class' && (
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="duel-grade-select" className="text-xs font-bold text-slate-300">
+                      Клас:
+                    </label>
+                    <select
+                      id="duel-grade-select"
+                      value={rosterGrade}
+                      onChange={(e) => handleSelectRosterGrade(Number(e.target.value))}
+                      className="px-3 py-1.5 rounded-xl bg-slate-900 border border-white/20 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-amber-400"
+                    >
+                      {GRADES_LIST.map((g) => (
+                        <option key={g} value={g}>
+                          {g} клас ({(rosterByGrade[g] || []).length} уч.)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={gradeStudents.length === 0}
+                    onClick={handleRandomSplit}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-display text-xs font-extrabold transition"
+                  >
+                    <Shuffle size={14} strokeWidth={2} />
+                    <span>{hasSplitOnce ? 'Перемішати ще раз' : 'Поділити клас випадково'}</span>
+                  </button>
+                </div>
+
+                {loadingRoster ? (
+                  <div className="py-4 text-center text-xs text-slate-400">
+                    Завантажуємо списки учнів…
+                  </div>
+                ) : gradeStudents.length === 0 ? (
+                  <div className="py-3 text-center text-xs text-slate-400">
+                    У {rosterGrade} класі ще немає завантажених учнів. Додайте їх у «Журналі» або оберіть «Швидка дуель 1-на-1».
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-2.5 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-display font-extrabold text-emerald-300">
+                          <span>СІЧ · ЗАХІД</span>
+                          <span className="font-mono">{activeLeftRoster.length} уч.</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                          {leftTeamRoster.map((st) => {
+                            const isAbsent = absentIds.has(st.id);
+                            return (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => handleToggleAbsent(st.id)}
+                                title={isAbsent ? 'Повернути до команди' : 'Позначити відсутнім'}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                                  isAbsent
+                                    ? 'border-white/10 bg-white/[0.02] text-slate-500 line-through opacity-45'
+                                    : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-100 hover:bg-emerald-500/25'
+                                }`}
+                              >
+                                {st.display_name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-2.5 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-display font-extrabold text-amber-300">
+                          <span>ОЛІМП · СХІД</span>
+                          <span className="font-mono">{activeRightRoster.length} уч.</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                          {rightTeamRoster.map((st) => {
+                            const isAbsent = absentIds.has(st.id);
+                            return (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => handleToggleAbsent(st.id)}
+                                title={isAbsent ? 'Повернути до команди' : 'Позначити відсутнім'}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                                  isAbsent
+                                    ? 'border-white/10 bg-white/[0.02] text-slate-500 line-through opacity-45'
+                                    : 'border-amber-400/35 bg-amber-500/15 text-amber-100 hover:bg-amber-500/25'
+                                }`}
+                              >
+                                {st.display_name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-400 text-center">
+                      Натисніть на ім’я учня, щоб тимчасово позначити його відсутнім сьогодні.
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Крок 2: Тема дуелі */}
             {!isSolo && !initialPack && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1018,9 +1336,9 @@ export default function BastionDuelGame({
                 </div>
 
                 {loadingPacks ? (
-                  <div className="py-6 text-center text-xs text-slate-300">Завантажуємо теми…</div>
+                  <div className="py-5 text-center text-xs text-slate-300">Завантажуємо теми…</div>
                 ) : (
-                  <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                  <div className="max-h-32 overflow-y-auto space-y-1.5 pr-1">
                     {filteredPacks.map((entry) => {
                       const selected = activePack?.meta?.id === entry.topicId;
                       return (
@@ -1028,7 +1346,7 @@ export default function BastionDuelGame({
                           key={entry.topicId}
                           type="button"
                           onClick={() => setSelectedTopicId(entry.topicId)}
-                          className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${
+                          className={`w-full text-left px-3.5 py-2 rounded-xl border transition flex items-center justify-between gap-2 ${
                             selected
                               ? 'border-amber-400 bg-amber-500/15'
                               : 'border-white/10 bg-white/[0.03] hover:border-white/25'
@@ -1049,7 +1367,8 @@ export default function BastionDuelGame({
               </div>
             )}
 
-            {!isSolo && (
+            {/* Назви команд (у режимі швидкої дуелі 1-на-1) */}
+            {!isSolo && projectorFormat === 'quick' && (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-sky-300">Команда ліворуч (Q/W/E)</label>
@@ -1073,27 +1392,22 @@ export default function BastionDuelGame({
             )}
 
             {/* 3 світи */}
-            <div className="space-y-2">
-              <div className="font-display text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                Світ дуелі
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {DUEL_WORLDS.map((wItem) => (
-                  <button
-                    key={wItem.id}
-                    type="button"
-                    onClick={() => setWorldId(wItem.id)}
-                    className={`p-2.5 rounded-xl border text-center space-y-1.5 transition ${
-                      worldId === wItem.id
-                        ? 'border-amber-400 bg-white/15 text-white'
-                        : 'border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/25'
-                    }`}
-                  >
-                    <div className={`h-2.5 rounded-full bg-gradient-to-r ${wItem.swatch}`} />
-                    <div className="text-[11px] font-bold truncate">{wItem.shortLabel}</div>
-                  </button>
-                ))}
-              </div>
+            <div className="grid grid-cols-3 gap-2">
+              {DUEL_WORLDS.map((wItem) => (
+                <button
+                  key={wItem.id}
+                  type="button"
+                  onClick={() => setWorldId(wItem.id)}
+                  className={`p-2 rounded-xl border text-center space-y-1 transition ${
+                    worldId === wItem.id
+                      ? 'border-amber-400 bg-white/15 text-white'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/25'
+                  }`}
+                >
+                  <div className={`h-2 rounded-full bg-gradient-to-r ${wItem.swatch}`} />
+                  <div className="text-[11px] font-bold truncate">{wItem.shortLabel}</div>
+                </button>
+              ))}
             </div>
 
             {isSolo && (
@@ -1127,11 +1441,31 @@ export default function BastionDuelGame({
               type="button"
               disabled={!activePack}
               onClick={startDuel}
-              className="w-full min-h-[50px] rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-display text-base font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 transition"
+              className="w-full min-h-[48px] rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-display text-base font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 transition"
             >
               <Play size={18} strokeWidth={2.2} />
               <span>Почати дуель</span>
             </button>
+
+            {/* 1-рядкова візуальна інструкція для проєктора */}
+            {!isSolo && (
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] sm:text-xs text-slate-300 border-t border-white/10 pt-2.5">
+                <span className="inline-flex items-center gap-1">
+                  <Keyboard size={13} strokeWidth={1.75} className="text-emerald-300" />
+                  <span><strong className="text-emerald-300">СІЧ</strong> (зліва): клік або Q·W·E</span>
+                </span>
+                <span className="text-white/25">|</span>
+                <span className="inline-flex items-center gap-1">
+                  <Keyboard size={13} strokeWidth={1.75} className="text-amber-300" />
+                  <span><strong className="text-amber-300">ОЛІМП</strong> (справа): клік або I·O·P</span>
+                </span>
+                <span className="text-white/25">|</span>
+                <span className="inline-flex items-center gap-1">
+                  <Flame size={13} strokeWidth={1.75} className="text-amber-400" />
+                  <span>3 влучання поспіль = потрійний Супер-Залп</span>
+                </span>
+              </div>
+            )}
           </div>
         </main>
       </div>
@@ -1233,6 +1567,26 @@ export default function BastionDuelGame({
             />
           </div>
         </div>
+
+        {/* Плашка авто-естафети поточної пари стрільців */}
+        {isClassRelayActive && currentLeftShooter && currentRightShooter && (
+          <div className="max-w-3xl mx-auto px-3.5 py-2 rounded-2xl bg-[#0D1915]/90 backdrop-blur-md border border-amber-400/45 flex flex-wrap items-center justify-between gap-2 shadow-lg">
+            <div className="text-xs sm:text-sm font-display font-extrabold text-white flex flex-wrap items-center gap-1.5">
+              <span className="text-slate-300 font-semibold">До пульта:</span>
+              <span className="text-emerald-300">{currentLeftShooter.display_name}</span>
+              <span className="text-amber-400 font-black">vs</span>
+              <span className="text-amber-200">{currentRightShooter.display_name}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPairIdx((p) => p + 1)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/45 text-amber-200 text-xs font-bold transition"
+            >
+              <span>Наступна пара</span>
+              <ArrowRight size={13} strokeWidth={2} />
+            </button>
+          </div>
+        )}
 
         {/* Запитання поточного раунду */}
         {curRound && (
