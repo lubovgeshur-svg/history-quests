@@ -120,7 +120,29 @@ export function markerPackToWarmupEntry(pack) {
   };
 }
 
-/** Завантажує динамічно імпортовані пакети marker_detector із clio_lesson_packs */
+/** Перетворює JSON-пакет visual_sniper у запис реєстру розминок */
+export function visualSniperPackToWarmupEntry(pack) {
+  const meta = pack?.meta || {};
+  const items = Array.isArray(pack?.items) ? pack.items : [];
+  const minutes = Number(meta.estimated_minutes) > 0 ? Number(meta.estimated_minutes) : 4;
+  const limitSec = Number(meta.timeLimitSec) >= 3 ? Math.round(Number(meta.timeLimitSec)) : 10;
+  return {
+    id: String(meta.id || ''),
+    type: 'visual_sniper',
+    subject: meta.subject || 'Історія України',
+    grade: Number(meta.grade) || 11,
+    paragraph: 'НМТ-Снайпер',
+    title: meta.title || String(meta.id || 'НМТ-Снайпер'),
+    subtitle: `${items.length} візуальних завдань по ${limitSec} с`,
+    duration: `${minutes} хв`,
+    exercisesCount: items.length,
+    pack,
+  };
+}
+
+const DYNAMIC_WARMUP_TYPES = new Set(['marker_detector', 'visual_sniper']);
+
+/** Завантажує динамічно імпортовані пакети marker_detector та visual_sniper із clio_lesson_packs */
 export async function fetchDynamicMarkerWarmups(grade = null) {
   try {
     const { data, error } = await supabase
@@ -134,7 +156,7 @@ export async function fetchDynamicMarkerWarmups(grade = null) {
         : null;
 
     return data
-      .filter((row) => row?.pack_json?.meta?.type === 'marker_detector')
+      .filter((row) => DYNAMIC_WARMUP_TYPES.has(row?.pack_json?.meta?.type))
       .map((row) => {
         const pack = row.pack_json;
         const normalizedPack = {
@@ -147,7 +169,9 @@ export async function fetchDynamicMarkerWarmups(grade = null) {
             subject: pack.meta.subject || row.subject,
           },
         };
-        return markerPackToWarmupEntry(normalizedPack);
+        return normalizedPack.meta.type === 'visual_sniper'
+          ? visualSniperPackToWarmupEntry(normalizedPack)
+          : markerPackToWarmupEntry(normalizedPack);
       })
       .filter((entry) => entry.id && (targetGrade === null || Number(entry.grade) === targetGrade));
   } catch {
@@ -155,7 +179,7 @@ export async function fetchDynamicMarkerWarmups(grade = null) {
   }
 }
 
-/** Знаходить пакет marker_detector за id (спершу в Supabase, потім у вбудованих) */
+/** Знаходить пакет marker_detector або visual_sniper за id (спершу в Supabase, потім у вбудованих) */
 export async function fetchMarkerDetectorPackById(id) {
   if (!id) return null;
   const targetId = String(id).trim();
@@ -166,7 +190,7 @@ export async function fetchMarkerDetectorPackById(id) {
       .eq('topic_id', targetId)
       .maybeSingle();
 
-    if (!error && data?.pack_json?.meta?.type === 'marker_detector') {
+    if (!error && DYNAMIC_WARMUP_TYPES.has(data?.pack_json?.meta?.type)) {
       const pack = data.pack_json;
       return {
         ...pack,

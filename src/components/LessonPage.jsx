@@ -17,6 +17,7 @@ import LessonFinish from './lesson/LessonFinish';
 import ProjectorLessonView from './lesson/ProjectorLessonView';
 import SnowOverlay from './lesson/SkinEffects';
 import MarkerDetectorWarmup from './MarkerDetectorWarmup';
+import VisualSniperWarmup from './VisualSniperWarmup';
 
 export default function LessonPage({
   topicId,
@@ -328,6 +329,18 @@ export default function LessonPage({
           </button>
         </div>
       </div>
+    );
+  }
+
+  if (pack?.meta?.type === 'visual_sniper') {
+    return (
+      <VisualSniperWarmup
+        pack={pack}
+        mode={mode}
+        studentSession={studentSession}
+        onElevationAwarded={onElevationAwarded}
+        onBack={onBack}
+      />
     );
   }
 

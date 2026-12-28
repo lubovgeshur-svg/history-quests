@@ -36,6 +36,29 @@ export function parseAndValidateLessonPack(rawText) {
     return { ok: true, pack: obj };
   }
 
+  // Підтримка нового типу розминки «НМТ-Снайпер: Візуал за 10 секунд» (type: "visual_sniper")
+  if (obj.meta.type === 'visual_sniper') {
+    if (!Array.isArray(obj.items) || obj.items.length === 0) {
+      return { ok: false, error: 'Пакет visual_sniper має містити непорожній масив items.' };
+    }
+    for (let i = 0; i < obj.items.length; i += 1) {
+      const it = obj.items[i];
+      if (!it || typeof it !== 'object') {
+        return { ok: false, error: `Елемент items[${i}] має бути об’єктом.` };
+      }
+      if (!String(it.image || it.image_url || '').trim()) {
+        return { ok: false, error: `В items[${i}] відсутнє зображення (image).` };
+      }
+      if (!Array.isArray(it.options) || it.options.length < 2) {
+        return { ok: false, error: `В items[${i}] потрібно щонайменше 2 варіанти відповіді (options).` };
+      }
+      if (typeof it.correct !== 'number' || it.correct < 0 || it.correct >= it.options.length) {
+        return { ok: false, error: `В items[${i}] поле correct має бути індексом від 0 до ${it.options.length - 1}.` };
+      }
+    }
+    return { ok: true, pack: obj };
+  }
+
   const hasAnyStation =
     obj.warmup ||
     (Array.isArray(obj.flashcards) && obj.flashcards.length > 0) ||

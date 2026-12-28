@@ -13,6 +13,7 @@ import { findWarmupById } from '../data/warmupsRegistry';
 import { fetchMarkerDetectorPackById } from '../data/markerDetectorPacks';
 import { awardStudentElevation } from '../lib/elevationEngine';
 import MarkerDetectorWarmup from './MarkerDetectorWarmup';
+import VisualSniperWarmup from './VisualSniperWarmup';
 
 export default function WarmupViewer({
   warmupId,
@@ -77,7 +78,7 @@ export default function WarmupViewer({
   }, [warmup, studentSession?.studentId, claiming, onElevationAwarded]);
 
   useEffect(() => {
-    if (warmup?.type === 'marker_detector' || dynamicPack) return undefined;
+    if (warmup?.type === 'marker_detector' || warmup?.type === 'visual_sniper' || dynamicPack) return undefined;
     const onFsChange = () => {
       try {
         setIsFullscreen(Boolean(document.fullscreenElement));
@@ -105,7 +106,19 @@ export default function WarmupViewer({
     };
   }, [onBack, handleCompleteWarmup, warmup?.type, dynamicPack]);
 
-  // Інтерактивний формат «Детектор маркерних слів» (вбудований або завантажений JSON)
+  // Інтерактивні формати розминок (вбудовані або завантажені JSON)
+  if (warmup?.type === 'visual_sniper' && warmup.pack) {
+    return (
+      <VisualSniperWarmup
+        pack={warmup.pack}
+        mode={mode}
+        studentSession={studentSession}
+        onElevationAwarded={onElevationAwarded}
+        onBack={onBack}
+      />
+    );
+  }
+
   if (warmup?.type === 'marker_detector' && warmup.pack) {
     return (
       <MarkerDetectorWarmup
@@ -119,6 +132,17 @@ export default function WarmupViewer({
   }
 
   if (dynamicPack) {
+    if (dynamicPack.meta?.type === 'visual_sniper') {
+      return (
+        <VisualSniperWarmup
+          pack={dynamicPack}
+          mode={mode}
+          studentSession={studentSession}
+          onElevationAwarded={onElevationAwarded}
+          onBack={onBack}
+        />
+      );
+    }
     return (
       <MarkerDetectorWarmup
         pack={dynamicPack}

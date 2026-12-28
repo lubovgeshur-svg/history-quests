@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ZoomIn } from 'lucide-react';
 
@@ -9,9 +9,25 @@ export default function LessonMedia({
   maxHeight = null,
   alt = '',
   className = '',
+  onLightboxChange = null,
 }) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const onLightboxChangeRef = useRef(onLightboxChange);
+
+  useEffect(() => {
+    onLightboxChangeRef.current = onLightboxChange;
+  }, [onLightboxChange]);
+
+  useEffect(() => {
+    onLightboxChangeRef.current?.(open);
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      onLightboxChangeRef.current?.(false);
+    };
+  }, []);
 
   useEffect(() => {
     setFailed(false);

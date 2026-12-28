@@ -450,7 +450,8 @@ export default function TeacherActivitiesTab({
     const { pack } = validated;
     const topicId = String(pack.meta.id).trim();
     const title = String(pack.meta.title).trim();
-    const isMarkerDetector = pack.meta.type === 'marker_detector';
+    const isInteractiveWarmup =
+      pack.meta.type === 'marker_detector' || pack.meta.type === 'visual_sniper';
 
     setUploadingJson(true);
     try {
@@ -471,12 +472,14 @@ export default function TeacherActivitiesTab({
       setPackTopicIds((prev) => new Set([...prev, topicId]));
       setPackTitleByTopic((prev) => ({ ...prev, [topicId]: title }));
 
-      if (isMarkerDetector) {
+      if (isInteractiveWarmup) {
         setWarmupsRefreshKey((k) => k + 1);
         setJsonModalClass(null);
         setJsonModalMode('lesson');
         setJsonText('');
-        flashNotice(`НМТ-розминку «${title}» збережено у розділі «Розминки».`);
+        const kindLabel =
+          pack.meta.type === 'visual_sniper' ? 'НМТ-Снайпер' : 'НМТ-Детектор';
+        flashNotice(`Розминку «${title}» (${kindLabel}) збережено у розділі «Розминки».`);
         return;
       }
 
@@ -1609,13 +1612,13 @@ export default function TeacherActivitiesTab({
                   />
                   <span>
                     {jsonModalMode === 'warmup'
-                      ? 'Завантажити JSON-розминку (НМТ-Детектор)'
+                      ? 'Завантажити JSON-розминку (НМТ)'
                       : 'Завантажити JSON-урок'}
                   </span>
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                   {jsonModalMode === 'warmup'
-                    ? 'Формат marker_detector: клас (5–11) та предмет беруться автоматично з секції meta.'
+                    ? 'Формати marker_detector або visual_sniper: клас (5–11) та предмет беруться автоматично з meta.'
                     : `Клас: ${formatGradeLabel(jsonModalClass.grade) || jsonModalClass.name} (${jsonModalClass.subject})`}
                 </p>
               </div>
@@ -1658,7 +1661,7 @@ export default function TeacherActivitiesTab({
                 }}
                 placeholder={
                   jsonModalMode === 'warmup'
-                    ? '{"meta":{"id":"...","type":"marker_detector","grade":11,"title":"..."},"items":[...]}'
+                    ? '{"meta":{"id":"...","type":"marker_detector" | "visual_sniper","grade":11,"title":"..."},"items":[...]}'
                     : '{"meta":{"id":"hist6-p1","title":"..."},"warmup":{...},...}'
                 }
                 className={`${inputCls} font-mono text-xs`}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Clock, FileSearch, Monitor, Zap } from 'lucide-react';
+import { ArrowRight, Clock, Crosshair, FileSearch, Monitor, Zap } from 'lucide-react';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import { fetchDynamicMarkerWarmups } from '../data/markerDetectorPacks';
 import { extractGradeNumber } from '../lib/clioSession';
@@ -55,6 +55,7 @@ export default function WarmupsSection({
       <div className="space-y-3">
         {items.map((w) => {
           const isDetector = w.type === 'marker_detector';
+          const isSniper = w.type === 'visual_sniper';
           const prog = progressByTopic ? progressByTopic[`warmup:${w.id}`] : null;
           const g12 = resolveGrade12(prog);
           const hasScore = g12 !== null;
@@ -72,6 +73,7 @@ export default function WarmupsSection({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                     {isDetector && <FileSearch size={13} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />}
+                    {isSniper && <Crosshair size={13} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />}
                     <span>{w.grade} клас · {w.paragraph}</span>
                   </span>
                   {hasScore && (
@@ -112,6 +114,8 @@ export default function WarmupsSection({
       <div className="space-y-2.5">
         {items.map((w) => {
           const isDetector = w.type === 'marker_detector';
+          const isSniper = w.type === 'visual_sniper';
+          const supportsProjector = isDetector || isSniper;
           return (
             <div
               key={w.id}
@@ -121,6 +125,7 @@ export default function WarmupsSection({
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 font-semibold">
                     {isDetector && <FileSearch size={12} strokeWidth={1.75} />}
+                    {isSniper && <Crosshair size={12} strokeWidth={1.75} />}
                     <span>{w.grade} клас · {w.paragraph}</span>
                   </span>
                   <span className="text-slate-500 dark:text-slate-400">{w.subject}</span>
@@ -139,7 +144,7 @@ export default function WarmupsSection({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {isDetector && onOpenWarmupProjector && (
+                {supportsProjector && onOpenWarmupProjector && (
                   <button
                     type="button"
                     onClick={() => onOpenWarmupProjector(w.id)}
