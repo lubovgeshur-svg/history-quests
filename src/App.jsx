@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Compass, LogOut, ShieldCheck } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import AuthPage from './components/AuthPage';
@@ -32,6 +32,7 @@ import { parseLessonRoute } from './lib/lessonPack';
 import { parseLiveRoute } from './lib/liveGame';
 import { parseWarmupMode, parseWarmupRoute } from './data/warmupsRegistry';
 import { parseWorldRoute } from './data/clioWorldZones';
+import { buildTeacherUrl, loadSavedTeacherNav } from './lib/teacherNav';
 
 function isJoinRoute() {
   return window.location.pathname === '/join' || Boolean(getCodeFromUrl());
@@ -68,6 +69,7 @@ function AppContent() {
   const [selectedQuest, setSelectedQuest] = useState(null);
   const [editingQuest, setEditingQuest] = useState(undefined); // undefined = не редагуємо, null = новий, obj = редагуємо
   const [error, setError] = useState('');
+  const returnTeacherUrlRef = useRef('/');
 
   useEffect(() => {
     supabase.auth
@@ -200,6 +202,30 @@ function AppContent() {
     });
   }
 
+  function openFromTeacher(targetPath) {
+    try {
+      if (window.location.pathname === '/') {
+        returnTeacherUrlRef.current = `${window.location.pathname}${window.location.search}`;
+      }
+    } catch {
+      // Ігноруємо
+    }
+    navigateTo(targetPath);
+  }
+
+  function exitToTeacherHome() {
+    if (profile?.role === 'teacher') {
+      const remembered = returnTeacherUrlRef.current;
+      if (remembered && remembered.startsWith('/?')) {
+        navigateTo(remembered);
+        return;
+      }
+      navigateTo(buildTeacherUrl(loadSavedTeacherNav()));
+      return;
+    }
+    navigateTo('/');
+  }
+
   // Повністю публічний гостьовий маршрут /warmup/:id (без авторизації, зокрема для переходу з «ДзвінОК»)
   if (warmupId) {
     return (
@@ -208,7 +234,7 @@ function AppContent() {
         mode={warmupMode}
         studentSession={studentSession}
         onElevationAwarded={handleElevationAwarded}
-        onBack={() => navigateTo('/')}
+        onBack={exitToTeacherHome}
       />
     );
   }
@@ -260,8 +286,8 @@ function AppContent() {
   // Маршрут хоста живої гри: /live/host/:id
   if (liveRoute?.view === 'host') {
     return (
-      <LiveGameErrorBoundary onGoHome={() => navigateTo('/')}>
-        <LiveHostPage sessionId={liveRoute.sessionId} onExit={() => navigateTo('/')} />
+      <LiveGameErrorBoundary onGoHome={exitToTeacherHome}>
+        <LiveHostPage sessionId={liveRoute.sessionId} onExit={exitToTeacherHome} />
       </LiveGameErrorBoundary>
     );
   }
@@ -276,7 +302,7 @@ function AppContent() {
         initialRematch={lessonRoute.isRematch}
         studentSession={studentSession}
         onElevationAwarded={handleElevationAwarded}
-        onBack={() => navigateTo('/')}
+        onBack={exitToTeacherHome}
       />
     );
   }
@@ -471,10 +497,10 @@ function AppContent() {
             onOpenQuest={setSelectedQuest}
             onEditQuest={(q) => setEditingQuest(q)}
             onCreateQuest={() => setEditingQuest(null)}
-            onOpenProjector={(tid) => navigateTo(`/lesson/${encodeURIComponent(tid)}?mode=projector`)}
-            onStartLive={(sid) => navigateTo(`/live/host/${encodeURIComponent(sid)}`)}
-            onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
-            onOpenWarmupProjector={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}?mode=projector`)}
+            onOpenProjector={(tid) => openFromTeacher(`/lesson/${encodeURIComponent(tid)}?mode=projector`)}
+            onStartLive={(sid) => openFromTeacher(`/live/host/${encodeURIComponent(sid)}`)}
+            onOpenWarmup={(id) => openFromTeacher(`/warmup/${encodeURIComponent(id)}`)}
+            onOpenWarmupProjector={(id) => openFromTeacher(`/warmup/${encodeURIComponent(id)}?mode=projector`)}
           />
         ) : (
           <div className="space-y-5">

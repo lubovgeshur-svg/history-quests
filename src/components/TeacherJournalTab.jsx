@@ -127,10 +127,18 @@ function shortDate(iso) {
   }
 }
 
-export default function TeacherJournalTab({ teacherId, quests = [] }) {
+export default function TeacherJournalTab({
+  teacherId,
+  quests = [],
+  globalClass = null,
+  classesRefreshKey = 0,
+}) {
+  const isGloballyControlled = Boolean(globalClass?.id);
   const [classes, setClasses] = useState([]);
-  const [selectedGrade, setSelectedGrade] = useState(() => loadSavedGrade() ?? 6);
-  const [selectedClassId, setSelectedClassId] = useState('ALL');
+  const [selectedGrade, setSelectedGrade] = useState(() =>
+    globalClass?.grade ? Number(globalClass.grade) : (loadSavedGrade() ?? 6)
+  );
+  const [selectedClassId, setSelectedClassId] = useState(() => globalClass?.id || 'ALL');
   const [workFilter, setWorkFilter] = useState('all'); // 'all' | 'lesson' | 'warmup' | 'game'
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -219,7 +227,16 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
     return () => {
       active = false;
     };
-  }, [teacherId]);
+  }, [teacherId, classesRefreshKey]);
+
+  // Синхронізація з глобальним перемикачем класу у верхній панелі кабінету
+  useEffect(() => {
+    if (!globalClass?.id) return;
+    const g = Number(globalClass.grade);
+    if (Number.isFinite(g)) setSelectedGrade(g);
+    setSelectedClassId(globalClass.id);
+    setExpandedStudentId(null);
+  }, [globalClass?.id, globalClass?.grade]);
 
   const gradeClasses = useMemo(
     () => classes.filter((c) => Number(c.grade) === Number(selectedGrade)),
@@ -235,8 +252,12 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
     return map;
   }, [classes]);
 
-  // Скидаємо вибір предмета при зміні паралелі
+  // Скидаємо вибір предмета при зміні паралелі (лише якщо немає глобального класу)
   useEffect(() => {
+    if (globalClass?.id) {
+      setSelectedClassId(globalClass.id);
+      return;
+    }
     if (gradeClasses.length === 1) {
       setSelectedClassId(gradeClasses[0].id);
     } else {
@@ -987,34 +1008,43 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         </div>
       )}
 
-      {/* Перемикач класів 5–11 */}
+      {/* Компактна панель обраного класу (без дубльованого ряду з 7–13 кнопок) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
-          {GRADES.map((g) => {
-            const active = Number(selectedGrade) === g;
-            const hasClass = Boolean(classesByGradeCount[g]);
-            return (
-              <button
-                key={g}
-                type="button"
-                onClick={() => handleSelectGrade(g)}
-                className={`relative px-3.5 py-2 rounded-xl text-sm font-semibold border transition shrink-0 ${
-                  active
-                    ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white shadow-sm'
-                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600'
-                }`}
-              >
-                <span>{g}</span>
-                {hasClass && !active && (
-                  <span
-                    className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {isGloballyControlled ? (
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-50 truncate">
+              {formatGradeLabel(globalClass.grade) || globalClass.name}
+              {globalClass.subject ? ` · ${globalClass.subject}` : ''}
+            </h2>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+            {GRADES.map((g) => {
+              const active = Number(selectedGrade) === g;
+              const hasClass = Boolean(classesByGradeCount[g]);
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => handleSelectGrade(g)}
+                  className={`relative px-3.5 py-2 rounded-xl text-sm font-semibold border transition shrink-0 ${
+                    active
+                      ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white shadow-sm'
+                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600'
+                  }`}
+                >
+                  <span>{g}</span>
+                  {hasClass && !active && (
+                    <span
+                      className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           {singleSelectedClass && (
@@ -1039,8 +1069,8 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         </div>
       </div>
 
-      {/* Якщо у класу кілька предметів */}
-      {gradeClasses.length > 1 && (
+      {/* Якщо у класу кілька предметів (тільки без глобального вибору класу) */}
+      {!isGloballyControlled && gradeClasses.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"

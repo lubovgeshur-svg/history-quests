@@ -36,7 +36,7 @@ function pickSchoolRepresentatives(zoneStudents) {
   return picked;
 }
 
-export default function TeacherWorldProjectorTab({ teacherId }) {
+export default function TeacherWorldProjectorTab({ teacherId, globalClassId = '' }) {
   const stageRef = useRef(null);
   const [teacherClasses, setTeacherClasses] = useState([]);
   const [allClasses, setAllClasses] = useState([]);
@@ -108,6 +108,12 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
   useEffect(() => {
     if (teacherId) loadWorldData();
   }, [teacherId]);
+
+  // Синхронізація з глобальним перемикачем класу у верхній панелі кабінету
+  useEffect(() => {
+    if (!globalClassId) return;
+    setSelectedClassId(globalClassId);
+  }, [globalClassId]);
 
   useEffect(() => {
     function onFsChange() {
@@ -263,7 +269,7 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
                 }`}
               >
-                Карта класу
+                Цей клас
               </button>
               <button
                 type="button"
@@ -313,8 +319,8 @@ export default function TeacherWorldProjectorTab({ teacherId }) {
           </button>
         </div>
 
-        {/* Перемикач класів (режим класу) або фільтр 5–11 (режим школи) */}
-        {scope === 'class' && teacherClasses.length > 0 && (
+        {/* Перемикач класів (лише якщо не передано глобальний клас із шапки) або фільтр 5–11 */}
+        {!globalClassId && scope === 'class' && teacherClasses.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             {teacherClasses.map((cls) => {
               const g = Number(cls.grade) || extractGradeNumber(cls.name) || 0;

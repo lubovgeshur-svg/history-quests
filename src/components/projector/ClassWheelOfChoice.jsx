@@ -108,7 +108,7 @@ function truncateTextToFit(ctx, text, maxWidth) {
   return `${truncated.trim()}…`;
 }
 
-export default function ClassWheelOfChoice({ teacherId }) {
+export default function ClassWheelOfChoice({ teacherId, globalGrade = null, globalClassId = '' }) {
   const stageRef = useRef(null);
   const wheelBoxRef = useRef(null);
   const canvasRef = useRef(null);
@@ -199,6 +199,16 @@ export default function ClassWheelOfChoice({ teacherId }) {
       active = false;
     };
   }, [teacherId]);
+
+  // Синхронізація з глобальним перемикачем класу у верхній панелі кабінету
+  useEffect(() => {
+    if (globalGrade !== null && globalGrade !== undefined && GRADES.includes(Number(globalGrade))) {
+      setSelectedGrade(Number(globalGrade));
+    }
+    if (globalClassId) {
+      setSelectedClassId(globalClassId);
+    }
+  }, [globalGrade, globalClassId]);
 
   const gradeClasses = useMemo(
     () => classes.filter((c) => Number(c.grade) === Number(selectedGrade)),

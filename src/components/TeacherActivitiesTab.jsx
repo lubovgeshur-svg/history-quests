@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   CircleDot,
+  Compass,
   Dices,
   ExternalLink,
   Eye,
@@ -14,7 +15,9 @@ import {
   Lock,
   Monitor,
   MoreHorizontal,
+  Mountain,
   Pencil,
+  Plane,
   Plus,
   QrCode,
   Scale,
@@ -42,14 +45,50 @@ import WarmupsSection from './WarmupsSection';
 const TRACK_LABELS = { basic: 'Базовий', standard: 'Стандарт', pro: 'Профі' };
 
 const SUB_TABS = [
-  { key: 'lessons', label: 'Уроки', Icon: BookOpen },
+  { key: 'topics', label: 'Уроки', Icon: BookOpen },
+  { key: 'quests', label: 'Квести', Icon: Compass },
   { key: 'warmups', label: 'Розминки', Icon: Zap },
   { key: 'games', label: 'Живі ігри', Icon: Gamepad2 },
+];
+
+const ARCADE_GAMES = [
+  {
+    key: 'flight',
+    title: 'Хроно-Політ',
+    desc: 'Швидка реакція на дати та факти у польоті.',
+    Icon: Plane,
+  },
+  {
+    key: 'duel',
+    title: 'Дуель Бастіонів',
+    desc: 'Командний поєдинок 2 сторін на дошці.',
+    Icon: Swords,
+  },
+  {
+    key: 'storm',
+    title: 'Хроно-Шторм',
+    desc: 'Спільна оборона та фінальна хвиля боса.',
+    Icon: Zap,
+  },
+  {
+    key: 'expedition',
+    title: 'Хроно-Експедиція',
+    desc: 'Штурм вершини з трьома маршрутами.',
+    Icon: Mountain,
+  },
 ];
 
 export default function TeacherActivitiesTab({
   teacherId,
   quests = [],
+  subTab: controlledSubTab,
+  onChangeSubTab,
+  externalClasses = null,
+  selectedClassId: controlledClassId,
+  onSelectClassId,
+  onClassesUpdated,
+  onRequestCreateClass,
+  onLaunchArcade,
   onToggleQuest,
   onOpenQuest,
   onEditQuest,
@@ -59,9 +98,14 @@ export default function TeacherActivitiesTab({
   onOpenWarmup,
   onOpenWarmupProjector,
 }) {
-  const [subTab, setSubTab] = useState('lessons'); // 'lessons' | 'warmups' | 'games'
+  const [internalSubTab, setInternalSubTab] = useState('topics');
+  const subTab = controlledSubTab || internalSubTab;
+  const setSubTab = (nextKey) => {
+    if (typeof onChangeSubTab === 'function') onChangeSubTab(nextKey);
+    else setInternalSubTab(nextKey);
+  };
 
-  const [classes, setClasses] = useState([]);
+  const [classes, setClasses] = useState(() => externalClasses || []);
   const [topicsByClass, setTopicsByClass] = useState({});
   const [studentsByClass, setStudentsByClass] = useState({});
   const [packTopicIds, setPackTopicIds] = useState(() => new Set());
@@ -70,7 +114,14 @@ export default function TeacherActivitiesTab({
   const [addingBuiltinId, setAddingBuiltinId] = useState('');
   const [activeSessions, setActiveSessions] = useState([]);
 
-  const [selectedClassId, setSelectedClassId] = useState('');
+  const [internalSelectedClassId, setInternalSelectedClassId] = useState('');
+  const selectedClassId =
+    controlledClassId !== undefined ? controlledClassId : internalSelectedClassId;
+  const setSelectedClassId = (nextId) => {
+    if (typeof onSelectClassId === 'function') onSelectClassId(nextId);
+    else setInternalSelectedClassId(nextId);
+  };
+  const isGloballyControlled = controlledClassId !== undefined;
   const [questFilterScope, setQuestFilterScope] = useState('ALL'); // 'ALL' | 'CLASS'
   const [warmupGradeFilter, setWarmupGradeFilter] = useState('ALL');
   const [warmupsRefreshKey, setWarmupsRefreshKey] = useState(0);
@@ -140,9 +191,11 @@ export default function TeacherActivitiesTab({
       if (clsRes.error) throw clsRes.error;
       const list = clsRes.data || [];
       setClasses(list);
-      setSelectedClassId((prev) =>
-        prev && list.some((c) => c.id === prev) ? prev : list[0]?.id || ''
-      );
+      if (typeof onSelectClassId !== 'function') {
+        setInternalSelectedClassId((prev) =>
+          prev && list.some((c) => c.id === prev) ? prev : list[0]?.id || ''
+        );
+      }
 
       const pSet = new Set();
       const pMap = {};
@@ -218,6 +271,15 @@ export default function TeacherActivitiesTab({
   useEffect(() => {
     if (teacherId) loadAll();
   }, [teacherId]);
+
+  // Синхронізація, коли вчитель створює клас із глобального випадаючого списку
+  useEffect(() => {
+    if (!Array.isArray(externalClasses)) return;
+    setClasses(externalClasses);
+    if (externalClasses.length > 0 && externalClasses.length !== classes.length) {
+      loadAll();
+    }
+  }, [externalClasses?.length]);
 
   useEffect(() => {
     function onKeyDown(e) {
@@ -420,6 +482,7 @@ export default function TeacherActivitiesTab({
       // 4. Миттєво оновлюємо локальний стан без перезавантаження
       const remaining = classes.filter((c) => c.id !== cls.id);
       setClasses(remaining);
+      onClassesUpdated?.(remaining);
       setTopicsByClass((prev) => {
         const next = { ...prev };
         delete next[cls.id];
@@ -763,8 +826,8 @@ export default function TeacherActivitiesTab({
         </div>
       )}
 
-      {/* 3 підвкладки: Уроки | Розминки | Живі ігри */}
-      <div className="inline-flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
+      {/* 4 спокійні підвкладки: Уроки | Квести | Розминки | Живі ігри */}
+      <div className="inline-flex flex-wrap p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
         {SUB_TABS.map(({ key, label, Icon }) => {
           const active = subTab === key;
           return (
@@ -784,15 +847,7 @@ export default function TeacherActivitiesTab({
               <Icon
                 size={15}
                 strokeWidth={1.75}
-                className={
-                  active
-                    ? key === 'warmups'
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : key === 'games'
-                      ? 'text-violet-600 dark:text-violet-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
-                    : ''
-                }
+                className={active ? 'text-emerald-600 dark:text-emerald-400' : ''}
               />
               <span>{label}</span>
             </button>
@@ -800,69 +855,26 @@ export default function TeacherActivitiesTab({
         })}
       </div>
 
-      {/* ПІДВКЛАДКА 1: УРОКИ (класи/теми + класичні квести) */}
-      {subTab === 'lessons' && (
-        <div className="space-y-5">
-          {/* Пігулки класів + "+ Новий клас" */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              {!loading &&
-                classes.map((cls) => {
-                  const label = formatGradeLabel(cls.grade) || cls.name;
-                  const pillText =
-                    gradeCounts[cls.grade] > 1 && cls.subject
-                      ? `${label} · ${shortSubjectTag(cls.subject)}`
-                      : label;
-                  const active = activeClass?.id === cls.id;
-                  return (
-                    <button
-                      key={cls.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedClassId(cls.id);
-                        setOpenMenuTopicId(null);
-                        setEditingCodeClassId(null);
-                        setAddingTopicFor(null);
-                        setConfirmDeleteTopic(null);
-                      }}
-                      className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${
-                        active
-                          ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white shadow-sm'
-                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600'
-                      }`}
-                    >
-                      {pillText}
-                    </button>
-                  );
-                })}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setNewClass({ name: '6 клас', grade: 6, subject: CLIO_SUBJECTS[0] });
-                setCreateClassModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs sm:text-sm font-semibold transition shadow-sm shrink-0"
-            >
-              <Plus size={16} strokeWidth={2} />
-              <span>Новий клас</span>
-            </button>
-          </div>
-
+      {/* ПІДВКЛАДКА 1: УРОКИ (теми обраного в шапці класу) */}
+      {(subTab === 'topics' || subTab === 'lessons') && (
+        <div className="space-y-4">
           {/* Картка обраного класу та його тем */}
           {loading ? (
             <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
-              Завантажуємо класи…
+              Завантажуємо уроки…
             </div>
           ) : !activeClass ? (
             <div className="clio-surface p-8 text-center space-y-3">
               <p className="text-sm text-slate-600 dark:text-slate-300">
-                Поки що немає створених класів. Створіть перший клас, щоб отримати 4-значний код і QR для проєктора.
+                Поки що немає створених класів. Створіть перший клас у меню вгорі праворуч, щоб отримати 4-значний код і QR.
               </p>
               <button
                 type="button"
-                onClick={() => setCreateClassModalOpen(true)}
+                onClick={() =>
+                  typeof onRequestCreateClass === 'function'
+                    ? onRequestCreateClass()
+                    : setCreateClassModalOpen(true)
+                }
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-xs font-semibold transition"
               >
                 <Plus size={15} strokeWidth={2} />
@@ -1357,8 +1369,11 @@ export default function TeacherActivitiesTab({
               </section>
             );
           })()}
+        </div>
+      )}
 
-          {/* Класичні квести */}
+      {/* ПІДВКЛАДКА 2: КВЕСТИ */}
+      {subTab === 'quests' && (
           <section className="clio-surface p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -1456,10 +1471,9 @@ export default function TeacherActivitiesTab({
               </div>
             )}
           </section>
-        </div>
       )}
 
-      {/* ПІДВКЛАДКА 2: РОЗМИНКИ */}
+      {/* ПІДВКЛАДКА 3: РОЗМИНКИ */}
       {subTab === 'warmups' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1517,9 +1531,45 @@ export default function TeacherActivitiesTab({
         </div>
       )}
 
-      {/* ПІДВКЛАДКА 3: ЖИВІ ІГРИ */}
+      {/* ПІДВКЛАДКА 4: ЖИВІ ІГРИ (4 аркадні ігри + командні Live-кімнати) */}
       {subTab === 'games' && (
         <div className="space-y-4">
+          {/* Охайна сітка 4 світлих карток аркад для проєктора */}
+          <section className="space-y-3">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+              Ігри для класу на проєкторі
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {ARCADE_GAMES.map(({ key, title, desc, Icon }) => (
+                <div
+                  key={key}
+                  className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                      <Icon size={18} strokeWidth={1.75} />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                        {title}
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
+                        {desc}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onLaunchArcade?.(key)}
+                    className="w-full px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition"
+                  >
+                    Запустити
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+
           {/* Активні кімнати */}
           {activeSessions.length > 0 && (
             <section className="clio-surface p-5 space-y-3 border-violet-200 dark:border-violet-500/30">
@@ -1559,31 +1609,33 @@ export default function TeacherActivitiesTab({
             </section>
           )}
 
-          {/* Вибір класу для запуску гри */}
+          {/* Вибір теми для командної гри обраного класу */}
           <section className="clio-surface p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
-                Запустити живу гру на проєкторі
+                Жива гра зі смартфонами учнів
               </h2>
-              <div className="flex flex-wrap gap-1.5">
-                {classes.map((cls) => {
-                  const active = activeClass?.id === cls.id;
-                  return (
-                    <button
-                      key={cls.id}
-                      type="button"
-                      onClick={() => setSelectedClassId(cls.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                        active
-                          ? 'bg-violet-600 dark:bg-violet-500 border-violet-600 dark:border-violet-500 text-white'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {formatGradeLabel(cls.grade) || cls.name}
-                    </button>
-                  );
-                })}
-              </div>
+              {!isGloballyControlled && (
+                <div className="flex flex-wrap gap-1.5">
+                  {classes.map((cls) => {
+                    const active = activeClass?.id === cls.id;
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() => setSelectedClassId(cls.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                          active
+                            ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {formatGradeLabel(cls.grade) || cls.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {!activeClass ? (
