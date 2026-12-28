@@ -1,0 +1,1343 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Flame,
+  Play,
+  Swords,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { calculateGrade12, resolveGrade12 } from '../lib/grading';
+import { awardStudentElevation } from '../lib/elevationEngine';
+import OlympicCeremony from './OlympicCeremony';
+import {
+  buildDuelCeremonyData,
+  buildDuelRounds,
+  DUEL_WORLDS,
+  fetchDuelPacksForGrade,
+} from '../utils/duelAdapter';
+
+const GRADE_FILTERS = ['ALL', 5, 6, 7, 8, 9, 10, 11];
+const LEFT_KEYS_LABELS = ['Q', 'W', 'E'];
+const RIGHT_KEYS_LABELS = ['I', 'O', 'P'];
+const GLASS_CARD =
+  'bg-[#0D1915]/88 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8)]';
+
+// ===== Процедурний Web Audio API синтезатор =====
+function createDuelAudio() {
+  let ctx = null;
+  let muted = false;
+
+  const ensureCtx = () => {
+    if (muted || typeof window === 'undefined') return null;
+    try {
+      if (!ctx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        ctx = new Ctx();
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    } catch {
+      return null;
+    }
+  };
+
+  const tone = (c, freq, endFreq, type, dur, peak, offset = 0) => {
+    const t = c.currentTime + offset;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g);
+    g.connect(c.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  };
+
+  return {
+    unlock: () => { ensureCtx(); },
+    setMuted: (m) => { muted = Boolean(m); },
+    cannon: () => {
+      const c = ensureCtx();
+      if (!c) return;
+      try {
+        tone(c, 165, 42, 'sawtooth', 0.24, 0.14);
+        tone(c, 92, 32, 'triangle', 0.28, 0.16);
+      } catch {}
+    },
+    explosion: (isSuper = false) => {
+      const c = ensureCtx();
+      if (!c) return;
+      try {
+        const dur = isSuper ? 0.5 : 0.34;
+        const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < ch.length; i += 1) ch[i] = Math.random() * 2 - 1;
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        const f = c.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.setValueAtTime(isSuper ? 1200 : 750, c.currentTime);
+        f.frequency.exponentialRampToValueAtTime(120, c.currentTime + dur);
+        const g = c.createGain();
+        g.gain.setValueAtTime(isSuper ? 0.2 : 0.13, c.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur);
+        src.connect(f);
+        f.connect(g);
+        g.connect(c.destination);
+        src.start();
+        tone(c, 110, 35, 'triangle', dur, isSuper ? 0.18 : 0.12);
+      } catch {}
+    },
+    misfire: () => {
+      const c = ensureCtx();
+      if (!c) return;
+      try {
+        tone(c, 220, 120, 'square', 0.14, 0.055);
+        tone(c, 130, 75, 'sawtooth', 0.22, 0.06, 0.09);
+      } catch {}
+    },
+    victory: () => {
+      const c = ensureCtx();
+      if (!c) return;
+      try {
+        [392, 523.25, 659.25, 783.99].forEach((f, i) => {
+          tone(c, f, null, 'triangle', i === 3 ? 0.8 : 0.18, 0.11, i * 0.13);
+        });
+      } catch {}
+    },
+  };
+}
+
+function drawFortress(ctx, { x, groundY, side, color, bodyColor, recoil, hitFlash, hp, worldId }) {
+  const dir = side === 'left' ? 1 : -1;
+  ctx.save();
+  ctx.translate(x, groundY);
+
+  // Основа бастіону
+  ctx.fillStyle = hitFlash > 0.15 ? 'rgba(255, 255, 255, 0.85)' : bodyColor;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+
+  if (worldId === 'cossack') {
+    // Козацька Січ: дерев'яні вежі + частокіл
+    ctx.beginPath();
+    ctx.rect(-48, -96, 96, 96);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-58, -96);
+    ctx.lineTo(0, -138);
+    ctx.lineTo(58, -96);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (worldId === 'antiquity') {
+    // Античний поліс: мармурова цитадель із колонами
+    ctx.fillRect(-52, -104, 104, 104);
+    ctx.strokeRect(-52, -104, 104, 104);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    [-34, -12, 10, 32].forEach((cx) => ctx.fillRect(cx - 5, -92, 10, 80));
+    ctx.beginPath();
+    ctx.moveTo(-58, -104);
+    ctx.lineTo(0, -134);
+    ctx.lineTo(58, -104);
+    ctx.closePath();
+    ctx.fillStyle = bodyColor;
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Архів XX ст.: індустріальний сталевий бастіон
+    ctx.fillRect(-50, -102, 100, 102);
+    ctx.strokeRect(-50, -102, 100, 102);
+    ctx.fillRect(-38, -124, 76, 22);
+    ctx.strokeRect(-38, -124, 76, 22);
+  }
+
+  // Прапор-ядро
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(0, -64, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Гармата з віддачею
+  ctx.save();
+  ctx.translate(dir * 34 - dir * recoil, -62);
+  ctx.rotate(dir * -0.26);
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillRect(dir === 1 ? -6 : -34, -8, 40, 16);
+  ctx.fillStyle = color;
+  ctx.fillRect(dir === 1 ? 26 : -34, -10, 10, 20);
+  ctx.restore();
+
+  // Смужка диму при низькому HP
+  if (hp <= 40) {
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.beginPath();
+    ctx.arc(dir * -12, -135 - Math.sin(performance.now() * 0.006) * 8, 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+export default function BastionDuelGame({
+  mode = 'projector',
+  initialPack = null,
+  studentSession = null,
+  onElevationAwarded,
+  onClose,
+}) {
+  const isSolo = mode === 'solo';
+
+  const [phase, setPhase] = useState('lobby'); // 'lobby' | 'playing' | 'ceremony'
+  const [packs, setPacks] = useState([]);
+  const [loadingPacks, setLoadingPacks] = useState(!isSolo && !initialPack);
+  const [gradeFilter, setGradeFilter] = useState('ALL');
+  const [selectedTopicId, setSelectedTopicId] = useState(() => initialPack?.meta?.id || '');
+  const [worldId, setWorldId] = useState('cossack');
+  const [leftName, setLeftName] = useState(() =>
+    isSolo ? (studentSession?.displayName || 'МОЯ ФОРТЕЦЯ') : 'СІЧ · ЗАХІД'
+  );
+  const [rightName, setRightName] = useState(() => (isSolo ? 'ОЛІМП-БОТ' : 'ОЛІМП · СХІД'));
+  const [udlCalm, setUdlCalm] = useState(false);
+  const [muted, setMuted] = useState(false);
+
+  // Реактивний HUD
+  const [hud, setHud] = useState({
+    leftHp: 100,
+    rightHp: 100,
+    ropePos: 50,
+    roundIdx: 0,
+    round: null,
+    leftStreak: 0,
+    rightStreak: 0,
+    leftCooldown: false,
+    rightCooldown: false,
+  });
+
+  const [ceremonyData, setCeremonyData] = useState(null);
+
+  const canvasRef = useRef(null);
+  const audioRef = useRef(null);
+  const rafRef = useRef(null);
+  const timersRef = useRef([]);
+  const botTimerRef = useRef(null);
+  const savedRef = useRef(false);
+
+  if (!audioRef.current) audioRef.current = createDuelAudio();
+
+  const gameRef = useRef({
+    running: false,
+    ending: false,
+    width: 800,
+    height: 600,
+    world: DUEL_WORLDS[0],
+    rounds: [],
+    roundIdx: 0,
+    leftHp: 100,
+    rightHp: 100,
+    ropePos: 50,
+    leftRecoil: 0,
+    rightRecoil: 0,
+    leftFlash: 0,
+    rightFlash: 0,
+    leftCooldownUntil: 0,
+    rightCooldownUntil: 0,
+    leftStats: { hits: 0, shots: 0, streak: 0, maxStreak: 0 },
+    rightStats: { hits: 0, shots: 0, streak: 0, maxStreak: 0 },
+    misfireRound: null,
+    strongestRound: null,
+    projectiles: [],
+    particles: [],
+    floats: [],
+    shake: 0,
+    packMeta: null,
+  });
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+    if (botTimerRef.current !== null) {
+      window.clearTimeout(botTimerRef.current);
+      botTimerRef.current = null;
+    }
+  }, []);
+
+  const schedule = useCallback((fn, ms) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timersRef.current.push(id);
+    return id;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+      clearTimers();
+    };
+  }, [clearTimers]);
+
+  useEffect(() => {
+    if (isSolo || initialPack) return undefined;
+    let active = true;
+    setLoadingPacks(true);
+    fetchDuelPacksForGrade(null).then((list) => {
+      if (!active) return;
+      setPacks(list);
+      if (list.length > 0) setSelectedTopicId((prev) => prev || list[0].topicId);
+      setLoadingPacks(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSolo, initialPack]);
+
+  const filteredPacks = useMemo(() => {
+    if (gradeFilter === 'ALL') return packs;
+    return packs.filter((p) => Number(p.grade) === Number(gradeFilter));
+  }, [packs, gradeFilter]);
+
+  const activePack = useMemo(() => {
+    if (initialPack) return initialPack;
+    const found = packs.find((p) => p.topicId === selectedTopicId) || filteredPacks[0] || packs[0];
+    return found?.pack || null;
+  }, [initialPack, packs, selectedTopicId, filteredPacks]);
+
+  const activeWorld = useMemo(
+    () => DUEL_WORLDS.find((w) => w.id === worldId) || DUEL_WORLDS[0],
+    [worldId]
+  );
+
+  useEffect(() => {
+    gameRef.current.world = activeWorld;
+  }, [activeWorld]);
+
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      audioRef.current?.setMuted(next);
+      return next;
+    });
+  }, []);
+
+  const syncHud = useCallback(() => {
+    const g = gameRef.current;
+    const now = Date.now();
+    setHud({
+      leftHp: Math.max(0, Math.round(g.leftHp)),
+      rightHp: Math.max(0, Math.round(g.rightHp)),
+      ropePos: Math.max(0, Math.min(100, g.ropePos)),
+      roundIdx: g.roundIdx,
+      round: g.rounds[g.roundIdx % Math.max(1, g.rounds.length)] || null,
+      leftStreak: g.leftStats.streak,
+      rightStreak: g.rightStats.streak,
+      leftCooldown: now < g.leftCooldownUntil,
+      rightCooldown: now < g.rightCooldownUntil,
+    });
+  }, []);
+
+  const spawnBurst = useCallback((x, y, color, count = 26) => {
+    const g = gameRef.current;
+    for (let i = 0; i < count; i += 1) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+      const spd = 70 + Math.random() * 240;
+      g.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 70,
+        life: 0.45 + Math.random() * 0.45,
+        size: 2.2 + Math.random() * 4.2,
+        color: i % 3 === 0 ? '#FDE68A' : color,
+      });
+    }
+  }, []);
+
+  // Завершення дуелі -> 1s вибух перемоги -> <OlympicCeremony />
+  const concludeDuel = useCallback(
+    async (winnerSide) => {
+      const g = gameRef.current;
+      if (g.ending) return;
+      g.ending = true;
+      if (botTimerRef.current !== null) {
+        window.clearTimeout(botTimerRef.current);
+        botTimerRef.current = null;
+      }
+
+      audioRef.current?.victory();
+      const targetX = winnerSide === 'left' ? g.width - 110 : 110;
+      spawnBurst(targetX, g.height - 150, '#F59E0B', 60);
+      g.shake = 22;
+
+      const leftWon = winnerSide === 'left';
+      const grade12 = calculateGrade12(
+        g.leftStats.hits,
+        Math.max(1, g.leftStats.shots)
+      );
+      let elevationEarned = Math.round(g.leftStats.hits * 25 + (leftWon ? 80 : 20));
+
+      if (isSolo && studentSession?.studentId && !savedRef.current) {
+        savedRef.current = true;
+        const rawPackId = String(g.packMeta?.id || 'bastionduel');
+        const topicKey = `warmup:duel-${rawPackId}`;
+        const pct = g.leftStats.shots > 0 ? Math.round((g.leftStats.hits / g.leftStats.shots) * 100) : 0;
+
+        try {
+          const { data: existing } = await supabase
+            .from('clio_lesson_progress')
+            .select('*')
+            .eq('student_id', studentSession.studentId)
+            .eq('topic_id', topicKey)
+            .maybeSingle();
+
+          const bestScore = existing?.quiz_score != null ? Math.max(Number(existing.quiz_score), pct) : pct;
+          const prevG12 = resolveGrade12(existing);
+          const bestG12 = prevG12 != null ? Math.max(Number(prevG12), grade12) : grade12;
+
+          const basePayload = {
+            class_id: studentSession.classId,
+            student_id: studentSession.studentId,
+            topic_id: topicKey,
+            completed_stations: [1],
+            quiz_score: bestScore,
+            badge: 'Дуель Бастіонів',
+          };
+          const extPayload = { ...basePayload, grade_12: bestG12 };
+          const { error: uErr } = await supabase
+            .from('clio_lesson_progress')
+            .upsert(extPayload, { onConflict: 'student_id,topic_id' });
+          if (uErr) {
+            await supabase
+              .from('clio_lesson_progress')
+              .upsert(basePayload, { onConflict: 'student_id,topic_id' });
+          }
+        } catch {
+          // Не блокуємо показ результатів
+        }
+
+        try {
+          const res = await awardStudentElevation({
+            studentId: studentSession.studentId,
+            activityType: 'game',
+            sourceId: `duel:${rawPackId}`,
+            sourceTitle: `Дуель Бастіонів: ${g.packMeta?.title || rawPackId}`,
+            grade12,
+            honestyStatus: 'clean',
+          });
+          if (res?.awardedDelta > 0) elevationEarned = res.awardedDelta;
+          if (res?.persisted && (res.awardedDelta > 0 || res.newElevation > 0)) {
+            onElevationAwarded?.({
+              delta: res.awardedDelta,
+              newElevation: res.newElevation,
+              newStreak: res.newStreak,
+            });
+          }
+        } catch {
+          // Ігноруємо помилку висоти
+        }
+      }
+
+      schedule(() => {
+        g.running = false;
+        if (rafRef.current !== null) {
+          window.cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        const data = buildDuelCeremonyData({
+          mode: isSolo ? 'solo' : 'projector',
+          packMeta: g.packMeta,
+          worldId,
+          leftName,
+          rightName,
+          winner: winnerSide,
+          leftStats: { ...g.leftStats, hp: Math.max(0, Math.round(g.leftHp)) },
+          rightStats: { ...g.rightStats, hp: Math.max(0, Math.round(g.rightHp)) },
+          misfireRound: g.misfireRound,
+          strongestRound: g.strongestRound,
+          grade12,
+          elevationEarned,
+        });
+        setCeremonyData(data);
+        setPhase('ceremony');
+      }, 1000);
+    },
+    [spawnBurst, isSolo, studentSession, onElevationAwarded, schedule, worldId, leftName, rightName]
+  );
+
+  // Запуск снаряда (звичайного або 3-серійного Супер-Залпу)
+  const launchCannonball = useCallback((side, damage, ropeShift, isSuper) => {
+    const g = gameRef.current;
+    const isLeft = side === 'left';
+    const startX = isLeft ? 128 : g.width - 128;
+    const targetX = isLeft ? g.width - 110 : 110;
+    const groundY = g.height - (g.width < 640 ? 185 : 155);
+
+    if (isLeft) g.leftRecoil = 14;
+    else g.rightRecoil = 14;
+
+    audioRef.current?.cannon();
+
+    g.projectiles.push({
+      side,
+      startX,
+      targetX,
+      startY: groundY - 70,
+      targetY: groundY - 68,
+      progress: 0,
+      speed: isSuper ? 2.1 : 1.75,
+      damage,
+      ropeShift,
+      isSuper,
+    });
+  }, []);
+
+  // Обробка відповіді сторони ('left' | 'right')
+  const handleSideAnswer = useCallback(
+    (side, optionIdx) => {
+      const g = gameRef.current;
+      if (!g.running || g.ending) return;
+      const now = Date.now();
+      const cooldownUntil = side === 'left' ? g.leftCooldownUntil : g.rightCooldownUntil;
+      if (now < cooldownUntil) return;
+
+      const round = g.rounds[g.roundIdx % g.rounds.length];
+      if (!round || optionIdx < 0 || optionIdx >= round.options.length) return;
+
+      audioRef.current?.unlock();
+      const stats = side === 'left' ? g.leftStats : g.rightStats;
+      stats.shots += 1;
+
+      const isCorrect = optionIdx === round.correctIdx;
+
+      if (isCorrect) {
+        stats.hits += 1;
+        stats.streak += 1;
+        stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
+        g.strongestRound = g.strongestRound || round;
+
+        const isSuper = stats.streak >= 3;
+        if (isSuper) {
+          stats.streak = 0;
+          // 3-серійний «Супер-Залп» (3 ядра поспіль!)
+          g.floats.push({
+            x: side === 'left' ? 150 : g.width - 150,
+            y: g.height - 270,
+            text: 'СУПЕР-ЗАЛП!',
+            color: '#FCD34D',
+            life: 1.2,
+          });
+          launchCannonball(side, 12, 5, true);
+          schedule(() => { if (g.running && !g.ending) launchCannonball(side, 12, 5, true); }, 170);
+          schedule(() => { if (g.running && !g.ending) launchCannonball(side, 12, 6, true); }, 340);
+        } else {
+          launchCannonball(side, 25, 11, false);
+        }
+
+        // Перехід до наступного раунду
+        g.roundIdx = (g.roundIdx + 1) % g.rounds.length;
+        syncHud();
+      } else {
+        // Осічка -> перезарядка 1.4 с
+        stats.streak = 0;
+        g.misfireRound = round;
+        audioRef.current?.misfire();
+        const fx = side === 'left' ? 115 : g.width - 115;
+        spawnBurst(fx, g.height - 220, '#94A3B8', 16);
+        g.floats.push({
+          x: fx,
+          y: g.height - 255,
+          text: 'ОСІЧКА!',
+          color: '#FDA4AF',
+          life: 1.0,
+        });
+
+        if (side === 'left') g.leftCooldownUntil = now + 1400;
+        else g.rightCooldownUntil = now + 1400;
+        syncHud();
+        schedule(() => syncHud(), 1420);
+      }
+    },
+    [launchCannonball, schedule, spawnBurst, syncHud]
+  );
+
+  // Планування пострілу ШІ-бота «Олімп-Бот» у solo-режимі
+  const scheduleBotTurn = useCallback(() => {
+    if (!isSolo) return;
+    if (botTimerRef.current !== null) window.clearTimeout(botTimerRef.current);
+
+    const delayMs = udlCalm
+      ? 9000 + Math.random() * 3000
+      : 5500 + Math.random() * 2000;
+
+    botTimerRef.current = window.setTimeout(() => {
+      const g = gameRef.current;
+      if (!g.running || g.ending) return;
+      const round = g.rounds[g.roundIdx % g.rounds.length];
+      if (round) {
+        const hitChance = udlCalm ? 0.45 : 0.65;
+        const willHit = Math.random() < hitChance;
+        const chosenIdx = willHit
+          ? round.correctIdx
+          : round.options.findIndex((_, idx) => idx !== round.correctIdx);
+        handleSideAnswer('right', chosenIdx >= 0 ? chosenIdx : 0);
+      }
+      scheduleBotTurn();
+    }, delayMs);
+  }, [isSolo, udlCalm, handleSideAnswer]);
+
+  // Старт дуелі
+  const startDuel = useCallback(() => {
+    if (!activePack) return;
+    const rounds = buildDuelRounds(activePack);
+    if (rounds.length === 0) return;
+
+    audioRef.current?.unlock();
+    clearTimers();
+    savedRef.current = false;
+
+    const g = gameRef.current;
+    g.rounds = rounds;
+    g.roundIdx = 0;
+    g.leftHp = 100;
+    g.rightHp = 100;
+    g.ropePos = 50;
+    g.leftRecoil = 0;
+    g.rightRecoil = 0;
+    g.leftFlash = 0;
+    g.rightFlash = 0;
+    g.leftCooldownUntil = 0;
+    g.rightCooldownUntil = 0;
+    g.leftStats = { hits: 0, shots: 0, streak: 0, maxStreak: 0 };
+    g.rightStats = { hits: 0, shots: 0, streak: 0, maxStreak: 0 };
+    g.misfireRound = null;
+    g.strongestRound = null;
+    g.projectiles = [];
+    g.particles = [];
+    g.floats = [];
+    g.shake = 0;
+    g.ending = false;
+    g.running = true;
+    g.packMeta = activePack.meta || {};
+    g.world = activeWorld;
+
+    setPhase('playing');
+    syncHud();
+  }, [activePack, activeWorld, clearTimers, syncHud]);
+
+  // Ігровий цикл 60 FPS Canvas
+  useEffect(() => {
+    if (phase !== 'playing') return undefined;
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+
+    const g = gameRef.current;
+    const resize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      g.width = w;
+      g.height = h;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+    if (isSolo) scheduleBotTurn();
+
+    let last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now;
+
+      g.leftRecoil = Math.max(0, g.leftRecoil - dt * 45);
+      g.rightRecoil = Math.max(0, g.rightRecoil - dt * 45);
+      g.leftFlash = Math.max(0, g.leftFlash - dt * 3.5);
+      g.rightFlash = Math.max(0, g.rightFlash - dt * 3.5);
+      g.shake = Math.max(0, g.shake - dt * 40);
+
+      const w = g.width;
+      const h = g.height;
+      const isMobile = w < 640;
+      const groundY = h - (isMobile ? 185 : 155);
+      const leftX = isMobile ? 64 : 112;
+      const rightX = w - (isMobile ? 64 : 112);
+
+      // Фізика параболічних снарядів
+      for (let i = g.projectiles.length - 1; i >= 0; i -= 1) {
+        const p = g.projectiles[i];
+        p.progress += p.speed * dt;
+        const t = Math.min(1, p.progress);
+        const cx = p.startX + (p.targetX - p.startX) * t;
+        const arcH = Math.min(200, Math.abs(p.targetX - p.startX) * 0.28);
+        const cy = p.startY + (p.targetY - p.startY) * t - Math.sin(t * Math.PI) * arcH;
+
+        // Вогняний шлейф
+        g.particles.push({
+          x: cx,
+          y: cy,
+          vx: (Math.random() - 0.5) * 28,
+          vy: (Math.random() - 0.5) * 28,
+          life: 0.24,
+          size: p.isSuper ? 5 : 3.6,
+          color: p.isSuper ? '#FDE047' : '#FB923C',
+        });
+
+        if (t >= 1) {
+          g.projectiles.splice(i, 1);
+          audioRef.current?.explosion(p.isSuper);
+          g.shake = Math.max(g.shake, p.isSuper ? 16 : 11);
+          spawnBurst(p.targetX, p.targetY, p.isSuper ? '#F59E0B' : '#FB923C', p.isSuper ? 34 : 24);
+
+          if (!g.ending) {
+            if (p.side === 'left') {
+              g.rightHp = Math.max(0, g.rightHp - p.damage);
+              g.ropePos = Math.min(96, g.ropePos + p.ropeShift);
+              g.rightFlash = 1;
+            } else {
+              g.leftHp = Math.max(0, g.leftHp - p.damage);
+              g.ropePos = Math.max(4, g.ropePos - p.ropeShift);
+              g.leftFlash = 1;
+            }
+
+            g.floats.push({
+              x: p.targetX,
+              y: p.targetY - 36,
+              text: `ВЛУЧАННЯ! -${p.damage} HP`,
+              color: p.isSuper ? '#FCD34D' : '#FCA5A5',
+              life: 1.0,
+            });
+            syncHud();
+
+            if (g.rightHp <= 0 || g.ropePos >= 92) {
+              concludeDuel('left');
+            } else if (g.leftHp <= 0 || g.ropePos <= 8) {
+              concludeDuel('right');
+            }
+          }
+        }
+      }
+
+      // ===== МАЛЮВАННЯ СЦЕНИ =====
+      ctx.save();
+      if (g.shake > 0.4) {
+        ctx.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake);
+      }
+
+      // Фон
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, g.world.bgTop);
+      bg.addColorStop(1, g.world.bgBottom);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      if (g.world.filmEdges && w >= 640) {
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.fillRect(0, 0, 26, h);
+        ctx.fillRect(w - 26, 0, 26, h);
+        ctx.fillStyle = 'rgba(245,158,11,0.16)';
+        for (let py = 14; py < h; py += 44) {
+          ctx.fillRect(6, py, 14, 22);
+          ctx.fillRect(w - 20, py, 14, 22);
+        }
+      }
+
+      // Земля / горизонт
+      ctx.fillStyle = g.world.groundColor;
+      ctx.fillRect(0, groundY, w, h - groundY);
+      ctx.strokeStyle = g.world.groundLine;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(w, groundY);
+      ctx.stroke();
+
+      // Енергетичний канат із пульсуючим ядром
+      const ropeY = groundY - 58;
+      ctx.strokeStyle = g.world.ropeColor;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(leftX + 36, ropeY);
+      ctx.lineTo(rightX - 36, ropeY);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      const markerX = leftX + 36 + ((rightX - 36 - (leftX + 36)) * g.ropePos) / 100;
+      const pulseR = 10 + Math.sin(now * 0.008) * 3;
+      ctx.beginPath();
+      ctx.arc(markerX, ropeY, pulseR + 6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(markerX, ropeY, pulseR, 0, Math.PI * 2);
+      ctx.fillStyle = '#FCD34D';
+      ctx.fill();
+
+      // 2 деталізовані фортеці
+      const fortScale = isMobile ? 0.68 : 1;
+      ctx.save();
+      ctx.translate(leftX, groundY);
+      ctx.scale(fortScale, fortScale);
+      drawFortress(ctx, {
+        x: 0,
+        groundY: 0,
+        side: 'left',
+        color: g.world.leftColor,
+        bodyColor: g.world.leftBody,
+        recoil: g.leftRecoil,
+        hitFlash: g.leftFlash,
+        hp: g.leftHp,
+        worldId: g.world.id,
+      });
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(rightX, groundY);
+      ctx.scale(fortScale, fortScale);
+      drawFortress(ctx, {
+        x: 0,
+        groundY: 0,
+        side: 'right',
+        color: g.world.rightColor,
+        bodyColor: g.world.rightBody,
+        recoil: g.rightRecoil,
+        hitFlash: g.rightFlash,
+        hp: g.rightHp,
+        worldId: g.world.id,
+      });
+      ctx.restore();
+
+      // Снаряди (гарматні ядра)
+      g.projectiles.forEach((p) => {
+        const t = Math.min(1, p.progress);
+        const cx = p.startX + (p.targetX - p.startX) * t;
+        const arcH = Math.min(200, Math.abs(p.targetX - p.startX) * 0.28);
+        const cy = p.startY + (p.targetY - p.startY) * t - Math.sin(t * Math.PI) * arcH;
+        ctx.beginPath();
+        ctx.arc(cx, cy, p.isSuper ? 10 : 8, 0, Math.PI * 2);
+        ctx.fillStyle = p.isSuper ? '#FDE047' : '#F8FAFC';
+        ctx.fill();
+        ctx.strokeStyle = '#FB923C';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      });
+
+      // Частинки вибухів / диму
+      for (let i = g.particles.length - 1; i >= 0; i -= 1) {
+        const pt = g.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 280 * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          g.particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.max(0, pt.life);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * pt.life, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Спливаючий текст
+      ctx.font = `900 ${isMobile ? 14 : 18}px Montserrat, Inter, sans-serif`;
+      ctx.textAlign = 'center';
+      for (let i = g.floats.length - 1; i >= 0; i -= 1) {
+        const f = g.floats[i];
+        f.y -= 44 * dt;
+        f.life -= dt;
+        if (f.life <= 0) {
+          g.floats.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, f.x, f.y);
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+
+      if (g.running) rafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    rafRef.current = window.requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      window.removeEventListener('resize', resize);
+      if (botTimerRef.current !== null) {
+        window.clearTimeout(botTimerRef.current);
+        botTimerRef.current = null;
+      }
+    };
+  }, [phase, isSolo, scheduleBotTurn, spawnBurst, syncHud, concludeDuel]);
+
+  // Клавіатура: Q/W/E (EN) + й/ц/у (UA) vs I/O/P (EN) + ш/щ/з (UA), M, Esc
+  useEffect(() => {
+    if (phase !== 'playing') return undefined;
+    const onKey = (e) => {
+      if (e.defaultPrevented) return;
+      const code = e.code;
+      const k = String(e.key || '').toLowerCase();
+
+      if (k === 'escape') {
+        onClose?.();
+        return;
+      }
+      if (code === 'KeyM' || k === 'm' || k === 'ь') {
+        e.preventDefault();
+        toggleMute();
+        return;
+      }
+
+      // Ліва фортеця (Q/W/E та й/ц/у)
+      if (code === 'KeyQ' || k === 'q' || k === 'й') {
+        e.preventDefault();
+        handleSideAnswer('left', 0);
+      } else if (code === 'KeyW' || k === 'w' || k === 'ц') {
+        e.preventDefault();
+        handleSideAnswer('left', 1);
+      } else if (code === 'KeyE' || k === 'e' || k === 'у') {
+        e.preventDefault();
+        handleSideAnswer('left', 2);
+      }
+
+      // Права фортеця (тільки у projector: I/O/P та ш/щ/з)
+      if (!isSolo) {
+        if (code === 'KeyI' || k === 'i' || k === 'ш') {
+          e.preventDefault();
+          handleSideAnswer('right', 0);
+        } else if (code === 'KeyO' || k === 'o' || k === 'щ') {
+          e.preventDefault();
+          handleSideAnswer('right', 1);
+        } else if (code === 'KeyP' || k === 'p' || k === 'з') {
+          e.preventDefault();
+          handleSideAnswer('right', 2);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phase, isSolo, onClose, toggleMute, handleSideAnswer]);
+
+  // ФАЗА 3: Олімпійський Фінал
+  if (phase === 'ceremony' && ceremonyData) {
+    return <OlympicCeremony {...ceremonyData} onClose={onClose} />;
+  }
+
+  // ФАЗА 1: ЛОБІ
+  if (phase === 'lobby') {
+    return (
+      <div
+        className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-[#060B18] text-slate-50 flex flex-col font-sans"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Дуель Бастіонів"
+      >
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{ background: `radial-gradient(circle at 50% 25%, ${activeWorld.bgTop}, ${activeWorld.bgBottom})` }}
+        />
+
+        <header className="relative z-10 shrink-0 h-14 px-4 sm:px-6 border-b border-white/10 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
+              <Swords size={17} strokeWidth={1.75} />
+            </div>
+            <span className="font-display text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 truncate">
+              Дуель Бастіонів
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Закрити"
+            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
+          >
+            <X size={16} strokeWidth={1.75} />
+          </button>
+        </header>
+
+        <main className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 py-5 flex flex-col items-center">
+          <div className={`my-auto w-full ${isSolo ? 'max-w-md' : 'max-w-4xl'} rounded-3xl p-5 sm:p-6 space-y-5 ${GLASS_CARD}`}>
+            <div className="text-center space-y-1">
+              <h1 className="font-display text-2xl sm:text-3xl font-black text-white">
+                {activePack?.meta?.title || 'Артилерія та Канат'}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-300">
+                {isSolo
+                  ? 'Захисти свою фортецю проти ШІ-бота «Олімп-Бот»'
+                  : 'Q / W / E проти I / O / P — 3 влучання поспіль запускають Супер-Залп'}
+              </p>
+            </div>
+
+            {!isSolo && !initialPack && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                    Тема дуелі
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {GRADE_FILTERS.map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setGradeFilter(g)}
+                        className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition ${
+                          gradeFilter === g
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                        }`}
+                      >
+                        {g === 'ALL' ? 'Усі' : g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {loadingPacks ? (
+                  <div className="py-6 text-center text-xs text-slate-300">Завантажуємо теми…</div>
+                ) : (
+                  <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                    {filteredPacks.map((entry) => {
+                      const selected = activePack?.meta?.id === entry.topicId;
+                      return (
+                        <button
+                          key={entry.topicId}
+                          type="button"
+                          onClick={() => setSelectedTopicId(entry.topicId)}
+                          className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${
+                            selected
+                              ? 'border-amber-400 bg-amber-500/15'
+                              : 'border-white/10 bg-white/[0.03] hover:border-white/25'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs sm:text-sm font-bold text-white truncate">{entry.title}</div>
+                            <div className="text-[11px] text-slate-400">{entry.grade} клас · {entry.kindLabel}</div>
+                          </div>
+                          <span className="shrink-0 text-xs font-mono font-bold text-emerald-300">
+                            {entry.duelRoundCount} р.
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!isSolo && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-sky-300">Команда ліворуч (Q/W/E)</label>
+                  <input
+                    value={leftName}
+                    onChange={(e) => setLeftName(e.target.value)}
+                    maxLength={20}
+                    className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-sm font-bold text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-orange-300">Команда праворуч (I/O/P)</label>
+                  <input
+                    value={rightName}
+                    onChange={(e) => setRightName(e.target.value)}
+                    maxLength={20}
+                    className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-sm font-bold text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* 3 світи */}
+            <div className="space-y-2">
+              <div className="font-display text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                Світ дуелі
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {DUEL_WORLDS.map((wItem) => (
+                  <button
+                    key={wItem.id}
+                    type="button"
+                    onClick={() => setWorldId(wItem.id)}
+                    className={`p-2.5 rounded-xl border text-center space-y-1.5 transition ${
+                      worldId === wItem.id
+                        ? 'border-amber-400 bg-white/15 text-white'
+                        : 'border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/25'
+                    }`}
+                  >
+                    <div className={`h-2.5 rounded-full bg-gradient-to-r ${wItem.swatch}`} />
+                    <div className="text-[11px] font-bold truncate">{wItem.shortLabel}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {isSolo && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUdlCalm(false)}
+                  className={`py-2.5 rounded-xl border text-xs font-bold transition ${
+                    !udlCalm
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300'
+                  }`}
+                >
+                  Стандарт
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUdlCalm(true)}
+                  className={`py-2.5 rounded-xl border text-xs font-bold transition ${
+                    udlCalm
+                      ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300'
+                  }`}
+                >
+                  UDL Спокійний темп
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={!activePack}
+              onClick={startDuel}
+              className="w-full min-h-[50px] rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-display text-base font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 transition"
+            >
+              <Play size={18} strokeWidth={2.2} />
+              <span>Почати дуель</span>
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // ФАЗА 2: ІГРОВА АРЕНА 60 FPS
+  const curRound = hud.round;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-[#060B18] text-slate-50 select-none font-sans"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Дуель Бастіонів — Арена"
+    >
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+
+      {/* Верхній HUD: HP-бари, енергетичний канат, 3 світи, Mute */}
+      <div className="fixed top-0 inset-x-0 z-10 p-2.5 sm:p-4 space-y-2">
+        <div className="max-w-6xl mx-auto grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3">
+          {/* Ліва фортеця */}
+          <div className="rounded-xl bg-black/55 backdrop-blur-md border border-white/10 p-2 space-y-1">
+            <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs">
+              <span className="font-display font-extrabold text-sky-300 truncate">{leftName}</span>
+              <span className="font-display font-black tabular-nums text-white shrink-0">{hud.leftHp} HP</span>
+            </div>
+            <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-300"
+                style={{ width: `${hud.leftHp}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Центр: керування + світ + канат */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? 'Увімкнути звук' : 'Вимкнути звук'}
+              className="w-8 h-8 rounded-xl bg-black/55 border border-white/10 flex items-center justify-center"
+            >
+              {muted ? <VolumeX size={14} className="text-rose-300" /> : <Volume2 size={14} className="text-emerald-300" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => concludeDuel(hud.leftHp >= hud.rightHp ? 'left' : 'right')}
+              title="До Олімпійського Фіналу"
+              className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-200"
+            >
+              <Trophy size={14} strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Вийти"
+              className="w-8 h-8 rounded-xl bg-black/55 border border-white/10 flex items-center justify-center"
+            >
+              <X size={14} strokeWidth={1.75} />
+            </button>
+          </div>
+
+          {/* Права фортеця */}
+          <div className="rounded-xl bg-black/55 backdrop-blur-md border border-white/10 p-2 space-y-1">
+            <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs">
+              <span className="font-display font-black tabular-nums text-white shrink-0">{hud.rightHp} HP</span>
+              <span className="font-display font-extrabold text-orange-300 truncate">{rightName}</span>
+            </div>
+            <div className="h-2 rounded-full bg-white/10 overflow-hidden flex justify-end">
+              <div
+                className="h-full bg-gradient-to-l from-orange-500 to-amber-300 transition-all duration-300"
+                style={{ width: `${hud.rightHp}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Перемикач 3 світів + шкала каната */}
+        <div className="max-w-3xl mx-auto flex items-center justify-center gap-2">
+          <div className="hidden sm:inline-flex gap-1 bg-black/45 p-0.5 rounded-lg border border-white/10">
+            {DUEL_WORLDS.map((wItem) => (
+              <button
+                key={wItem.id}
+                type="button"
+                onClick={() => setWorldId(wItem.id)}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition ${
+                  worldId === wItem.id ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
+                }`}
+              >
+                {wItem.shortLabel}
+              </button>
+            ))}
+          </div>
+          <div className="flex-1 max-w-xs h-2 rounded-full bg-white/15 relative overflow-hidden">
+            <div
+              className="absolute top-0 bottom-0 w-3 -ml-1.5 rounded-full bg-amber-300 shadow-[0_0_12px_#FCD34D] transition-all duration-300"
+              style={{ left: `${hud.ropePos}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Запитання поточного раунду */}
+        {curRound && (
+          <div className="max-w-3xl mx-auto px-3.5 py-2.5 rounded-2xl bg-[#07110D]/85 backdrop-blur-md border border-white/15 text-center">
+            <div className="font-display text-xs sm:text-base lg:text-lg font-extrabold text-white leading-snug line-clamp-2">
+              {curRound.prompt}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Нижні панелі відповідей */}
+      {curRound && (
+        <div className="fixed bottom-0 inset-x-0 z-10 p-2.5 sm:p-4 bg-gradient-to-t from-black/75 via-black/40 to-transparent">
+          {isSolo ? (
+            /* Мобільний / Solo макет: лише 2–3 великі кнопки учня (без пульта бота!) */
+            <div className="max-w-2xl mx-auto space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] px-1">
+                <span className="inline-flex items-center gap-1 font-bold text-amber-300">
+                  <Flame size={13} strokeWidth={2} />
+                  <span>Серія: {hud.leftStreak}/3 до Супер-Залпу</span>
+                </span>
+                {hud.leftCooldown && (
+                  <span className="font-bold text-rose-300 animate-pulse">Перезарядка 1.4 с…</span>
+                )}
+              </div>
+              <div className={`grid gap-2 ${curRound.options.length === 2 ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'}`}>
+                {curRound.options.map((opt, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={hud.leftCooldown}
+                    onClick={() => handleSideAnswer('left', idx)}
+                    className="min-h-[48px] px-3 py-2.5 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-45 text-left sm:text-center flex items-center gap-2 text-xs sm:text-sm font-bold text-white transition"
+                  >
+                    <span className="shrink-0 w-6 h-6 rounded-lg bg-sky-500/25 text-sky-200 font-display text-xs font-black flex items-center justify-center">
+                      {LEFT_KEYS_LABELS[idx]}
+                    </span>
+                    <span className="flex-1 leading-tight">{opt}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            /* Проєктор 16:9: одночасний бій 2 команд (Q/W/E проти I/O/P) */
+            <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* Панель лівої команди */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] px-1">
+                  <span className="font-display font-extrabold text-sky-300">{leftName} (Q/W/E)</span>
+                  <span className="text-amber-300 font-bold">
+                    {hud.leftCooldown ? 'Осічка…' : `Серія ${hud.leftStreak}/3`}
+                  </span>
+                </div>
+                <div className={`grid gap-2 ${curRound.options.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                  {curRound.options.map((opt, idx) => (
+                    <button
+                      key={`L-${idx}`}
+                      type="button"
+                      disabled={hud.leftCooldown}
+                      onClick={() => handleSideAnswer('left', idx)}
+                      className="min-h-[54px] px-2.5 py-2 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
+                    >
+                      <span className="px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-200 font-display text-[10px] font-black">
+                        {LEFT_KEYS_LABELS[idx]}
+                      </span>
+                      <span className="text-[11px] sm:text-xs font-bold text-white leading-tight line-clamp-2">
+                        {opt}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Панель правої команди */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] px-1">
+                  <span className="text-amber-300 font-bold">
+                    {hud.rightCooldown ? 'Осічка…' : `Серія ${hud.rightStreak}/3`}
+                  </span>
+                  <span className="font-display font-extrabold text-orange-300">{rightName} (I/O/P)</span>
+                </div>
+                <div className={`grid gap-2 ${curRound.options.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                  {curRound.options.map((opt, idx) => (
+                    <button
+                      key={`R-${idx}`}
+                      type="button"
+                      disabled={hud.rightCooldown}
+                      onClick={() => handleSideAnswer('right', idx)}
+                      className="min-h-[54px] px-2.5 py-2 rounded-xl border border-orange-400/45 bg-[#0D1915]/92 hover:bg-orange-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
+                    >
+                      <span className="px-1.5 py-0.5 rounded bg-orange-500/25 text-orange-200 font-display text-[10px] font-black">
+                        {RIGHT_KEYS_LABELS[idx]}
+                      </span>
+                      <span className="text-[11px] sm:text-xs font-bold text-white leading-tight line-clamp-2">
+                        {opt}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

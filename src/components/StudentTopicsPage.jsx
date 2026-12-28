@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Gamepad2, Lock, Zap } from 'lucide-react';
+import { ArrowLeft, Gamepad2, Lock, Swords, Zap } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { extractGradeNumber, formatGradeLabel } from '../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../lib/grading';
 import { fetchStormPacksForGrade } from '../utils/stormAdapter';
 import WarmupsSection from './WarmupsSection';
 import ChronoStormGame from './ChronoStormGame';
+import BastionDuelGame from './BastionDuelGame';
 
 const SUB_TABS = [
   { key: 'lessons', label: 'Уроки' },
@@ -29,6 +30,7 @@ export default function StudentTopicsPage({
   const [liveSessions, setLiveSessions] = useState([]);
   const [stormPacks, setStormPacks] = useState([]);
   const [activeStormPack, setActiveStormPack] = useState(null);
+  const [activeDuelPack, setActiveDuelPack] = useState(null);
   const [activeTopic, setActiveTopic] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -319,36 +321,47 @@ export default function StudentTopicsPage({
             </div>
           )}
 
-          {/* Аркадна екшн-гра «Хроно-Шторм» (Соло) */}
+          {/* Аркадні екшн-ігри (Соло): «Хроно-Шторм» та «Дуель Бастіонів» */}
           {stormPacks.length > 0 && (
             <section className="space-y-2.5 pt-1">
               <div className="flex items-center gap-2 px-1">
                 <Zap size={16} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50">
-                  Хроно-Шторм (Соло)
+                  Тренувальні ігри (Соло)
                 </h2>
               </div>
               <div className="space-y-2.5">
                 {stormPacks.map((entry) => (
                   <div
                     key={entry.topicId}
-                    className="clio-surface p-4 flex items-center justify-between gap-3"
+                    className="clio-surface p-4 flex flex-wrap items-center justify-between gap-3"
                   >
-                    <div className="min-w-0 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
                         {entry.title}
                       </div>
                       <span className="inline-block text-xs font-medium text-slate-600 dark:text-slate-300">
-                        {entry.kindLabel} · {entry.stormWaveCount} хвиль
+                        {entry.kindLabel} · {entry.stormWaveCount} завдань
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveStormPack(entry.pack)}
-                      className="shrink-0 min-h-[42px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white text-sm font-semibold transition"
-                    >
-                      Грати
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveDuelPack(entry.pack)}
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-400 text-white text-xs sm:text-sm font-semibold transition"
+                      >
+                        <Swords size={14} strokeWidth={1.75} />
+                        <span>Дуель</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveStormPack(entry.pack)}
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white text-xs sm:text-sm font-semibold transition"
+                      >
+                        <Zap size={14} strokeWidth={1.75} />
+                        <span>Шторм</span>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -365,6 +378,19 @@ export default function StudentTopicsPage({
           onElevationAwarded={onElevationAwarded}
           onClose={() => {
             setActiveStormPack(null);
+            loadData();
+          }}
+        />
+      )}
+
+      {activeDuelPack && (
+        <BastionDuelGame
+          mode="solo"
+          initialPack={activeDuelPack}
+          studentSession={studentSession}
+          onElevationAwarded={onElevationAwarded}
+          onClose={() => {
+            setActiveDuelPack(null);
             loadData();
           }}
         />
