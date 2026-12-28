@@ -1,6 +1,7 @@
 // Універсальний адаптер запитань для командної гри «Хроно-Експедиція: Штурм Вершини»
 import { supabase } from '../lib/supabase';
 import { BUILTIN_MARKER_PACKS } from '../data/markerDetectorPacks';
+import { BUILTIN_LESSON_PACKS } from '../data/builtinLessons';
 
 export const EXPEDITION_ROUTES = [
   {
@@ -347,8 +348,8 @@ export function pickNextQuestion(pools, routeId, usedIds = []) {
 export async function fetchExpeditionPacks() {
   const byId = new Map();
 
-  // 1. Спочатку вбудовані набори
-  BUILTIN_MARKER_PACKS.forEach((pack) => {
+  // 1. Спочатку вбудовані набори (розминки + вбудовані уроки)
+  [...BUILTIN_MARKER_PACKS, ...BUILTIN_LESSON_PACKS].forEach((pack) => {
     const id = String(pack?.meta?.id || '').trim();
     if (!id) return;
     const pools = buildExpeditionPools(pack);

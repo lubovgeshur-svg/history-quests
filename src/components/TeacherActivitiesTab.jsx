@@ -32,9 +32,11 @@ import { parseAndValidateLessonPack } from '../lib/lessonPack';
 import { extractLiveQuestions, generateLivePin } from '../lib/liveGame';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import { fetchDynamicMarkerWarmups } from '../data/markerDetectorPacks';
+import { BUILTIN_LESSON_BY_ID, getBuiltinLessonsForGrade } from '../data/builtinLessons';
 import ProjectorQrModal from './ProjectorQrModal';
 import TopicAccessModal from './TopicAccessModal';
 import LessonMediaModal from './LessonMediaModal';
+import LessonCoverBanner from './LessonCoverBanner';
 import WarmupsSection from './WarmupsSection';
 
 const TRACK_LABELS = { basic: 'Базовий', standard: 'Стандарт', pro: 'Профі' };
@@ -64,6 +66,8 @@ export default function TeacherActivitiesTab({
   const [studentsByClass, setStudentsByClass] = useState({});
   const [packTopicIds, setPackTopicIds] = useState(() => new Set());
   const [packTitleByTopic, setPackTitleByTopic] = useState({});
+  const [packMetaByTopic, setPackMetaByTopic] = useState({});
+  const [addingBuiltinId, setAddingBuiltinId] = useState('');
   const [activeSessions, setActiveSessions] = useState([]);
 
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -123,7 +127,7 @@ export default function TeacherActivitiesTab({
           .select('id, teacher_id, name, grade, subject, join_code')
           .eq('teacher_id', teacherId)
           .order('grade', { ascending: true }),
-        supabase.from('clio_lesson_packs').select('topic_id, title'),
+        supabase.from('clio_lesson_packs').select('topic_id, title, pack_json'),
         supabase
           .from('clio_live_sessions')
           .select('id, class_id, topic_id, mode, pin_code, status, created_at')
@@ -142,12 +146,29 @@ export default function TeacherActivitiesTab({
 
       const pSet = new Set();
       const pMap = {};
+      const mMap = {};
+      Object.entries(BUILTIN_LESSON_BY_ID).forEach(([id, bp]) => {
+        mMap[id] = {
+          cover: bp?.meta?.cover || null,
+          paragraph: bp?.meta?.paragraph || '',
+          grade: bp?.meta?.grade ?? null,
+          subject: bp?.meta?.subject || '',
+        };
+      });
       (packRes.data || []).forEach((p) => {
         pSet.add(p.topic_id);
         pMap[p.topic_id] = p.title;
+        const bp = BUILTIN_LESSON_BY_ID[p.topic_id];
+        mMap[p.topic_id] = {
+          cover: p.pack_json?.meta?.cover || bp?.meta?.cover || null,
+          paragraph: p.pack_json?.meta?.paragraph || bp?.meta?.paragraph || '',
+          grade: p.pack_json?.meta?.grade ?? bp?.meta?.grade ?? null,
+          subject: p.pack_json?.meta?.subject || bp?.meta?.subject || '',
+        };
       });
       setPackTopicIds(pSet);
       setPackTitleByTopic(pMap);
+      setPackMetaByTopic(mMap);
       setActiveSessions(liveRes.data || []);
 
       if (list.length === 0) {
@@ -291,6 +312,63 @@ export default function TeacherActivitiesTab({
       setError(err.message || 'Не вдалося створити клас.');
     } finally {
       setCreatingClass(false);
+    }
+  }
+
+  async function handleOpenBuiltinForClass(cls, builtinPack) {
+    if (!cls?.id || !builtinPack?.meta?.id || addingBuiltinId) return;
+    const topicId = builtinPack.meta.id;
+    setAddingBuiltinId(topicId);
+    setError('');
+    try {
+      await supabase.from('clio_lesson_packs').upsert(
+        {
+          topic_id: topicId,
+          title: builtinPack.meta.title,
+          grade: Number(builtinPack.meta.grade) || Number(cls.grade),
+          subject: builtinPack.meta.subject || cls.subject,
+          pack_json: builtinPack,
+        },
+        { onConflict: 'topic_id' }
+      );
+
+      const existingTopics = topicsByClass[cls.id] || [];
+      const nextOrder = existingTopics.length + 1;
+      const { data: insertedTopic, error: tErr } = await supabase
+        .from('clio_topic_access')
+        .insert({
+          class_id: cls.id,
+          topic_id: topicId,
+          title: builtinPack.meta.title,
+          sort_order: nextOrder,
+          is_unlocked: true,
+          track_level: 'standard',
+        })
+        .select('id, class_id, topic_id, title, sort_order, is_unlocked, track_level, target_student_ids')
+        .single();
+
+      if (tErr) throw tErr;
+
+      setPackTopicIds((prev) => new Set([...prev, topicId]));
+      setPackTitleByTopic((prev) => ({ ...prev, [topicId]: builtinPack.meta.title }));
+      setPackMetaByTopic((prev) => ({
+        ...prev,
+        [topicId]: {
+          cover: builtinPack.meta.cover || null,
+          paragraph: builtinPack.meta.paragraph || '',
+          grade: builtinPack.meta.grade ?? null,
+          subject: builtinPack.meta.subject || '',
+        },
+      }));
+      setTopicsByClass((prev) => ({
+        ...prev,
+        [cls.id]: [...(prev[cls.id] || []), insertedTopic],
+      }));
+      flashNotice(`Урок «${builtinPack.meta.paragraph || ''} ${builtinPack.meta.title}» відкрито для класу!`);
+    } catch (err) {
+      setError(err?.message || 'Не вдалося відкрити вбудований урок для класу.');
+    } finally {
+      setAddingBuiltinId('');
     }
   }
 
@@ -1032,13 +1110,29 @@ export default function TeacherActivitiesTab({
                       />
                     )}
                     {activeTopics.map((topic) => {
-                      const hasPack = packTopicIds.has(topic.topic_id);
+                      const hasPack = packTopicIds.has(topic.topic_id) || Boolean(BUILTIN_LESSON_BY_ID[topic.topic_id]);
+                      const topicMeta = packMetaByTopic[topic.topic_id] || {};
+                      const coverSrc = topicMeta.cover || null;
                       const isMenuOpen = openMenuTopicId === topic.id;
                       return (
+                        <div key={topic.id} className={coverSrc ? 'p-3' : ''}>
                         <div
-                          key={topic.id}
-                          className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
+                          className={
+                            coverSrc
+                              ? 'group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm'
+                              : ''
+                          }
                         >
+                          {coverSrc && (
+                            <LessonCoverBanner
+                              src={coverSrc}
+                              title={topic.title}
+                              paragraph={topicMeta.paragraph}
+                              grade={topicMeta.grade}
+                              variant="card"
+                            />
+                          )}
+                          <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
                           <div className="min-w-0 flex-1">
                             <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
                               <span className="text-slate-400 mr-1.5 font-mono">
@@ -1188,11 +1282,78 @@ export default function TeacherActivitiesTab({
                               </div>
                             </div>
                           )}
+                          </div>
+                        </div>
                         </div>
                       );
                     })}
                   </div>
                 )}
+
+                {/* Вбудовані уроки Clio.UA для обраного класу, які ще не додані до списку тем */}
+                {(() => {
+                  const activeIds = new Set(activeTopics.map((t) => t.topic_id));
+                  const pendingBuiltins = getBuiltinLessonsForGrade(cls.grade).filter(
+                    (bp) => bp?.meta?.id && !activeIds.has(bp.meta.id)
+                  );
+                  if (pendingBuiltins.length === 0) return null;
+                  return (
+                    <div className="space-y-2.5 pt-2">
+                      <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Вбудовані уроки Clio.UA ({pendingBuiltins.length})
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {pendingBuiltins.map((bp) => (
+                          <div
+                            key={bp.meta.id}
+                            className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm flex flex-col"
+                          >
+                            <LessonCoverBanner
+                              src={bp.meta.cover}
+                              title={bp.meta.title}
+                              paragraph={bp.meta.paragraph}
+                              grade={bp.meta.grade}
+                              variant="card"
+                            />
+                            <div className="p-4 flex flex-col justify-between gap-3 flex-1">
+                              <div className="space-y-1">
+                                <div className="text-sm font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                                  {bp.meta.title}
+                                </div>
+                                <div className="text-xs text-slate-500 dark:text-slate-400">
+                                  {bp.meta.subject} · {bp.meta.grade} клас
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {onOpenProjector && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenProjector(bp.meta.id)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 hover:opacity-90 text-white dark:text-slate-900 text-xs font-semibold transition"
+                                  >
+                                    <Monitor size={14} strokeWidth={1.75} />
+                                    <span>Проєктор</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={addingBuiltinId === bp.meta.id}
+                                  onClick={() => handleOpenBuiltinForClass(cls, bp)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition"
+                                >
+                                  <Eye size={14} strokeWidth={1.75} />
+                                  <span>
+                                    {addingBuiltinId === bp.meta.id ? 'Додаємо…' : 'Відкрити класу'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </section>
             );
           })()}

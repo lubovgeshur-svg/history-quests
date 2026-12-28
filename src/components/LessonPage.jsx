@@ -16,9 +16,11 @@ import Station4Check from './lesson/Station4Check';
 import LessonFinish from './lesson/LessonFinish';
 import ProjectorLessonView from './lesson/ProjectorLessonView';
 import SnowOverlay from './lesson/SkinEffects';
+import LessonCoverBanner from './LessonCoverBanner';
 import MarkerDetectorWarmup from './MarkerDetectorWarmup';
 import VisualSniperWarmup from './VisualSniperWarmup';
 import LogicPairsWarmup from './LogicPairsWarmup';
+import { getBuiltinLessonPack } from '../data/builtinLessons';
 
 export default function LessonPage({
   topicId,
@@ -64,18 +66,36 @@ export default function LessonPage({
     (async () => {
       setLoading(true);
       setError('');
-      const { data, error: err } = await supabase
-        .from('clio_lesson_packs')
-        .select('topic_id, pack_json')
-        .eq('topic_id', topicId)
-        .maybeSingle();
+      const builtin = getBuiltinLessonPack(topicId);
+      try {
+        const { data, error: err } = await supabase
+          .from('clio_lesson_packs')
+          .select('topic_id, pack_json')
+          .eq('topic_id', topicId)
+          .maybeSingle();
 
-      if (err) {
-        setError(err.message);
-      } else if (!data?.pack_json) {
-        setError('Для цієї теми ще не завантажено JSON-урок.');
-      } else {
-        setPack(data.pack_json);
+        if (data?.pack_json) {
+          const merged =
+            builtin?.meta?.cover && !data.pack_json?.meta?.cover
+              ? {
+                  ...data.pack_json,
+                  meta: { ...(data.pack_json.meta || {}), cover: builtin.meta.cover },
+                }
+              : data.pack_json;
+          setPack(merged);
+        } else if (builtin) {
+          setPack(builtin);
+        } else if (err) {
+          setError(err.message);
+        } else {
+          setError('Для цієї теми ще не завантажено JSON-урок.');
+        }
+      } catch (e) {
+        if (builtin) {
+          setPack(builtin);
+        } else {
+          setError(e?.message || 'Не вдалося завантажити урок.');
+        }
       }
       setLoading(false);
     })();
@@ -502,6 +522,17 @@ export default function LessonPage({
       </header>
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-6 relative z-20">
+        {station === 1 && pack.meta?.cover && (
+          <LessonCoverBanner
+            src={pack.meta.cover}
+            title={pack.meta?.title}
+            paragraph={pack.meta?.paragraph}
+            grade={pack.meta?.grade}
+            subject={pack.meta?.subject}
+            estimatedMinutes={pack.meta?.estimated_minutes}
+            variant="hero"
+          />
+        )}
         {station === 1 && (
           <Station1Warmup
             warmup={pack.warmup}

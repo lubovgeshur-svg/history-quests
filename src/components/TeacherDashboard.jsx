@@ -9,6 +9,8 @@ import ChronoExpeditionGame from './ChronoExpeditionGame';
 import ChronoStormGame from './ChronoStormGame';
 import BastionDuelGame from './BastionDuelGame';
 import ChronoFlightGame from './ChronoFlightGame';
+import LessonCoverBanner from './LessonCoverBanner';
+import { BUILTIN_LESSON_PACKS } from '../data/builtinLessons';
 import { OLYMPIC_DEMO_DATA } from '../utils/olympicDemoData';
 
 const TEACHER_TABS = [
@@ -193,6 +195,49 @@ export default function TeacherDashboard({
             <ClassWheelOfChoice teacherId={teacherId} />
           ) : (
             <TeacherWorldProjectorTab teacherId={teacherId} />
+          )}
+
+          {BUILTIN_LESSON_PACKS.some((p) => p?.meta?.cover) && onOpenProjector && (
+            <section className="clio-surface p-4 sm:p-5 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50">
+                <Monitor size={16} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
+                <span>Уроки з обкладинками для Проєктора</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {BUILTIN_LESSON_PACKS.filter((p) => p?.meta?.cover).map((pack) => (
+                  <div
+                    key={pack.meta.id}
+                    className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm flex flex-col"
+                  >
+                    <LessonCoverBanner
+                      src={pack.meta.cover}
+                      title={pack.meta.title}
+                      paragraph={pack.meta.paragraph}
+                      grade={pack.meta.grade}
+                      variant="card"
+                    />
+                    <div className="p-3.5 flex flex-col justify-between gap-2.5 flex-1">
+                      <div className="space-y-0.5">
+                        <div className="text-sm font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                          {pack.meta.title}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          {pack.meta.subject} · {pack.meta.grade} клас
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onOpenProjector(pack.meta.id)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 hover:opacity-90 text-white dark:text-slate-900 text-xs font-semibold transition"
+                      >
+                        <Monitor size={14} strokeWidth={1.75} />
+                        <span>Запустити на проєкторі</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </div>
       )}

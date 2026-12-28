@@ -1,3 +1,16 @@
+/**
+ * @typedef {Object} LessonPackMeta
+ * @property {string} id
+ * @property {string} title
+ * @property {string} [subject]
+ * @property {number} [grade]
+ * @property {string} [paragraph]
+ * @property {string} [cover] - Опціональний шлях до 16:9 обкладинки (напр. '/covers/p12.jpg')
+ * @property {string[]} [gr_focus]
+ * @property {number} [estimated_minutes]
+ * @property {string} [type]
+ */
+
 /** Валідує JSON-пакет уроку Clio.UA 2.0 */
 export function parseAndValidateLessonPack(rawText) {
   let obj;

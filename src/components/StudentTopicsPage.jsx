@@ -4,7 +4,9 @@ import { supabase } from '../lib/supabase';
 import { extractGradeNumber, formatGradeLabel } from '../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../lib/grading';
 import { fetchStormPacksForGrade } from '../utils/stormAdapter';
+import { BUILTIN_LESSON_BY_ID, getBuiltinLessonsForGrade } from '../data/builtinLessons';
 import WarmupsSection from './WarmupsSection';
+import LessonCoverBanner from './LessonCoverBanner';
 import ChronoStormGame from './ChronoStormGame';
 import BastionDuelGame from './BastionDuelGame';
 import ChronoFlightGame from './ChronoFlightGame';
@@ -27,6 +29,7 @@ export default function StudentTopicsPage({
   const [subTab, setSubTab] = useState(initialTab);
   const [topics, setTopics] = useState([]);
   const [packIds, setPackIds] = useState(() => new Set());
+  const [packMetaByTopic, setPackMetaByTopic] = useState({});
   const [progressByTopic, setProgressByTopic] = useState({});
   const [liveSessions, setLiveSessions] = useState([]);
   const [stormPacks, setStormPacks] = useState([]);
@@ -50,7 +53,7 @@ export default function StudentTopicsPage({
           .select('id, class_id, topic_id, title, sort_order, is_unlocked, track_level, target_student_ids')
           .eq('class_id', studentSession.classId)
           .order('sort_order', { ascending: true }),
-        supabase.from('clio_lesson_packs').select('topic_id'),
+        supabase.from('clio_lesson_packs').select('topic_id, pack_json'),
         supabase
           .from('clio_lesson_progress')
           .select('topic_id, quiz_score, grade_12')
@@ -84,8 +87,51 @@ export default function StudentTopicsPage({
         prMap[r.topic_id] = r;
       });
 
-      setTopics(visibleTopics);
-      setPackIds(new Set((pRes.data || []).map((p) => p.topic_id)));
+      const metaMap = {};
+      Object.entries(BUILTIN_LESSON_BY_ID).forEach(([id, bp]) => {
+        metaMap[id] = {
+          cover: bp?.meta?.cover || null,
+          paragraph: bp?.meta?.paragraph || '',
+          grade: bp?.meta?.grade ?? null,
+          subject: bp?.meta?.subject || '',
+        };
+      });
+      const fetchedPackIds = new Set();
+      (pRes.data || []).forEach((p) => {
+        fetchedPackIds.add(p.topic_id);
+        const bp = BUILTIN_LESSON_BY_ID[p.topic_id];
+        metaMap[p.topic_id] = {
+          cover: p.pack_json?.meta?.cover || bp?.meta?.cover || null,
+          paragraph: p.pack_json?.meta?.paragraph || bp?.meta?.paragraph || '',
+          grade: p.pack_json?.meta?.grade ?? bp?.meta?.grade ?? null,
+          subject: p.pack_json?.meta?.subject || bp?.meta?.subject || '',
+        };
+      });
+
+      // Автоматично додаємо вбудовані уроки свого класу, якщо вчитель ще не додав їх у clio_topic_access
+      const existingTopicIds = new Set(visibleTopics.map((t) => t.topic_id));
+      const builtinForGrade = getBuiltinLessonsForGrade(studentGrade).filter(
+        (bp) => bp?.meta?.id && !existingTopicIds.has(bp.meta.id)
+      );
+      const mergedTopics = [
+        ...visibleTopics,
+        ...builtinForGrade.map((bp, idx) => {
+          fetchedPackIds.add(bp.meta.id);
+          return {
+            id: `builtin:${bp.meta.id}`,
+            topic_id: bp.meta.id,
+            title: bp.meta.title,
+            sort_order: 1000 + idx,
+            is_unlocked: true,
+            track_level: 'standard',
+            isBuiltin: true,
+          };
+        }),
+      ];
+
+      setTopics(mergedTopics);
+      setPackIds(fetchedPackIds);
+      setPackMetaByTopic(metaMap);
       setProgressByTopic(prMap);
       setLiveSessions(liveRes.data || []);
     } catch (e) {
@@ -200,21 +246,35 @@ export default function StudentTopicsPage({
               const hasScore = g12 !== null;
               const tone = getGradeTone(g12);
 
+              const topicMeta = packMetaByTopic[topic.topic_id] || {};
+              const coverSrc = topicMeta.cover || null;
+
               if (!topic.is_unlocked) {
                 return (
                   <div
                     key={topic.id}
                     aria-disabled="true"
-                    className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/50 p-4 flex items-center justify-between gap-3 opacity-70"
+                    className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/50 overflow-hidden opacity-70"
                   >
-                    <div className="min-w-0 space-y-1">
-                      <div className="text-sm sm:text-base font-semibold text-slate-600 dark:text-slate-300 truncate">
-                        {topic.title}
+                    {coverSrc && (
+                      <LessonCoverBanner
+                        src={coverSrc}
+                        title={topic.title}
+                        paragraph={topicMeta.paragraph}
+                        grade={topicMeta.grade}
+                        variant="card"
+                      />
+                    )}
+                    <div className="p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-sm sm:text-base font-semibold text-slate-600 dark:text-slate-300 truncate">
+                          {topic.title}
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                          <Lock size={12} strokeWidth={1.75} />
+                          <span>Відкриє вчитель</span>
+                        </span>
                       </div>
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                        <Lock size={12} strokeWidth={1.75} />
-                        <span>Відкриє вчитель</span>
-                      </span>
                     </div>
                   </div>
                 );
@@ -223,36 +283,47 @@ export default function StudentTopicsPage({
               return (
                 <div
                   key={topic.id}
-                  className="clio-surface p-4 flex items-center justify-between gap-3"
+                  className="clio-surface group overflow-hidden"
                 >
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
-                      {topic.title}
+                  {coverSrc && (
+                    <LessonCoverBanner
+                      src={coverSrc}
+                      title={topic.title}
+                      paragraph={topicMeta.paragraph}
+                      grade={topicMeta.grade}
+                      variant="card"
+                    />
+                  )}
+                  <div className="p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                        {topic.title}
+                      </div>
+                      <span
+                        className={`inline-block text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                          hasScore
+                            ? tone.badgeCls
+                            : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-transparent font-sans font-semibold'
+                        }`}
+                      >
+                        {hasScore ? `${g12} / 12` : 'Нова'}
+                      </span>
                     </div>
-                    <span
-                      className={`inline-block text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border ${
-                        hasScore
-                          ? tone.badgeCls
-                          : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-transparent font-sans font-semibold'
-                      }`}
-                    >
-                      {hasScore ? `${g12} / 12` : 'Нова'}
-                    </span>
-                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (packIds.has(topic.topic_id) && onOpenLesson) {
-                        onOpenLesson(topic.topic_id, topic.track_level || 'standard');
-                      } else {
-                        setActiveTopic(topic);
-                      }
-                    }}
-                    className="shrink-0 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-sm font-semibold transition"
-                  >
-                    {hasScore ? 'Перепройти' : 'Почати'}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (packIds.has(topic.topic_id) && onOpenLesson) {
+                          onOpenLesson(topic.topic_id, topic.track_level || 'standard');
+                        } else {
+                          setActiveTopic(topic);
+                        }
+                      }}
+                      className="shrink-0 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-sm font-semibold transition"
+                    >
+                      {hasScore ? 'Перепройти' : 'Почати'}
+                    </button>
+                  </div>
                 </div>
               );
             })}

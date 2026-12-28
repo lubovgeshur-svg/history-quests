@@ -10,7 +10,8 @@
       "ГР2",
       "ГР3"
     ],
-    "estimated_minutes": 25
+    "estimated_minutes": 25,
+    "cover": "/covers/p12.jpg"
   },
   "warmup": {
     "odd_one_out": [

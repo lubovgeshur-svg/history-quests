@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import SpeakButton from '../SpeakButton';
 import ClioMascot from '../ClioMascot';
 import LessonMedia from '../LessonMedia';
+import LessonCoverBanner from '../LessonCoverBanner';
 import SnowOverlay from './SkinEffects';
 import { SKINS, STATION_META } from '../../lib/clioTheme';
 
@@ -332,6 +333,17 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
                 </span>
               </div>
             </div>
+
+            {station === 'warmup' && safeIdx === 0 && pack.meta?.cover && (
+              <LessonCoverBanner
+                src={pack.meta.cover}
+                title={pack.meta?.title}
+                paragraph={pack.meta?.paragraph}
+                grade={pack.meta?.grade}
+                subject={pack.meta?.subject}
+                variant="projector"
+              />
+            )}
 
             {slideImage ? (
               <div className="grid grid-cols-1 lg:grid-cols-[40%_1fr] gap-6 items-center">
