@@ -292,3 +292,29 @@ export function playBossReveal() {
     // Безшумний фолбек
   }
 }
+
+/** Ігровий сигнал правильної відповіді */
+export function playCorrect() {
+  const ctx = getContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    playTone(ctx, { freq: 659.25, type: 'triangle', start: now, duration: 0.16, gainPeak: 0.095 });
+    playTone(ctx, { freq: 987.77, type: 'triangle', start: now + 0.09, duration: 0.34, gainPeak: 0.1 });
+  } catch {
+    // Безшумний фолбек
+  }
+}
+
+/** Ігровий сигнал помилки */
+export function playWrong() {
+  const ctx = getContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    playTone(ctx, { freq: 196.0, endFreq: 164.81, type: 'sawtooth', start: now, duration: 0.2, gainPeak: 0.05 });
+    playTone(ctx, { freq: 155.56, endFreq: 130.81, type: 'triangle', start: now + 0.14, duration: 0.3, gainPeak: 0.075 });
+  } catch {
+    // Безшумний фолбек
+  }
+}
