@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { BookOpen, ClipboardList, Disc3, Map, Monitor, Mountain, Trophy } from 'lucide-react';
+import { BookOpen, ClipboardList, Disc3, Map, Monitor, Mountain, Trophy, Zap } from 'lucide-react';
 import TeacherJournalTab from './TeacherJournalTab';
 import TeacherActivitiesTab from './TeacherActivitiesTab';
 import TeacherWorldProjectorTab from './world/TeacherWorldProjectorTab';
 import ClassWheelOfChoice from './projector/ClassWheelOfChoice';
 import OlympicCeremony from './OlympicCeremony';
 import ChronoExpeditionGame from './ChronoExpeditionGame';
+import ChronoStormGame from './ChronoStormGame';
 import { OLYMPIC_DEMO_DATA } from '../utils/olympicDemoData';
 
 const TEACHER_TABS = [
@@ -30,6 +31,7 @@ export default function TeacherDashboard({
   const [projectorTool, setProjectorTool] = useState('map'); // 'map' | 'wheel'
   const [olympicDemoOpen, setOlympicDemoOpen] = useState(false);
   const [expeditionOpen, setExpeditionOpen] = useState(false);
+  const [stormOpen, setStormOpen] = useState(false);
 
   return (
     <div className="space-y-5 pb-20 md:pb-4">
@@ -111,6 +113,15 @@ export default function TeacherDashboard({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => setStormOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white text-xs sm:text-sm font-semibold transition shadow-sm"
+              >
+                <Zap size={15} strokeWidth={1.75} />
+                <span>Хроно-Шторм</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setExpeditionOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs sm:text-sm font-semibold transition shadow-sm"
               >
@@ -128,6 +139,10 @@ export default function TeacherDashboard({
               </button>
             </div>
           </div>
+
+          {stormOpen && (
+            <ChronoStormGame mode="projector" onClose={() => setStormOpen(false)} />
+          )}
 
           {expeditionOpen && (
             <ChronoExpeditionGame onClose={() => setExpeditionOpen(false)} />

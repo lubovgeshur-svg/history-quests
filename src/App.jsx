@@ -339,6 +339,7 @@ function AppContent() {
             <StudentTopicsPage
               studentSession={studentSession}
               initialTab={worldSpace === 'campfire' ? 'games' : 'lessons'}
+              onElevationAwarded={handleElevationAwarded}
               onGoLiveJoin={() => navigateTo('/live/join')}
               onJoinLiveByPin={(pin) => navigateTo(`/live/join?pin=${encodeURIComponent(pin)}`)}
               onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}

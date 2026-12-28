@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Gamepad2, Lock } from 'lucide-react';
+import { ArrowLeft, Gamepad2, Lock, Zap } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { extractGradeNumber, formatGradeLabel } from '../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../lib/grading';
+import { fetchStormPacksForGrade } from '../utils/stormAdapter';
 import WarmupsSection from './WarmupsSection';
+import ChronoStormGame from './ChronoStormGame';
 
 const SUB_TABS = [
   { key: 'lessons', label: 'Уроки' },
@@ -14,6 +16,7 @@ const SUB_TABS = [
 export default function StudentTopicsPage({
   studentSession,
   initialTab = 'lessons',
+  onElevationAwarded,
   onOpenLesson,
   onOpenWarmup,
   onGoLiveJoin,
@@ -24,6 +27,8 @@ export default function StudentTopicsPage({
   const [packIds, setPackIds] = useState(() => new Set());
   const [progressByTopic, setProgressByTopic] = useState({});
   const [liveSessions, setLiveSessions] = useState([]);
+  const [stormPacks, setStormPacks] = useState([]);
+  const [activeStormPack, setActiveStormPack] = useState(null);
   const [activeTopic, setActiveTopic] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -89,6 +94,17 @@ export default function StudentTopicsPage({
   useEffect(() => {
     loadData();
   }, [studentSession.classId, studentGrade]);
+
+  useEffect(() => {
+    if (subTab !== 'games') return undefined;
+    let active = true;
+    fetchStormPacksForGrade(studentGrade).then((list) => {
+      if (active) setStormPacks(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [subTab, studentGrade]);
 
   if (activeTopic) {
     return (
@@ -251,56 +267,107 @@ export default function StudentTopicsPage({
         />
       )}
 
-      {/* Вкладка 3: Ігри (без важкого 16:9 банера) */}
+      {/* Вкладка 3: Ігри (живі ігри + аркада «Хроно-Шторм» Соло) */}
       {subTab === 'games' && (
-        loading ? (
-          <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
-            Перевіряємо активні ігри…
-          </div>
-        ) : liveSessions.length > 0 ? (
-          <div className="space-y-3">
-            {liveSessions.map((ls) => (
-              <div
-                key={ls.id}
-                className="clio-surface p-4 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50">
-                    {ls.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'}
+        <div className="space-y-4">
+          {loading ? (
+            <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
+              Перевіряємо активні ігри…
+            </div>
+          ) : liveSessions.length > 0 ? (
+            <div className="space-y-3">
+              {liveSessions.map((ls) => (
+                <div
+                  key={ls.id}
+                  className="clio-surface p-4 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50">
+                      {ls.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'}
+                    </div>
+                    <div className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400">
+                      PIN: {ls.pin_code}
+                    </div>
                   </div>
-                  <div className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400">
-                    PIN: {ls.pin_code}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onJoinLiveByPin?.(ls.pin_code)}
+                    className="shrink-0 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-sm font-semibold transition"
+                  >
+                    Увійти
+                  </button>
                 </div>
+              ))}
+            </div>
+          ) : (
+            <div className="clio-surface p-6 text-center space-y-3">
+              <div className="mx-auto w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center">
+                <Gamepad2 size={19} strokeWidth={1.75} />
+              </div>
+              <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                Зараз активних живих ігор немає
+              </p>
+              {onGoLiveJoin && (
                 <button
                   type="button"
-                  onClick={() => onJoinLiveByPin?.(ls.pin_code)}
-                  className="shrink-0 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-sm font-semibold transition"
+                  onClick={onGoLiveJoin}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-900 dark:text-slate-50 text-sm font-semibold transition"
                 >
-                  Увійти
+                  Увійти за PIN
                 </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="clio-surface p-8 text-center space-y-4">
-            <div className="mx-auto w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center">
-              <Gamepad2 size={20} strokeWidth={1.75} />
+              )}
             </div>
-            <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-              Зараз активних ігор немає
-            </p>
-            {onGoLiveJoin && (
-              <button
-                type="button"
-                onClick={onGoLiveJoin}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-900 dark:text-slate-50 text-sm font-semibold transition"
-              >
-                Увійти за PIN
-              </button>
-            )}
-          </div>
-        )
+          )}
+
+          {/* Аркадна екшн-гра «Хроно-Шторм» (Соло) */}
+          {stormPacks.length > 0 && (
+            <section className="space-y-2.5 pt-1">
+              <div className="flex items-center gap-2 px-1">
+                <Zap size={16} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                  Хроно-Шторм (Соло)
+                </h2>
+              </div>
+              <div className="space-y-2.5">
+                {stormPacks.map((entry) => (
+                  <div
+                    key={entry.topicId}
+                    className="clio-surface p-4 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                        {entry.title}
+                      </div>
+                      <span className="inline-block text-xs font-medium text-slate-600 dark:text-slate-300">
+                        {entry.kindLabel} · {entry.stormWaveCount} хвиль
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveStormPack(entry.pack)}
+                      className="shrink-0 min-h-[42px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white text-sm font-semibold transition"
+                    >
+                      Грати
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {activeStormPack && (
+        <ChronoStormGame
+          mode="solo"
+          initialPack={activeStormPack}
+          studentSession={studentSession}
+          onElevationAwarded={onElevationAwarded}
+          onClose={() => {
+            setActiveStormPack(null);
+            loadData();
+          }}
+        />
       )}
     </div>
   );
