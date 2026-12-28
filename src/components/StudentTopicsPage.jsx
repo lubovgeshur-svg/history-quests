@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Gamepad2, Lock, Swords, Zap } from 'lucide-react';
+import { ArrowLeft, Gamepad2, Lock, Plane, Swords, Zap } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { extractGradeNumber, formatGradeLabel } from '../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../lib/grading';
@@ -7,6 +7,7 @@ import { fetchStormPacksForGrade } from '../utils/stormAdapter';
 import WarmupsSection from './WarmupsSection';
 import ChronoStormGame from './ChronoStormGame';
 import BastionDuelGame from './BastionDuelGame';
+import ChronoFlightGame from './ChronoFlightGame';
 
 const SUB_TABS = [
   { key: 'lessons', label: 'Уроки' },
@@ -31,6 +32,7 @@ export default function StudentTopicsPage({
   const [stormPacks, setStormPacks] = useState([]);
   const [activeStormPack, setActiveStormPack] = useState(null);
   const [activeDuelPack, setActiveDuelPack] = useState(null);
+  const [activeFlightPack, setActiveFlightPack] = useState(null);
   const [activeTopic, setActiveTopic] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -347,6 +349,14 @@ export default function StudentTopicsPage({
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
+                        onClick={() => setActiveFlightPack(entry.pack)}
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white text-xs sm:text-sm font-semibold transition"
+                      >
+                        <Plane size={14} strokeWidth={1.75} />
+                        <span>Політ</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setActiveDuelPack(entry.pack)}
                         className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-400 text-white text-xs sm:text-sm font-semibold transition"
                       >
@@ -391,6 +401,19 @@ export default function StudentTopicsPage({
           onElevationAwarded={onElevationAwarded}
           onClose={() => {
             setActiveDuelPack(null);
+            loadData();
+          }}
+        />
+      )}
+
+      {activeFlightPack && (
+        <ChronoFlightGame
+          mode="solo"
+          initialPack={activeFlightPack}
+          studentSession={studentSession}
+          onElevationAwarded={onElevationAwarded}
+          onClose={() => {
+            setActiveFlightPack(null);
             loadData();
           }}
         />

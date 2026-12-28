@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, ClipboardList, Disc3, Map, Monitor, Mountain, Swords, Trophy, Zap } from 'lucide-react';
+import { BookOpen, ClipboardList, Disc3, Map, Monitor, Mountain, Plane, Swords, Trophy, Zap } from 'lucide-react';
 import TeacherJournalTab from './TeacherJournalTab';
 import TeacherActivitiesTab from './TeacherActivitiesTab';
 import TeacherWorldProjectorTab from './world/TeacherWorldProjectorTab';
@@ -8,6 +8,7 @@ import OlympicCeremony from './OlympicCeremony';
 import ChronoExpeditionGame from './ChronoExpeditionGame';
 import ChronoStormGame from './ChronoStormGame';
 import BastionDuelGame from './BastionDuelGame';
+import ChronoFlightGame from './ChronoFlightGame';
 import { OLYMPIC_DEMO_DATA } from '../utils/olympicDemoData';
 
 const TEACHER_TABS = [
@@ -34,6 +35,7 @@ export default function TeacherDashboard({
   const [expeditionOpen, setExpeditionOpen] = useState(false);
   const [stormOpen, setStormOpen] = useState(false);
   const [duelOpen, setDuelOpen] = useState(false);
+  const [flightOpen, setFlightOpen] = useState(false);
 
   return (
     <div className="space-y-5 pb-20 md:pb-4">
@@ -115,6 +117,15 @@ export default function TeacherDashboard({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => setFlightOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white text-xs sm:text-sm font-semibold transition shadow-sm"
+              >
+                <Plane size={15} strokeWidth={1.75} />
+                <span>Хроно-Політ</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setDuelOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-400 text-white text-xs sm:text-sm font-semibold transition shadow-sm"
               >
@@ -150,6 +161,10 @@ export default function TeacherDashboard({
               </button>
             </div>
           </div>
+
+          {flightOpen && (
+            <ChronoFlightGame mode="projector" onClose={() => setFlightOpen(false)} />
+          )}
 
           {duelOpen && (
             <BastionDuelGame
