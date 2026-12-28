@@ -42,6 +42,8 @@ export default function BossArenaCard({
 
   const [imgSrc, setImgSrc] = useState(boss.image);
   const [imgFailed, setImgFailed] = useState(false);
+  const [defeatedImgSrc, setDefeatedImgSrc] = useState(boss.defeatedImage || '');
+  const [defeatedImgFailed, setDefeatedImgFailed] = useState(false);
   const [isHit, setIsHit] = useState(false);
   const [floatingHits, setFloatingHits] = useState([]);
 
@@ -54,6 +56,11 @@ export default function BossArenaCard({
     setImgSrc(boss.image);
     setImgFailed(false);
   }, [boss.image]);
+
+  useEffect(() => {
+    setDefeatedImgSrc(boss.defeatedImage || '');
+    setDefeatedImgFailed(false);
+  }, [boss.defeatedImage]);
 
   useEffect(() => {
     return () => {
@@ -144,6 +151,16 @@ export default function BossArenaCard({
     setImgFailed(true);
   }
 
+  function handleDefeatedImageError() {
+    if (boss.defeatedFallbackImage && defeatedImgSrc !== boss.defeatedFallbackImage) {
+      setDefeatedImgSrc(boss.defeatedFallbackImage);
+      return;
+    }
+    setDefeatedImgFailed(true);
+  }
+
+  const useGrayscaleFallback = isDefeated && (!defeatedImgSrc || defeatedImgFailed);
+
   return (
     <div
       className={`relative w-full overflow-hidden rounded-2xl border bg-[#1E293B] shadow-2xl transition-colors duration-300 aspect-[4/5] min-h-[340px] max-h-[540px] md:aspect-auto md:max-h-none md:h-[clamp(380px,62vh,640px)] ${
@@ -156,7 +173,7 @@ export default function BossArenaCard({
       {imgFailed ? (
         <div
           className={`absolute inset-0 flex items-center justify-center bg-gradient-to-br from-slate-800 via-purple-950/85 to-slate-900 transition-all duration-500 ${
-            isDefeated ? 'grayscale opacity-50 scale-95' : ''
+            useGrayscaleFallback ? 'grayscale opacity-50 scale-95' : ''
           }`}
         >
           <div className="flex flex-col items-center gap-3 text-amber-300/90">
@@ -172,9 +189,24 @@ export default function BossArenaCard({
           onError={handleImageError}
           className={`w-full h-full object-cover object-[50%_20%] md:object-[50%_22%] transition-all duration-500 select-none ${
             isDefeated
-              ? 'grayscale opacity-50 scale-95'
+              ? useGrayscaleFallback
+                ? 'grayscale opacity-50 scale-95'
+                : ''
               : 'animate-boss-breathe'
           } ${isHit ? 'brightness-125' : ''}`}
+          draggable={false}
+        />
+      )}
+
+      {/* Переможний арт поверх основного: кросфейд без мерехтіння при HP <= 0 */}
+      {defeatedImgSrc && !defeatedImgFailed && (
+        <img
+          src={defeatedImgSrc}
+          alt={`${boss.name} — переможений`}
+          onError={handleDefeatedImageError}
+          className={`absolute inset-0 w-full h-full object-cover object-[50%_20%] md:object-[50%_22%] pointer-events-none select-none transition-opacity duration-1000 ease-out ${
+            isDefeated ? 'opacity-100' : 'opacity-0'
+          }`}
           draggable={false}
         />
       )}
@@ -246,18 +278,24 @@ export default function BossArenaCard({
         </div>
       </div>
 
-      {/* Урочистий банер перемоги при HP === 0 */}
+      {/* Урочистий золотий бейдж перемоги при HP === 0 */}
       {isDefeated && (
         <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
-          <div className="olympic-card-in px-6 py-4 sm:px-8 sm:py-5 rounded-2xl bg-[#1E293B]/92 border-2 border-amber-400/80 shadow-2xl backdrop-blur-md flex flex-col items-center text-center gap-2">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/60 flex items-center justify-center text-amber-300">
+          <div className="olympic-card-in px-6 py-5 sm:px-8 sm:py-6 rounded-2xl bg-[#1E293B]/88 border-2 border-amber-400/90 shadow-[0_0_40px_-6px_rgba(245,158,11,0.55)] backdrop-blur-md flex flex-col items-center text-center gap-2.5">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/60 text-[11px] font-bold uppercase tracking-widest text-amber-200">
+              <Trophy size={14} strokeWidth={1.75} className="text-amber-300" />
+              <span>Перемога класу</span>
+            </div>
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400/30 to-amber-600/20 border border-amber-300/70 flex items-center justify-center text-amber-300">
               <Trophy size={26} strokeWidth={1.75} />
             </div>
-            <div className="font-editorial text-2xl sm:text-3xl font-bold text-amber-300 tracking-wide">
-              Боса подолано!
+            <div className="font-editorial text-2xl sm:text-3xl font-bold text-amber-300 tracking-wide drop-shadow">
+              Боса подолано! Час відновлено
             </div>
-            <div className="text-xs sm:text-sm text-[#F1F5F9]/85">
-              Клас завдав {hitsCount} точних ударів по «{boss.name}»
+            <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#F1F5F9]/90">
+              <Swords size={15} strokeWidth={1.75} className="text-amber-300" />
+              <span>Загалом влучань класу:</span>
+              <strong className="font-mono tabular-nums text-amber-300 text-base">{hitsCount}</strong>
             </div>
           </div>
         </div>

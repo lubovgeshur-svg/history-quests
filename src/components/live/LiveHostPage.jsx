@@ -121,7 +121,7 @@ export default function LiveHostPage({ sessionId, onExit }) {
       if (finishTimerRef.current) window.clearTimeout(finishTimerRef.current);
       finishTimerRef.current = window.setTimeout(() => {
         updateStatus('finished');
-      }, 1800);
+      }, 2800);
     }
     return () => {
       if (finishTimerRef.current) {

@@ -9,6 +9,8 @@ export const BOSS_ROSTER = {
     title: 'Володар Загубленого Часу',
     image: '/assets/bosses/chaos-dates.jpg',
     fallbackImage: '/assets/bosses/chaos-dates.jpeg',
+    defeatedImage: '/assets/bosses/chaos-dates-defeated.jpg',
+    defeatedFallbackImage: '/assets/bosses/chaos-dates-defeated.jpeg',
     accentColor: '#A855F7',
     secondaryAccent: '#F59E0B',
   },
