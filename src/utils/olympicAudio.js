@@ -136,7 +136,7 @@ export function playActSwell() {
 }
 
 /** Акт 2: наростаючий барабанний дріб із відфільтрованого білого шуму */
-export function playDrumroll(durationMs = 1400) {
+export function playDrumroll(durationMs = 1350) {
   const ctx = getContext();
   if (!ctx) return;
   try {

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import confetti from 'canvas-confetti';
 import { supabase } from '../../lib/supabase';
 import { TEAM_IDS, TEAM_META } from '../../lib/liveGame';
-import { playDing, playFanfare } from '../../lib/sfx';
+import { playDing } from '../../lib/sfx';
+import OlympicCeremony from '../OlympicCeremony';
 
 function BossSvg({ hit }) {
   return (
@@ -55,7 +55,6 @@ export default function LiveHostPage({ sessionId, onExit }) {
   const [bossHit, setBossHit] = useState(false);
 
   const prevHpRef = useRef(null);
-  const finishedCelebratedRef = useRef(false);
 
   async function loadAll() {
     const [sRes, pRes] = await Promise.all([
@@ -138,19 +137,7 @@ export default function LiveHostPage({ sessionId, onExit }) {
     }
   }, [session?.boss_hp, session?.status, session?.mode]);
 
-  // Конфетті на фініші
-  useEffect(() => {
-    if (session?.status === 'finished' && !finishedCelebratedRef.current) {
-      finishedCelebratedRef.current = true;
-      playFanfare(true);
-      try {
-        confetti({ particleCount: 120, spread: 90, origin: { y: 0.6 } });
-        setTimeout(() => confetti({ particleCount: 80, spread: 110, origin: { y: 0.5 } }), 350);
-      } catch {
-        // Ігноруємо
-      }
-    }
-  }, [session?.status]);
+  // Фінальна церемонія «Олімпійський Фінал» запускає власні фанфари та золотий спалах на <canvas>
 
   async function updateStatus(nextStatus) {
     const { data, error: err } = await supabase
@@ -401,68 +388,90 @@ export default function LiveHostPage({ sessionId, onExit }) {
         </div>
       )}
 
-      {/* Стан 3: ФІНІШ */}
-      {session.status === 'finished' && (
-        <div className="flex-1 flex flex-col items-center justify-center my-4 max-w-4xl w-full mx-auto gap-6 text-center">
-          <div className="text-6xl">🏆</div>
+      {/* Стан 3: ФІНІШ — Олімпійський Фінал із реальними даними сесії */}
+      {session.status === 'finished' && (() => {
+        const isBossMode = session.mode === 'boss';
+        const bossDefeated = (session.boss_hp ?? 0) <= 0;
+        const maxPossibleHits = Math.max(1, players.length * 6);
+        const accuracyPct = isBossMode && session.boss_max_hp > 0
+          ? Math.min(100, Math.round(((session.boss_max_hp - Math.max(0, session.boss_hp ?? 0)) / session.boss_max_hp) * 100))
+          : Math.min(100, Math.round((totalHits / maxPossibleHits) * 100));
 
-          {session.mode === 'boss' ? (
-            <>
-              <h2 className="font-editorial text-3xl sm:text-5xl font-bold text-amber-300">
-                {(session.boss_hp ?? 0) <= 0 ? 'БОСА ПЕРЕМОЖЕНО!' : 'КЛАС ДАВ ПОТУЖНИЙ БІЙ!'}
-              </h2>
-              <p className="text-lg sm:text-2xl text-white/85">
-                Клас набрав <strong className="text-emerald-400">{totalHits}</strong> влучань!
-              </p>
+        const podiumData = isBossMode
+          ? top3Players.map((p, i) => ({
+              rank: i + 1,
+              name: p.display_name,
+              scoreLabel: `${p.correct_count || 0} влучань`,
+              highlight: i === 0 ? 'Найпотужніший внесок у перемогу' : 'Точні відповіді у вирішальний момент',
+            }))
+          : sortedTeams.slice(0, 3).map((t, i) => ({
+              rank: i + 1,
+              name: t.label,
+              scoreLabel: `${t.floors} пов.`,
+              highlight: `Учасників у команді: ${t.members.length}`,
+            }));
 
-              {top3Players.length > 0 && (
-                <div className="grid sm:grid-cols-3 gap-4 w-full mt-2">
-                  {top3Players.map((p, i) => (
-                    <div key={p.id} className="p-5 rounded-3xl bg-white/10 border border-amber-400/40 space-y-1">
-                      <div className="text-3xl">{i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉'}</div>
-                      <div className="font-editorial text-xl font-bold">{p.display_name}</div>
-                      <div className="text-sm text-amber-300 font-bold">{p.correct_count || 0} влучань</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <h2 className="font-editorial text-3xl sm:text-5xl font-bold text-amber-300">
-                П’єдестал команд!
-              </h2>
-              <div className="grid sm:grid-cols-3 gap-4 w-full mt-2">
-                {sortedTeams.map((t, i) => {
-                  const nom = i === 0 ? '🏆 Чемпіони вежі' : i === 1 ? '⚡ Команда натиску' : '🌟 Гідний фініш';
-                  return (
-                    <div
-                      key={t.id}
-                      className={`p-6 rounded-3xl border space-y-2 ${
-                        i === 0 ? 'bg-amber-400/20 border-amber-400 scale-105' : 'bg-white/10 border-white/15'
-                      }`}
-                    >
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300">{nom}</div>
-                      <div className="text-2xl font-extrabold">
-                        {t.emoji} {t.label}
-                      </div>
-                      <div className="text-3xl font-mono font-extrabold text-white">{t.floors} пов.</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
+        const leaderName = top3Players[0]?.display_name || (sortedTeams[0]?.label ?? 'Клас');
+        const runnerUpName = top3Players[1]?.display_name || leaderName;
+        const nominationsData = [
+          {
+            id: 'live-n1',
+            title: 'Залізна точність',
+            winnerName: leaderName,
+            metric: `${top3Players[0]?.correct_count || 0} точних відповідей`,
+            icon: 'target',
+            accent: 'emerald',
+          },
+          {
+            id: 'live-n2',
+            title: 'Прорив дня',
+            winnerName: runnerUpName,
+            metric: 'Високий темп упродовж гри',
+            icon: 'trending',
+            accent: 'sky',
+          },
+          {
+            id: 'live-n3',
+            title: 'Рятівник експедиції',
+            winnerName: sortedTeams[0]?.label || 'Весь клас',
+            metric: `${totalHits} спільних влучань`,
+            icon: 'handshake',
+            accent: 'amber',
+          },
+        ];
 
-          <button
-            type="button"
-            onClick={onExit}
-            className="mt-2 px-7 py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-base font-extrabold transition"
-          >
-            ← Повернутися в кабінет учителя
-          </button>
-        </div>
-      )}
+        return (
+          <OlympicCeremony
+            title={topicTitle || session.topic_id || 'Жива гра Clio.UA'}
+            subtitle={isBossMode ? 'Спільний Бос теми · Live' : 'Командна вежа · Live'}
+            themeId={isBossMode ? 'cossack' : 'olympic'}
+            variant="projector"
+            classStats={{
+              totalElevation: totalHits * 100,
+              accuracyPercent: accuracyPct,
+              participantsLabel: isBossMode
+                ? `Учасників: ${players.length}`
+                : `${sortedTeams.length} команди · ${players.length} учнів`,
+            }}
+            podium={podiumData}
+            nominations={nominationsData}
+            pedagogySummary={{
+              strongest: {
+                label: isBossMode
+                  ? (bossDefeated ? 'Боса теми «Хаос Дат» повністю переможено' : 'Клас дав потужний спільний бій')
+                  : `Команда «${sortedTeams[0]?.label || 'Переможці'}» очолила вежу`,
+                stat: `${totalHits} точних відповідей класу`,
+              },
+              hardestBoss: {
+                question: 'Підсумок живої сесії',
+                answer: `Загалом зафіксовано ${totalHits} правильних відповідей від ${players.length} гравців.`,
+                memoryAnchor: 'Натисніть «Завершити», щоб повернутися в кабінет учителя й переглянути Журнал.',
+              },
+            }}
+            onClose={onExit}
+          />
+        );
+      })()}
 
       <div className="text-center text-xs text-white/40">
         Clio.UA 2.0 • Supabase Realtime

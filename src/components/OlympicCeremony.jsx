@@ -2,26 +2,26 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Anchor,
   ArrowLeft,
-  ArrowRight,
   Award,
   ChevronLeft,
   ChevronRight,
-  Crown,
   Eye,
   Flame,
   Handshake,
-  Medal,
   Mountain,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Target,
   TrendingUp,
   Trophy,
+  Tv,
   Volume2,
   VolumeX,
   X,
   Zap,
 } from 'lucide-react';
+import ArenaBackdrop, { ARENA_THEMES } from './ArenaBackdrop';
 import {
   getOlympicMuted,
   playActSwell,
@@ -48,29 +48,119 @@ const NOMINATION_ICONS = {
 const ACCENT_STYLES = {
   emerald: {
     border: 'border-emerald-400/35',
-    bg: 'bg-emerald-500/10',
     iconBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
     metric: 'text-emerald-300',
   },
   amber: {
     border: 'border-amber-400/40',
-    bg: 'bg-amber-500/10',
     iconBg: 'bg-amber-500/20 text-amber-300 border-amber-400/45',
     metric: 'text-amber-300',
   },
   sky: {
     border: 'border-sky-400/35',
-    bg: 'bg-sky-500/10',
     iconBg: 'bg-sky-500/20 text-sky-300 border-sky-400/40',
     metric: 'text-sky-300',
   },
   violet: {
     border: 'border-violet-400/35',
-    bg: 'bg-violet-500/10',
     iconBg: 'bg-violet-500/20 text-violet-300 border-violet-400/40',
     metric: 'text-violet-300',
   },
 };
+
+const GOLD_TEXT =
+  'bg-gradient-to-b from-amber-50 via-amber-300 to-amber-600 bg-clip-text text-transparent';
+const GLASS_CARD =
+  'bg-[#0D1915]/85 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.75)]';
+
+/** Золотий кубок із смарагдовим кристалом у центрі та лавровим кільцем */
+function OlympicTrophySVG({ className = 'w-24 h-24' }) {
+  return (
+    <svg viewBox="0 0 120 120" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="clioGoldCup" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFFBEB" />
+          <stop offset="35%" stopColor="#FCD34D" />
+          <stop offset="72%" stopColor="#D97706" />
+          <stop offset="100%" stopColor="#92400E" />
+        </linearGradient>
+        <linearGradient id="clioEmeraldGem" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#6EE7B7" />
+          <stop offset="55%" stopColor="#10B981" />
+          <stop offset="100%" stopColor="#065F46" />
+        </linearGradient>
+        <radialGradient id="clioTrophyGlow" cx="50%" cy="46%" r="50%">
+          <stop offset="0%" stopColor="rgba(245,158,11,0.42)" />
+          <stop offset="100%" stopColor="rgba(245,158,11,0)" />
+        </radialGradient>
+      </defs>
+
+      <circle cx="60" cy="56" r="52" fill="url(#clioTrophyGlow)" />
+      {/* Лаврове кільце */}
+      <g fill="none" stroke="url(#clioGoldCup)" strokeWidth="2.4" strokeLinecap="round" opacity="0.88">
+        <path d="M24,78 C15,62 16,40 32,25" />
+        <path d="M96,78 C105,62 104,40 88,25" />
+        <path d="M18,60 L26,56 M18,46 L27,45 M24,33 L33,35" />
+        <path d="M102,60 L94,56 M102,46 L93,45 M96,33 L87,35" />
+      </g>
+      {/* Ручки кубка */}
+      <path d="M38,34 C24,34 24,57 41,58" fill="none" stroke="url(#clioGoldCup)" strokeWidth="5" strokeLinecap="round" />
+      <path d="M82,34 C96,34 96,57 79,58" fill="none" stroke="url(#clioGoldCup)" strokeWidth="5" strokeLinecap="round" />
+      {/* Чаша */}
+      <path d="M36,24 H84 V52 C84,68 73,77 60,77 C47,77 36,68 36,52 Z" fill="url(#clioGoldCup)" stroke="#FEF3C7" strokeWidth="1.2" />
+      {/* Вертикальний блік */}
+      <path d="M44,28 H50 V53 C50,62 52,69 56,72 C48,70 44,62 44,52 Z" fill="rgba(255,255,255,0.34)" />
+      {/* Смарагдовий кристал у центрі */}
+      <polygon points="60,36 69,48 60,60 51,48" fill="url(#clioEmeraldGem)" stroke="#D1FAE5" strokeWidth="1.3" />
+      <polygon points="60,39 65,48 60,57 55,48" fill="rgba(255,255,255,0.22)" />
+      {/* Ніжка й постамент */}
+      <rect x="54" y="76" width="12" height="14" rx="2" fill="url(#clioGoldCup)" />
+      <rect x="40" y="89" width="40" height="7" rx="3" fill="url(#clioGoldCup)" stroke="#FEF3C7" strokeWidth="1" />
+      <rect x="32" y="96" width="56" height="9" rx="3" fill="#1C1917" stroke="url(#clioGoldCup)" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+/** Металеві медальйони 1 / 2 / 3 з градієнтами */
+function RankMedalSVG({ rank = 1, className = 'w-12 h-12' }) {
+  const gradId = `clioMedal-${rank}`;
+  const palette =
+    rank === 1
+      ? { c0: '#FFFBEB', c1: '#FCD34D', c2: '#D97706', c3: '#78350F', stroke: '#FEF3C7', ribbon: '#10B981', text: '#451A03' }
+      : rank === 2
+        ? { c0: '#FFFFFF', c1: '#E2E8F0', c2: '#94A3B8', c3: '#475569', stroke: '#F1F5F9', ribbon: '#38BDF8', text: '#0F172A' }
+        : { c0: '#FFEDD5', c1: '#FDBA74', c2: '#C2410C', c3: '#7C2D12', stroke: '#FED7AA', ribbon: '#F59E0B', text: '#431407' };
+
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={palette.c0} />
+          <stop offset="40%" stopColor={palette.c1} />
+          <stop offset="78%" stopColor={palette.c2} />
+          <stop offset="100%" stopColor={palette.c3} />
+        </linearGradient>
+      </defs>
+      {/* Стрічки */}
+      <polygon points="20,4 30,4 32,22 24,22" fill={palette.ribbon} opacity="0.9" />
+      <polygon points="34,4 44,4 40,22 32,22" fill={palette.ribbon} opacity="0.72" />
+      {/* Зовнішнє кільце та медальйон */}
+      <circle cx="32" cy="39" r="20" fill={`url(#${gradId})`} stroke={palette.stroke} strokeWidth="2" />
+      <circle cx="32" cy="39" r="15" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
+      <text
+        x="32"
+        y="46"
+        textAnchor="middle"
+        fill={palette.text}
+        fontSize="20"
+        fontWeight="900"
+        fontFamily="Montserrat, Inter, sans-serif"
+      >
+        {rank}
+      </text>
+    </svg>
+  );
+}
 
 function formatNumberUk(n) {
   return Math.round(Number(n) || 0).toLocaleString('uk-UA');
@@ -88,12 +178,17 @@ function formatTodayUk() {
   }
 }
 
-export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ...directProps }) {
+export default function OlympicCeremony({
+  ceremonyData,
+  onClose: onCloseProp,
+  ...directProps
+}) {
   const data = ceremonyData || directProps;
   const {
     title = 'Олімпійський Фінал',
     subtitle = '',
     variant = 'projector',
+    themeId: initialThemeId = 'olympic',
     classStats = { totalElevation: 0, accuracyPercent: 0, participantsLabel: '' },
     podium = [],
     nominations = [],
@@ -104,15 +199,17 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
 
   const handleClose = onCloseProp || onCloseFromData || (() => {});
 
+  const [themeId, setThemeId] = useState(initialThemeId);
+  const [viewVariant, setViewVariant] = useState(variant);
   const [act, setAct] = useState(() => (variant === 'personal' ? 5 : 1));
-  const [podiumStage, setPodiumStage] = useState(() => (variant === 'personal' ? 4 : 1)); // 1=3rd, 2=2nd, 3=drumroll, 4=1st
+  const [podiumStage, setPodiumStage] = useState(() => (variant === 'personal' ? 4 : 1));
   const [visibleNomCount, setVisibleNomCount] = useState(0);
   const [muted, setMuted] = useState(() => getOlympicMuted());
   const [odometerElev, setOdometerElev] = useState(0);
   const [odometerAcc, setOdometerAcc] = useState(0);
+  const [spotlightBoost, setSpotlightBoost] = useState(0.32);
+  const [burstSignal, setBurstSignal] = useState(0);
 
-  const canvasRef = useRef(null);
-  const fxStateRef = useRef({ spotlightBoost: 0.25, pulseAt: 0, burstQueue: 0 });
   const timersRef = useRef([]);
 
   const clearScheduledTimers = useCallback(() => {
@@ -130,11 +227,18 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
   }, []);
 
   const triggerGoldBurst = useCallback(() => {
-    fxStateRef.current.burstQueue += 1;
-    fxStateRef.current.spotlightBoost = 1.0;
+    setSpotlightBoost(1.0);
+    setBurstSignal((s) => s + 1);
   }, []);
 
-  // Сортований Топ-3 (ніколи не показуємо нижню частину рейтингу)
+  useEffect(() => {
+    return () => {
+      clearScheduledTimers();
+      stopOlympicAudio();
+    };
+  }, [clearScheduledTimers]);
+
+  // Топ-3 (нижня частина рейтингу ніколи не відображається)
   const top3 = useMemo(() => {
     const byRank = {};
     (Array.isArray(podium) ? podium : []).forEach((item) => {
@@ -142,11 +246,7 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
         byRank[item.rank] = item;
       }
     });
-    return {
-      1: byRank[1] || null,
-      2: byRank[2] || null,
-      3: byRank[3] || null,
-    };
+    return { 1: byRank[1] || null, 2: byRank[2] || null, 3: byRank[3] || null };
   }, [podium]);
 
   const nominationList = useMemo(
@@ -154,215 +254,14 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
     [nominations]
   );
 
-  // Фоновий HTML5 <canvas> (60 FPS): золоті (#F59E0B) та смарагдові (#10B981) світлові частки,
-  // промені прожектора та радіальний золотий спалах при розкритті 1-го місця
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return undefined;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return undefined;
-
-    let rafId = null;
-    let width = 0;
-    let height = 0;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-
-    const ambientParticles = Array.from({ length: 48 }, (_, i) => ({
-      x: Math.random(),
-      y: Math.random(),
-      r: 1.4 + Math.random() * 2.8,
-      vy: 0.00018 + Math.random() * 0.00038,
-      vx: (Math.random() - 0.5) * 0.00022,
-      phase: Math.random() * Math.PI * 2,
-      isGold: i % 3 !== 0,
-    }));
-
-    const sparks = [];
-    const rings = [];
-
-    function resize() {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-
-    resize();
-    window.addEventListener('resize', resize);
-
-    function spawnGoldBurst() {
-      const cx = width * 0.5;
-      const cy = height * 0.44;
-      rings.push({ x: cx, y: cy, r: 16, maxR: Math.max(width, height) * 0.62, alpha: 0.72 });
-      rings.push({ x: cx, y: cy, r: 8, maxR: Math.max(width, height) * 0.42, alpha: 0.45 });
-      for (let i = 0; i < 64; i += 1) {
-        const angle = (Math.PI * 2 * i) / 64 + (Math.random() - 0.5) * 0.14;
-        const speed = 1.8 + Math.random() * 4.8;
-        sparks.push({
-          x: cx,
-          y: cy,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - 0.9,
-          life: 1,
-          decay: 0.011 + Math.random() * 0.014,
-          size: 1.8 + Math.random() * 2.6,
-          isGold: Math.random() > 0.2,
-        });
-      }
-    }
-
-    let t = 0;
-    function render() {
-      t += 0.016;
-      ctx.clearRect(0, 0, width, height);
-
-      // Спокійний глибокий фон із легким теплим градієнтом
-      const bgGrad = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.42,
-        width * 0.05,
-        width * 0.5,
-        height * 0.5,
-        Math.max(width, height) * 0.75
-      );
-      bgGrad.addColorStop(0, '#0E221B');
-      bgGrad.addColorStop(0.55, '#07130F');
-      bgGrad.addColorStop(1, '#050B09');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, width, height);
-
-      // Черга золотого спалаху
-      if (fxStateRef.current.burstQueue > 0) {
-        fxStateRef.current.burstQueue -= 1;
-        spawnGoldBurst();
-      }
-
-      // М'яке згасання підсилення прожекторів
-      fxStateRef.current.spotlightBoost = Math.max(
-        0.22,
-        fxStateRef.current.spotlightBoost * 0.992
-      );
-      const boost = fxStateRef.current.spotlightBoost;
-
-      // Два промені прожектора до центру п'єдесталу
-      const drawBeam = (originX, sway, colorRgb, intensity) => {
-        const targetX = width * 0.5 + Math.sin(t * 0.45 + sway) * width * 0.06;
-        const targetY = height * 0.58;
-        const beamW = width * 0.16;
-        const grad = ctx.createLinearGradient(originX, 0, targetX, targetY);
-        grad.addColorStop(0, `rgba(${colorRgb}, ${intensity})`);
-        grad.addColorStop(0.65, `rgba(${colorRgb}, ${intensity * 0.28})`);
-        grad.addColorStop(1, `rgba(${colorRgb}, 0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(originX - width * 0.04, 0);
-        ctx.lineTo(originX + width * 0.04, 0);
-        ctx.lineTo(targetX + beamW, targetY);
-        ctx.lineTo(targetX - beamW, targetY);
-        ctx.closePath();
-        ctx.fill();
-      };
-
-      drawBeam(width * 0.18, 0, '16, 185, 129', 0.1 + boost * 0.07);
-      drawBeam(width * 0.82, 2.2, '245, 158, 11', 0.11 + boost * 0.14);
-
-      // Центральний вертикальний золотий прожектор під час барабанного дробу/1-го місця
-      if (boost > 0.35) {
-        const cGrad = ctx.createLinearGradient(width * 0.5, 0, width * 0.5, height * 0.72);
-        cGrad.addColorStop(0, `rgba(245, 158, 11, ${(boost - 0.3) * 0.28})`);
-        cGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
-        ctx.fillStyle = cGrad;
-        ctx.beginPath();
-        ctx.moveTo(width * 0.44, 0);
-        ctx.lineTo(width * 0.56, 0);
-        ctx.lineTo(width * 0.68, height * 0.78);
-        ctx.lineTo(width * 0.32, height * 0.78);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Плавні світлові частки
-      ambientParticles.forEach((p) => {
-        p.y -= p.vy;
-        p.x += p.vx + Math.sin(t + p.phase) * 0.0001;
-        if (p.y < -0.04) {
-          p.y = 1.04;
-          p.x = Math.random();
-        }
-        if (p.x < -0.04) p.x = 1.04;
-        if (p.x > 1.04) p.x = -0.04;
-
-        const alpha = 0.24 + (Math.sin(t * 1.4 + p.phase) * 0.5 + 0.5) * 0.42;
-        const px = p.x * width;
-        const py = p.y * height;
-        ctx.beginPath();
-        ctx.arc(px, py, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = p.isGold
-          ? `rgba(245, 158, 11, ${alpha})`
-          : `rgba(16, 185, 129, ${alpha * 0.85})`;
-        ctx.fill();
-      });
-
-      // Радіальні золоті хвилі спалаху
-      for (let i = rings.length - 1; i >= 0; i -= 1) {
-        const ring = rings[i];
-        ring.r += (ring.maxR - ring.r) * 0.065 + 4;
-        ring.alpha *= 0.94;
-        if (ring.alpha < 0.015) {
-          rings.splice(i, 1);
-          continue;
-        }
-        ctx.beginPath();
-        ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(245, 158, 11, ${ring.alpha})`;
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      }
-
-      // Сяючі іскри (кружечки, без квадратиків конфеті)
-      for (let i = sparks.length - 1; i >= 0; i -= 1) {
-        const sp = sparks[i];
-        sp.x += sp.vx;
-        sp.y += sp.vy;
-        sp.vy += 0.055;
-        sp.vx *= 0.985;
-        sp.life -= sp.decay;
-        if (sp.life <= 0) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, sp.size * sp.life, 0, Math.PI * 2);
-        ctx.fillStyle = sp.isGold
-          ? `rgba(251, 191, 36, ${sp.life})`
-          : `rgba(52, 211, 153, ${sp.life * 0.9})`;
-        ctx.fill();
-      }
-
-      rafId = window.requestAnimationFrame(render);
-    }
-
-    rafId = window.requestAnimationFrame(render);
-
-    return () => {
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
-      clearScheduledTimers();
-      stopOlympicAudio();
-    };
-  }, [clearScheduledTimers]);
-
-  // Анімація та звук при переході між актами
+  // Анімація та процедурний звук на кожному акті
   useEffect(() => {
     clearScheduledTimers();
     stopOlympicAudio();
 
     if (act === 1) {
       playActSwell();
-      fxStateRef.current.spotlightBoost = 0.45;
+      setSpotlightBoost(0.45);
       const targetElev = Math.max(0, Number(classStats?.totalElevation) || 0);
       const targetAcc = Math.max(0, Math.min(100, Number(classStats?.accuracyPercent) || 0));
       const startTime = performance.now();
@@ -370,8 +269,7 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
       let odoRaf = null;
 
       function tick(now) {
-        const elapsed = now - startTime;
-        const p = Math.min(1, elapsed / duration);
+        const p = Math.min(1, (now - startTime) / duration);
         const eased = 1 - Math.pow(1 - p, 3);
         setOdometerElev(Math.round(targetElev * eased));
         setOdometerAcc(Math.round(targetAcc * eased));
@@ -387,23 +285,25 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
 
     if (act === 2) {
       setPodiumStage(1);
+      setSpotlightBoost(0.35);
       playPodiumReveal(3);
       return undefined;
     }
 
     if (act === 3) {
       setVisibleNomCount(0);
+      setSpotlightBoost(0.28);
       nominationList.forEach((_, idx) => {
         schedule(() => {
           setVisibleNomCount(idx + 1);
           playMedalChime();
-        }, 180 + idx * 250);
+        }, 160 + idx * 240);
       });
       return undefined;
     }
 
     if (act === 4) {
-      fxStateRef.current.spotlightBoost = 0.35;
+      setSpotlightBoost(0.34);
       playBossReveal();
       return undefined;
     }
@@ -411,23 +311,32 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
     if (act === 5) {
       setPodiumStage(4);
       setVisibleNomCount(nominationList.length);
-      if (variant !== 'personal') {
+      if (viewVariant !== 'personal') {
         triggerGoldBurst();
       }
       return undefined;
     }
     return undefined;
-  }, [act, classStats?.totalElevation, classStats?.accuracyPercent, nominationList, variant, clearScheduledTimers, schedule, triggerGoldBurst]);
+  }, [
+    act,
+    classStats?.totalElevation,
+    classStats?.accuracyPercent,
+    nominationList,
+    viewVariant,
+    clearScheduledTimers,
+    schedule,
+    triggerGoldBurst,
+  ]);
 
-  // Поетапне розкриття П'єдесталу в Акті 2
   const advancePodium = useCallback(() => {
     if (podiumStage === 1) {
       setPodiumStage(2);
+      setSpotlightBoost(0.5);
       playPodiumReveal(2);
     } else if (podiumStage === 2) {
       setPodiumStage(3);
-      fxStateRef.current.spotlightBoost = 0.95;
-      playDrumroll(1400);
+      setSpotlightBoost(0.95);
+      playDrumroll(1350);
       schedule(() => {
         setPodiumStage(4);
         playPodiumReveal(1);
@@ -441,7 +350,7 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
   const handleNext = useCallback(() => {
     unlockOlympicAudio();
     if (act === 2 && podiumStage < 4) {
-      if (podiumStage === 3) return; // йде барабанний дріб
+      if (podiumStage === 3) return;
       advancePodium();
       return;
     }
@@ -467,6 +376,7 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
     unlockOlympicAudio();
     clearScheduledTimers();
     stopOlympicAudio();
+    setViewVariant('projector');
     setAct(5);
     setPodiumStage(4);
     setVisibleNomCount(nominationList.length);
@@ -482,7 +392,7 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
     });
   }, []);
 
-  // Клавіатурні скорочення (ПК / Проєктор)
+  // Гарячі клавіші: Space / ArrowRight, ArrowLeft, M, Esc
   useEffect(() => {
     function onKey(e) {
       if (e.defaultPrevented) return;
@@ -504,130 +414,162 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
     return () => window.removeEventListener('keydown', onKey);
   }, [handleClose, handleNext, handlePrev, handleToggleMute]);
 
-  // Рендер однієї сходинки п'єдесталу
-  const renderPodiumBlock = (rank, compact = false) => {
+  // 3D-тумба п'єдесталу
+  const renderPodiumPedestal = (rank, compact = false) => {
     const item = top3[rank];
     if (!item) return null;
 
-    const visible = compact || (rank === 3 && podiumStage >= 1) || (rank === 2 && podiumStage >= 2) || (rank === 1 && podiumStage >= 4);
+    const visible =
+      compact ||
+      (rank === 3 && podiumStage >= 1) ||
+      (rank === 2 && podiumStage >= 2) ||
+      (rank === 1 && podiumStage >= 4);
+
+    const orderCls =
+      rank === 1 ? 'order-1 md:order-2' : rank === 2 ? 'order-2 md:order-1' : 'order-3';
 
     if (!visible) {
       return (
-        <div
-          key={`placeholder-${rank}`}
-          className={`flex flex-col items-center justify-end ${
-            rank === 1 ? 'order-1 md:order-2' : rank === 2 ? 'order-2 md:order-1' : 'order-3'
-          }`}
-        >
+        <div key={`slot-${rank}`} className={`flex flex-col justify-end ${orderCls}`}>
           <div
-            className={`w-full rounded-2xl border border-dashed border-white/15 bg-white/[0.03] flex items-center justify-center text-white/30 font-mono text-sm ${
-              compact ? 'h-24' : rank === 1 ? 'h-56 md:h-64' : rank === 2 ? 'h-44 md:h-52' : 'h-36 md:h-44'
+            className={`w-full rounded-t-3xl border border-dashed border-white/15 bg-white/[0.03] flex flex-col items-center justify-center gap-2 ${
+              rank === 1 ? 'h-56 md:h-72' : rank === 2 ? 'h-48 md:h-60' : 'h-40 md:h-52'
             }`}
           >
             {rank === 1 && podiumStage === 3 ? (
-              <span className="inline-flex items-center gap-2 text-amber-300 font-semibold animate-pulse">
-                <Trophy size={22} strokeWidth={1.75} />
-                <span>Золото…</span>
-              </span>
+              <div className="flex flex-col items-center gap-2 animate-pulse">
+                <OlympicTrophySVG className="w-16 h-16 opacity-85" />
+                <span className="font-display text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
+                  Золото Олімпу
+                </span>
+              </div>
             ) : (
-              <span>{rank} місце</span>
+              <span className="font-display text-5xl font-black tabular-nums text-white/15">
+                {rank}
+              </span>
             )}
           </div>
         </div>
       );
     }
 
-    const styles =
+    const cfg =
       rank === 1
         ? {
-            order: 'order-1 md:order-2',
-            height: compact ? 'min-h-[140px] py-4 px-4' : 'min-h-[240px] md:min-h-[290px] py-7 px-6',
-            box: 'border-amber-400/75 bg-gradient-to-b from-amber-500/25 via-amber-500/10 to-[#0D1915]/95 shadow-[0_0_50px_-10px_rgba(245,158,11,0.55)]',
-            badge: 'bg-amber-400 text-slate-950',
-            score: 'text-amber-300',
+            topBorder: 'border-t-[3px] border-amber-200',
+            bgGrad: 'bg-gradient-to-b from-amber-400/25 via-amber-700/18 to-[#07110D]/95',
+            sideBorder: 'border-x border-b border-amber-400/35',
+            glow: 'shadow-[0_0_70px_-10px_rgba(245,158,11,0.58),0_20px_50px_-20px_rgba(0,0,0,0.85)]',
+            floorGlow: 'bg-amber-400/35',
+            numCls: 'text-amber-200/12',
+            scoreCls: GOLD_TEXT,
+            height: compact ? 'min-h-[146px] py-4 px-4' : 'min-h-[260px] md:min-h-[300px] py-7 px-6',
           }
         : rank === 2
           ? {
-              order: 'order-2 md:order-1',
-              height: compact ? 'min-h-[120px] py-3.5 px-3.5' : 'min-h-[200px] md:min-h-[235px] py-6 px-5',
-              box: 'border-slate-300/50 bg-gradient-to-b from-slate-200/15 via-slate-300/5 to-[#0D1915]/95',
-              badge: 'bg-slate-200 text-slate-950',
-              score: 'text-slate-200',
+              topBorder: 'border-t-[3px] border-slate-200',
+              bgGrad: 'bg-gradient-to-b from-slate-200/18 via-slate-500/12 to-[#07110D]/95',
+              sideBorder: 'border-x border-b border-slate-300/25',
+              glow: 'shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8)]',
+              floorGlow: 'bg-slate-300/20',
+              numCls: 'text-slate-100/10',
+              scoreCls: 'text-slate-100',
+              height: compact ? 'min-h-[126px] py-3.5 px-3.5' : 'min-h-[215px] md:min-h-[245px] py-6 px-5',
             }
           : {
-              order: 'order-3',
-              height: compact ? 'min-h-[112px] py-3 px-3.5' : 'min-h-[175px] md:min-h-[205px] py-5 px-5',
-              box: 'border-amber-700/60 bg-gradient-to-b from-amber-700/20 via-amber-800/5 to-[#0D1915]/95',
-              badge: 'bg-amber-700 text-amber-50',
-              score: 'text-amber-500',
+              topBorder: 'border-t-[3px] border-orange-300',
+              bgGrad: 'bg-gradient-to-b from-orange-400/18 via-amber-900/15 to-[#07110D]/95',
+              sideBorder: 'border-x border-b border-orange-400/25',
+              glow: 'shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8)]',
+              floorGlow: 'bg-orange-400/20',
+              numCls: 'text-orange-200/10',
+              scoreCls: 'text-orange-200',
+              height: compact ? 'min-h-[118px] py-3 px-3.5' : 'min-h-[188px] md:min-h-[214px] py-5 px-5',
             };
 
     return (
-      <div
-        key={`rank-${rank}`}
-        className={`olympic-rise flex flex-col justify-end ${styles.order}`}
-      >
-        <div
-          className={`w-full rounded-3xl border-2 flex flex-col items-center justify-center text-center gap-2.5 ${styles.height} ${styles.box}`}
-        >
-          {rank === 1 && !compact && (
-            <Crown size={38} strokeWidth={1.75} className="text-amber-300 mb-0.5" />
-          )}
-          <span
-            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-mono text-xs font-extrabold uppercase tracking-wider ${styles.badge}`}
-          >
-            {rank === 1 ? (
-              <Crown size={13} strokeWidth={2} />
-            ) : (
-              <Medal size={13} strokeWidth={2} />
-            )}
-            <span>{rank} місце</span>
-          </span>
-
-          <h3
-            className={`font-editorial font-bold text-white leading-tight ${
-              compact ? 'text-lg lg:text-xl' : rank === 1 ? 'text-2xl lg:text-3xl' : 'text-xl lg:text-2xl'
-            }`}
-          >
-            {item.name}
-          </h3>
-
-          <div
-            className={`font-mono font-extrabold ${styles.score} ${
-              compact ? 'text-xl lg:text-2xl' : rank === 1 ? 'text-3xl lg:text-4xl' : 'text-2xl lg:text-3xl'
-            }`}
-          >
-            {item.scoreLabel}
-          </div>
-
-          {item.highlight && !compact && (
-            <p className="text-xs sm:text-sm text-slate-300 max-w-xs leading-snug">
-              {item.highlight}
-            </p>
+      <div key={`rank-${rank}`} className={`olympic-rise relative flex flex-col justify-end ${orderCls}`}>
+        {/* Медальйон над тумбою */}
+        <div className="flex justify-center -mb-5 relative z-20">
+          {rank === 1 && !compact ? (
+            <OlympicTrophySVG className="w-20 h-20 drop-shadow-[0_8px_18px_rgba(245,158,11,0.45)]" />
+          ) : (
+            <RankMedalSVG rank={rank} className={compact ? 'w-11 h-11' : 'w-14 h-14'} />
           )}
         </div>
+
+        {/* 3D-тумба з верхньою світловою кромкою та великою напівпрозорою цифрою */}
+        <div
+          className={`relative overflow-hidden rounded-t-3xl backdrop-blur-xl flex flex-col items-center justify-end text-center gap-2 ${cfg.height} ${cfg.topBorder} ${cfg.sideBorder} ${cfg.bgGrad} ${cfg.glow}`}
+        >
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none select-none font-display font-black tabular-nums leading-none absolute inset-x-0 top-3 ${
+              compact ? 'text-[92px]' : 'text-[148px] md:text-[170px]'
+            } ${cfg.numCls}`}
+          >
+            {rank}
+          </span>
+
+          <div className="relative z-10 space-y-1.5 w-full pt-4">
+            <h3
+              className={`font-display font-extrabold text-white leading-tight ${
+                compact
+                  ? 'text-base lg:text-lg'
+                  : rank === 1
+                    ? 'text-xl lg:text-2xl'
+                    : 'text-lg lg:text-xl'
+              }`}
+            >
+              {item.name}
+            </h3>
+
+            <div
+              className={`font-display font-black tabular-nums leading-none ${cfg.scoreCls} ${
+                compact ? 'text-2xl lg:text-3xl' : rank === 1 ? 'text-3xl lg:text-4xl' : 'text-2xl lg:text-3xl'
+              }`}
+            >
+              {item.scoreLabel}
+            </div>
+
+            {item.highlight && !compact && (
+              <p className="text-xs sm:text-sm text-slate-300/90 max-w-[260px] mx-auto leading-snug pt-0.5">
+                {item.highlight}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Зовнішнє підлогове світіння під тумбою */}
+        <div
+          aria-hidden="true"
+          className={`h-2 w-[86%] mx-auto rounded-full blur-md opacity-80 ${cfg.floorGlow}`}
+        />
       </div>
     );
   };
 
-  // Персональний мобільний Паспорт Чемпіона (variant="personal")
+  // Мобільний Паспорт Чемпіона (variant="personal")
   const renderPersonalPassport = () => {
     const grade12 = personalSummary?.grade12 ?? null;
     const elev = Number(personalSummary?.elevationEarned ?? classStats?.totalElevation ?? 0);
     const studentName = personalSummary?.studentName || 'Чемпіон';
     const medalTitle = personalSummary?.medalTitle || nominationList[0]?.title || null;
+    const rank = personalSummary?.rank || 1;
 
     return (
-      <div className="olympic-card-in w-full max-w-md mx-auto rounded-3xl border-2 border-amber-400/50 bg-[#0D1915]/95 p-6 text-center space-y-5 shadow-[0_0_50px_-14px_rgba(245,158,11,0.45)]">
-        <div className="mx-auto w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-400/45 text-amber-300 flex items-center justify-center">
-          <Trophy size={32} strokeWidth={1.75} />
+      <div
+        className={`olympic-card-in w-full max-w-md mx-auto rounded-3xl p-6 text-center space-y-5 border-amber-400/35 ${GLASS_CARD}`}
+      >
+        <div className="flex justify-center">
+          <RankMedalSVG rank={rank} className="w-20 h-20" />
         </div>
 
         <div className="space-y-1">
-          <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
+          <div className="font-display text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
             Паспорт Чемпіона
           </div>
-          <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-white">
+          <h2 className={`font-display text-2xl sm:text-3xl font-black leading-tight ${GOLD_TEXT}`}>
             {studentName}
           </h2>
           <p className="text-xs text-slate-300">{title}</p>
@@ -635,31 +577,35 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
 
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 space-y-1">
-            <div className="text-[11px] font-medium text-emerald-200/80">Висота</div>
-            <div className="font-mono text-2xl font-extrabold text-emerald-300">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-200/80">
+              Висота
+            </div>
+            <div className="font-display text-2xl font-black tabular-nums text-emerald-300">
               +{formatNumberUk(elev)} м
             </div>
           </div>
 
           <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 p-4 space-y-1">
-            <div className="text-[11px] font-medium text-amber-200/80">Оцінка (НУШ)</div>
-            <div className="font-mono text-2xl font-extrabold text-amber-300">
-              {grade12 !== null ? `${grade12} / 12` : '—'}
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-200/80">
+              Оцінка
+            </div>
+            <div className="font-display text-2xl font-black tabular-nums text-amber-300">
+              {grade12 !== null ? `${grade12}/12` : '—'}
             </div>
           </div>
         </div>
 
         {medalTitle && (
-          <div className="rounded-2xl border border-amber-400/35 bg-white/[0.04] px-4 py-3 flex items-center justify-center gap-2 text-sm font-semibold text-amber-200">
+          <div className="rounded-2xl border border-amber-400/30 bg-white/[0.04] px-4 py-3 flex items-center justify-center gap-2 text-sm font-semibold text-amber-200">
             <Award size={18} strokeWidth={1.75} className="text-amber-300 shrink-0" />
-            <span>Нагорода: {medalTitle}</span>
+            <span>{medalTitle}</span>
           </div>
         )}
 
         <button
           type="button"
           onClick={handleClose}
-          className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-bold transition"
+          className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-sm font-extrabold transition"
         >
           <ArrowLeft size={16} strokeWidth={2} />
           <span>Повернутися до завдань</span>
@@ -675,32 +621,30 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
         ? 'Розкрити золото'
         : act === 2 && podiumStage === 3
           ? 'Барабанний дріб…'
-          : act >= TOTAL_ACTS
-            ? 'Фінал'
-            : 'Далі';
+          : 'Далі';
 
   return (
     <div
-      className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-[#060E0B] text-slate-50 flex flex-col select-none"
+      className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-[#050B09] text-slate-50 flex flex-col select-none font-sans"
       role="dialog"
       aria-modal="true"
       aria-label="Олімпійський Фінал"
     >
-      {/* Фоновий Canvas 60 FPS */}
-      <canvas
-        ref={canvasRef}
-        className="pointer-events-none fixed inset-0 w-full h-full"
-        aria-hidden="true"
+      {/* 5 сюжетних сцен епох (SVG + Canvas 60 FPS) */}
+      <ArenaBackdrop
+        themeId={themeId}
+        spotlightBoost={spotlightBoost}
+        burstSignal={burstSignal}
       />
 
-      {/* Компактний верхній заголовок */}
+      {/* Верхня лінія трансляції */}
       <header className="relative z-10 shrink-0 px-5 sm:px-8 pt-4 pb-2 flex items-center justify-between gap-4">
         <div className="min-w-0 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-300 flex items-center justify-center shrink-0">
-            <Trophy size={19} strokeWidth={1.75} />
+          <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
+            <Trophy size={18} strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
-            <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-amber-300/90 truncate">
+            <div className="font-display text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber-300 truncate">
               Олімпійський Фінал
             </div>
             <div className="text-xs sm:text-sm text-slate-300 truncate">{subtitle}</div>
@@ -711,7 +655,7 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
           type="button"
           onClick={handleClose}
           aria-label="Закрити церемонію"
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-slate-100 transition"
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-semibold text-slate-100 transition"
         >
           <X size={16} strokeWidth={1.75} />
           <span className="hidden sm:inline">Esc</span>
@@ -723,73 +667,77 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
         <div className="my-auto w-full max-w-6xl">
           {/* АКТ 1: Спільний рекорд Арени */}
           {act === 1 && (
-            <div className="olympic-card-in text-center space-y-6 py-4">
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/10 text-emerald-300 text-xs sm:text-sm font-bold uppercase tracking-widest">
-                <Mountain size={16} strokeWidth={1.75} />
-                <span>Спільне сходження класу</span>
+            <div className="olympic-card-in text-center space-y-5 py-2">
+              <div className="flex justify-center">
+                <OlympicTrophySVG className="w-28 h-28 sm:w-32 sm:h-32 drop-shadow-[0_12px_30px_rgba(245,158,11,0.4)]" />
               </div>
 
-              <h1 className="font-editorial text-4xl sm:text-5xl lg:text-6xl font-bold text-white leading-tight max-w-4xl mx-auto">
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/10 text-emerald-300 font-display text-xs font-extrabold uppercase tracking-[0.18em]">
+                <Mountain size={15} strokeWidth={1.75} />
+                <span>Спільний рекорд Арени</span>
+              </div>
+
+              <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-black text-white leading-[1.08] tracking-tight max-w-4xl mx-auto">
                 {title}
               </h1>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-3xl mx-auto pt-2">
-                <div className="rounded-3xl border border-amber-400/40 bg-[#0D1915]/90 p-6 sm:p-8 space-y-2 shadow-[0_0_40px_-16px_rgba(245,158,11,0.5)]">
-                  <div className="text-xs sm:text-sm font-semibold uppercase tracking-widest text-amber-300/90">
+                <div className={`rounded-3xl p-6 sm:p-7 space-y-2 border-amber-400/30 ${GLASS_CARD}`}>
+                  <div className="font-display text-xs font-bold uppercase tracking-[0.18em] text-amber-200/80">
                     Загальна висота класу
                   </div>
-                  <div className="font-mono text-4xl sm:text-5xl lg:text-6xl font-extrabold text-amber-300">
+                  <div className={`font-display text-4xl sm:text-5xl lg:text-6xl font-black tabular-nums ${GOLD_TEXT}`}>
                     +{formatNumberUk(odometerElev)} м
                   </div>
                 </div>
 
-                <div className="rounded-3xl border border-emerald-400/35 bg-[#0D1915]/90 p-6 sm:p-8 space-y-2">
-                  <div className="text-xs sm:text-sm font-semibold uppercase tracking-widest text-emerald-300/90">
+                <div className={`rounded-3xl p-6 sm:p-7 space-y-2 border-emerald-400/30 ${GLASS_CARD}`}>
+                  <div className="font-display text-xs font-bold uppercase tracking-[0.18em] text-emerald-200/80">
                     Точність класу
                   </div>
-                  <div className="font-mono text-4xl sm:text-5xl lg:text-6xl font-extrabold text-emerald-300">
+                  <div className="font-display text-4xl sm:text-5xl lg:text-6xl font-black tabular-nums text-emerald-300">
                     {odometerAcc}%
                   </div>
                 </div>
               </div>
 
               {classStats?.participantsLabel && (
-                <p className="text-sm sm:text-base text-slate-300 font-medium">
-                  Учасники: {classStats.participantsLabel}
+                <p className="text-sm font-medium text-slate-300">
+                  {classStats.participantsLabel}
                 </p>
               )}
             </div>
           )}
 
-          {/* АКТ 2: Сходження на П'єдестал */}
+          {/* АКТ 2: Сходження на 3D-П'єдестал */}
           {act === 2 && (
-            <div className="space-y-6 py-2">
-              <div className="text-center space-y-1.5">
-                <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-                  П’єдестал Олімпу
+            <div className="space-y-4 py-1">
+              <div className="text-center space-y-1">
+                <div className="font-display text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
+                  Сходження на П’єдестал
                 </div>
-                <h2 className="font-editorial text-3xl sm:text-4xl lg:text-5xl font-bold text-white">
-                  Топ-3 сходження
+                <h2 className={`font-display text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight ${GOLD_TEXT}`}>
+                  Топ-3 Арени
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-end max-w-5xl mx-auto">
-                {renderPodiumBlock(2, false)}
-                {renderPodiumBlock(1, false)}
-                {renderPodiumBlock(3, false)}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-end max-w-5xl mx-auto pt-4">
+                {renderPodiumPedestal(2, false)}
+                {renderPodiumPedestal(1, false)}
+                {renderPodiumPedestal(3, false)}
               </div>
             </div>
           )}
 
           {/* АКТ 3: Номінації Олімпу */}
           {act === 3 && (
-            <div className="space-y-6 py-2">
-              <div className="text-center space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">
+            <div className="space-y-5 py-1">
+              <div className="text-center space-y-1">
+                <div className="inline-flex items-center gap-1.5 font-display text-xs font-extrabold uppercase tracking-[0.22em] text-emerald-300">
                   <Sparkles size={15} strokeWidth={1.75} />
-                  <span>Особисті перемоги</span>
+                  <span>Особисті відзнаки</span>
                 </div>
-                <h2 className="font-editorial text-3xl sm:text-4xl lg:text-5xl font-bold text-white">
+                <h2 className={`font-display text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight ${GOLD_TEXT}`}>
                   Номінації Олімпу
                 </h2>
               </div>
@@ -802,24 +750,24 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
                   return (
                     <div
                       key={nom.id || idx}
-                      className={`rounded-2xl border p-5 bg-[#0D1915]/92 flex flex-col gap-3 transition-all duration-300 ${acc.border} ${
+                      className={`rounded-2xl p-5 flex flex-col gap-3 transition-all duration-300 ${GLASS_CARD} ${acc.border} ${
                         shown ? 'olympic-card-in opacity-100' : 'opacity-0 translate-y-4 pointer-events-none'
                       }`}
                     >
                       <div className="flex items-center gap-3">
                         <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${acc.iconBg}`}>
-                          <Icon size={22} strokeWidth={1.75} />
+                          <Icon size={21} strokeWidth={1.75} />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-bold uppercase tracking-wider text-slate-300 truncate">
+                          <div className="font-display text-[11px] font-extrabold uppercase tracking-wider text-slate-300 truncate">
                             {nom.title}
                           </div>
-                          <div className="font-editorial text-lg sm:text-xl font-bold text-white truncate">
+                          <div className="font-display text-lg font-extrabold text-white truncate">
                             {nom.winnerName}
                           </div>
                         </div>
                       </div>
-                      <div className={`text-sm font-semibold leading-snug ${acc.metric}`}>
+                      <div className={`text-sm font-semibold tabular-nums leading-snug ${acc.metric}`}>
                         {nom.metric}
                       </div>
                     </div>
@@ -829,49 +777,47 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
             </div>
           )}
 
-          {/* АКТ 4: Анатомія перемоги (Секретний Бос уроку) */}
+          {/* АКТ 4: Скарбничка знань */}
           {act === 4 && (
-            <div className="space-y-6 py-2">
-              <div className="text-center space-y-1.5">
-                <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
+            <div className="space-y-5 py-1">
+              <div className="text-center space-y-1">
+                <div className="font-display text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
                   Педагогічний підсумок
                 </div>
-                <h2 className="font-editorial text-3xl sm:text-4xl lg:text-5xl font-bold text-white">
-                  Анатомія перемоги
+                <h2 className={`font-display text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight ${GOLD_TEXT}`}>
+                  Скарбничка знань
                 </h2>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {/* Фортеця класу */}
-                <div className="olympic-card-in rounded-3xl border border-emerald-400/40 bg-[#0D1915]/95 p-6 sm:p-8 flex flex-col justify-between gap-5">
+                <div className={`olympic-card-in rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-5 border-emerald-400/35 ${GLASS_CARD}`}>
                   <div className="space-y-3">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-bold uppercase tracking-wider">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-display text-xs font-extrabold uppercase tracking-wider">
                       <ShieldCheck size={15} strokeWidth={1.75} />
                       <span>Фортеця класу</span>
                     </div>
-                    <h3 className="font-editorial text-2xl sm:text-3xl font-bold text-white leading-snug">
+                    <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-snug">
                       {pedagogySummary?.strongest?.label || 'Найсильніша тема уроку'}
                     </h3>
                   </div>
 
-                  <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-lg sm:text-xl font-mono font-bold text-emerald-300">
+                  <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 font-display text-lg sm:text-xl font-black tabular-nums text-emerald-300">
                     {pedagogySummary?.strongest?.stat || '—'}
                   </div>
                 </div>
 
-                {/* Секретний бос уроку */}
-                <div className="olympic-card-in rounded-3xl border border-amber-400/45 bg-[#0D1915]/95 p-6 sm:p-8 space-y-4">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-xs font-bold uppercase tracking-wider">
+                <div className={`olympic-card-in rounded-3xl p-6 sm:p-8 space-y-4 border-amber-400/40 ${GLASS_CARD}`}>
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 font-display text-xs font-extrabold uppercase tracking-wider">
                     <Target size={15} strokeWidth={1.75} />
                     <span>Секретний бос уроку</span>
                   </div>
 
-                  <h3 className="font-editorial text-xl sm:text-2xl font-bold text-white leading-snug">
+                  <h3 className="font-display text-lg sm:text-xl font-extrabold text-white leading-snug">
                     {pedagogySummary?.hardestBoss?.question || 'Найскладніше питання'}
                   </h3>
 
-                  <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-4 space-y-1">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-1">
+                    <div className="font-display text-[10px] font-extrabold uppercase tracking-widest text-emerald-300">
                       Точна відповідь
                     </div>
                     <p className="text-sm sm:text-base text-slate-100 leading-snug">
@@ -880,7 +826,7 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
                   </div>
 
                   {pedagogySummary?.hardestBoss?.memoryAnchor && (
-                    <div className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 flex items-start gap-2.5">
+                    <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 p-4 flex items-start gap-2.5">
                       <Anchor size={18} strokeWidth={1.75} className="text-amber-300 shrink-0 mt-0.5" />
                       <p className="text-sm text-amber-100 leading-snug">
                         {pedagogySummary.hardestBoss.memoryAnchor}
@@ -893,58 +839,61 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
           )}
 
           {/* АКТ 5: Олімпійський кадр уроку / Паспорт Чемпіона */}
-          {act === 5 && (
-            variant === 'personal' ? (
+          {act === 5 &&
+            (viewVariant === 'personal' ? (
               renderPersonalPassport()
             ) : (
               <div className="olympic-card-in space-y-4">
-                <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/15 pb-3">
-                  <div>
-                    <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-                      Олімпійський кадр уроку
+                <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 pb-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <OlympicTrophySVG className="w-12 h-12 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-display text-[11px] font-extrabold uppercase tracking-[0.22em] text-amber-300">
+                        Олімпійський кадр уроку
+                      </div>
+                      <h2 className="font-display text-xl sm:text-2xl lg:text-3xl font-black text-white leading-tight truncate">
+                        {title}
+                      </h2>
                     </div>
-                    <h2 className="font-editorial text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-tight">
-                      {title}
-                    </h2>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 text-right">
-                    <div className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 font-mono text-base sm:text-lg font-extrabold text-amber-300">
+                  <div className="flex flex-wrap items-center gap-2.5 text-right">
+                    <div className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/35 font-display text-base sm:text-lg font-black tabular-nums text-amber-300">
                       +{formatNumberUk(classStats?.totalElevation)} м
                     </div>
-                    <div className="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35 font-mono text-base sm:text-lg font-extrabold text-emerald-300">
+                    <div className="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35 font-display text-base sm:text-lg font-black tabular-nums text-emerald-300">
                       {classStats?.accuracyPercent}%
                     </div>
-                    <div className="text-xs text-slate-300 leading-tight hidden sm:block">
+                    <div className="text-[11px] text-slate-300 leading-tight hidden sm:block">
                       <div>{formatTodayUk()}</div>
                       <div>{classStats?.participantsLabel}</div>
                     </div>
                   </div>
                 </div>
 
-                {/* Компактний П'єдестал Топ-3 */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-end">
-                  {renderPodiumBlock(2, true)}
-                  {renderPodiumBlock(1, true)}
-                  {renderPodiumBlock(3, true)}
+                {/* 3D-П'єдестал Топ-3 */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-end pt-3">
+                  {renderPodiumPedestal(2, true)}
+                  {renderPodiumPedestal(1, true)}
+                  {renderPodiumPedestal(3, true)}
                 </div>
 
                 {/* Компактні бейджі всіх лауреатів номінацій */}
                 {nominationList.length > 0 && (
-                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
                     {nominationList.map((nom, idx) => {
                       const Icon = NOMINATION_ICONS[nom.icon] || Award;
                       const acc = ACCENT_STYLES[nom.accent] || ACCENT_STYLES.emerald;
                       return (
                         <div
                           key={nom.id || idx}
-                          className={`rounded-xl border px-3 py-2 bg-[#0D1915]/90 flex items-center gap-2.5 ${acc.border}`}
+                          className={`rounded-xl px-3 py-2 flex items-center gap-2.5 ${GLASS_CARD} ${acc.border}`}
                         >
                           <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${acc.iconBg}`}>
-                            <Icon size={16} strokeWidth={1.75} />
+                            <Icon size={15} strokeWidth={1.75} />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-300 truncate">
+                            <div className="font-display text-[10px] font-bold uppercase tracking-wider text-slate-300 truncate">
                               {nom.title}
                             </div>
                             <div className="text-xs sm:text-sm font-bold text-white truncate">
@@ -957,19 +906,18 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
                   </div>
                 )}
               </div>
-            )
-          )}
+            ))}
         </div>
       </main>
 
-      {/* Нижній Пульт режисера */}
-      {variant !== 'personal' && (
-        <footer className="relative z-10 shrink-0 px-4 sm:px-8 py-3 bg-[#060E0B]/88 backdrop-blur-md border-t border-white/10">
-          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
-            {/* Індикатор актів 1 / 5 ... 5 / 5 */}
+      {/* Нижній Пульт режисера з перемикачем 5 сюжетних сцен */}
+      <footer className="relative z-10 shrink-0 px-3 sm:px-6 py-2.5 bg-[#050B09]/85 backdrop-blur-xl border-t border-white/10">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          {/* Прогрес актів + перемикач 5 сцен епох */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-xs font-bold text-amber-300 mr-1.5">
-                {act} / {TOTAL_ACTS}
+              <span className="font-display text-xs font-black tabular-nums text-amber-300 mr-1">
+                {act}/{TOTAL_ACTS}
               </span>
               {[1, 2, 3, 4, 5].map((num) => (
                 <button
@@ -984,75 +932,122 @@ export default function OlympicCeremony({ ceremonyData, onClose: onCloseProp, ..
                     act === num
                       ? 'w-7 bg-amber-400'
                       : num < act
-                        ? 'w-3 bg-emerald-400/70'
-                        : 'w-3 bg-white/20 hover:bg-white/35'
+                        ? 'w-3 bg-emerald-400/75'
+                        : 'w-2.5 bg-white/20 hover:bg-white/40'
                   }`}
                 />
               ))}
             </div>
 
-            {/* Керування */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={act === 1 && podiumStage === 1}
-                onClick={handlePrev}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-35 text-xs font-semibold transition"
-              >
-                <ChevronLeft size={15} strokeWidth={1.75} />
-                <span className="hidden sm:inline">Назад</span>
-              </button>
-
-              {act < TOTAL_ACTS && (
-                <button
-                  type="button"
-                  disabled={act === 2 && podiumStage === 3}
-                  onClick={handleNext}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 text-xs font-bold transition"
-                >
-                  <span>{nextButtonLabel}</span>
-                  <ChevronRight size={15} strokeWidth={2} />
-                </button>
-              )}
-
-              {act < TOTAL_ACTS && (
-                <button
-                  type="button"
-                  onClick={handleQuickFinale}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-semibold transition"
-                >
-                  <Zap size={14} strokeWidth={1.75} />
-                  <span className="hidden md:inline">Швидкий фінал (15 с)</span>
-                  <span className="md:hidden">Фінал</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={muted ? 'Увімкнути звук' : 'Вимкнути звук'}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition"
-              >
-                {muted ? (
-                  <VolumeX size={15} strokeWidth={1.75} className="text-rose-300" />
-                ) : (
-                  <Volume2 size={15} strokeWidth={1.75} className="text-emerald-300" />
-                )}
-                <span className="hidden lg:inline">{muted ? 'Без звуку' : 'Звук'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleClose}
-                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-rose-500/25 border border-white/15 text-xs font-semibold transition"
-              >
-                <X size={14} strokeWidth={1.75} />
-                <span>Завершити</span>
-              </button>
+            <div
+              className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/10 overflow-x-auto max-w-full"
+              role="group"
+              aria-label="Сюжетна сцена"
+            >
+              {ARENA_THEMES.map((th) => {
+                const active = themeId === th.id;
+                return (
+                  <button
+                    key={th.id}
+                    type="button"
+                    title={th.label}
+                    onClick={() => setThemeId(th.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                      active
+                        ? 'bg-white/15 text-white border border-white/20'
+                        : 'text-slate-300/80 hover:text-white hover:bg-white/5 border border-transparent'
+                    }`}
+                  >
+                    <span className={`w-2.5 h-2.5 rounded-full bg-gradient-to-br ${th.swatch}`} />
+                    <span>{th.shortLabel}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </footer>
-      )}
+
+          {/* Керування */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {act === 5 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setViewVariant((v) => (v === 'personal' ? 'projector' : 'personal'))
+                }
+                title="Перемкнути вигляд 16:9 / Мобільний Паспорт"
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-semibold transition"
+              >
+                {viewVariant === 'personal' ? (
+                  <>
+                    <Tv size={14} strokeWidth={1.75} />
+                    <span className="hidden sm:inline">16:9</span>
+                  </>
+                ) : (
+                  <>
+                    <Smartphone size={14} strokeWidth={1.75} />
+                    <span className="hidden sm:inline">Паспорт</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={act === 1 && podiumStage === 1}
+              onClick={handlePrev}
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-35 text-xs font-semibold transition"
+            >
+              <ChevronLeft size={15} strokeWidth={1.75} />
+              <span className="hidden sm:inline">Назад</span>
+            </button>
+
+            {act < TOTAL_ACTS && (
+              <button
+                type="button"
+                disabled={act === 2 && podiumStage === 3}
+                onClick={handleNext}
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-display text-xs font-extrabold transition"
+              >
+                <span>{nextButtonLabel}</span>
+                <ChevronRight size={15} strokeWidth={2} />
+              </button>
+            )}
+
+            {act < TOTAL_ACTS && (
+              <button
+                type="button"
+                onClick={handleQuickFinale}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-semibold transition"
+              >
+                <Zap size={14} strokeWidth={1.75} />
+                <span className="hidden md:inline">Швидкий фінал</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={muted ? 'Увімкнути звук' : 'Вимкнути звук'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition"
+            >
+              {muted ? (
+                <VolumeX size={15} strokeWidth={1.75} className="text-rose-300" />
+              ) : (
+                <Volume2 size={15} strokeWidth={1.75} className="text-emerald-300" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClose}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-rose-500/25 border border-white/15 text-xs font-semibold transition"
+            >
+              <X size={14} strokeWidth={1.75} />
+              <span className="hidden sm:inline">Завершити</span>
+            </button>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
