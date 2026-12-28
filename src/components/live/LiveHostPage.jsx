@@ -1,49 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import {
+  ArrowLeft,
+  Castle,
+  Check,
+  Copy,
+  Crown,
+  Flag,
+  Play,
+  Users,
+  X,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { TEAM_IDS, TEAM_META } from '../../lib/liveGame';
 import { playDing } from '../../lib/sfx';
 import OlympicCeremony from '../OlympicCeremony';
-
-function BossSvg({ hit }) {
-  return (
-    <svg viewBox="0 0 180 180" className={`w-48 h-48 sm:w-56 sm:h-56 transition-transform ${hit ? 'animate-shake scale-95' : 'mascot-idle'}`}>
-      {/* Золота корона */}
-      <polygon points="48,50 60,18 82,42 90,14 98,42 120,18 132,50" fill="#facc15" stroke="#b45309" strokeWidth="3.5" strokeLinejoin="round" />
-      <circle cx="90" cy="14" r="5" fill="#ef4444" />
-      <circle cx="60" cy="18" r="4" fill="#38bdf8" />
-      <circle cx="120" cy="18" r="4" fill="#38bdf8" />
-      {/* Хмара-тіло «Хаосу Дат» */}
-      <ellipse cx="90" cy="108" rx="60" ry="52" fill={hit ? '#ef4444' : '#581c87'} stroke="#fbbf24" strokeWidth="4" />
-      <circle cx="44" cy="105" r="24" fill={hit ? '#dc2626' : '#6b21a8'} />
-      <circle cx="136" cy="105" r="24" fill={hit ? '#dc2626' : '#6b21a8'} />
-      {/* Годинникові руни на лобі */}
-      <text x="90" y="76" textAnchor="middle" fill="#fde68a" fontSize="14" fontWeight="bold" fontFamily="monospace">
-        1789? 988? 1648?
-      </text>
-      {/* Очі */}
-      <ellipse cx="68" cy="102" rx="12" ry="10" fill="#fef3c7" />
-      <ellipse cx="112" cy="102" rx="12" ry="10" fill="#fef3c7" />
-      {hit ? (
-        <g stroke="#991b1b" strokeWidth="4" strokeLinecap="round">
-          <line x1="62" y1="96" x2="74" y2="108" />
-          <line x1="74" y1="96" x2="62" y2="108" />
-          <line x1="106" y1="96" x2="118" y2="108" />
-          <line x1="118" y1="96" x2="106" y2="108" />
-        </g>
-      ) : (
-        <g>
-          <circle cx="70" cy="102" r="5" fill="#1c1917" />
-          <circle cx="110" cy="102" r="5" fill="#1c1917" />
-          <path d="M54 88 L80 95" stroke="#fde047" strokeWidth="4" strokeLinecap="round" />
-          <path d="M126 88 L100 95" stroke="#fde047" strokeWidth="4" strokeLinecap="round" />
-        </g>
-      )}
-      {/* Рот */}
-      <path d={hit ? 'M70 132 Q90 120 110 132' : 'M66 126 Q90 142 114 126'} fill="none" stroke="#fef3c7" strokeWidth="4.5" strokeLinecap="round" />
-    </svg>
-  );
-}
+import BossArenaCard from './BossArenaCard';
 
 export default function LiveHostPage({ sessionId, onExit }) {
   const [session, setSession] = useState(null);
@@ -52,9 +24,10 @@ export default function LiveHostPage({ sessionId, onExit }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
-  const [bossHit, setBossHit] = useState(false);
+  const [lastHit, setLastHit] = useState(null);
 
   const prevHpRef = useRef(null);
+  const finishTimerRef = useRef(null);
 
   async function loadAll() {
     const [sRes, pRes] = await Promise.all([
@@ -90,6 +63,12 @@ export default function LiveHostPage({ sessionId, onExit }) {
     loadAll();
   }, [sessionId]);
 
+  useEffect(() => {
+    return () => {
+      if (finishTimerRef.current) window.clearTimeout(finishTimerRef.current);
+    };
+  }, []);
+
   // Supabase Realtime підписка на clio_live_sessions та clio_live_players
   useEffect(() => {
     const channel = supabase
@@ -101,9 +80,7 @@ export default function LiveHostPage({ sessionId, onExit }) {
           if (payload.new) {
             const next = payload.new;
             if (prevHpRef.current !== null && next.boss_hp < prevHpRef.current) {
-              setBossHit(true);
               playDing(true);
-              setTimeout(() => setBossHit(false), 450);
             }
             prevHpRef.current = next.boss_hp;
             setSession(next);
@@ -117,7 +94,15 @@ export default function LiveHostPage({ sessionId, onExit }) {
           if (payload.eventType === 'INSERT') {
             setPlayers((prev) => (prev.some((p) => p.id === payload.new.id) ? prev : [...prev, payload.new]));
           } else if (payload.eventType === 'UPDATE') {
-            setPlayers((prev) => prev.map((p) => (p.id === payload.new.id ? payload.new : p)));
+            setPlayers((prev) => {
+              const existing = prev.find((p) => p.id === payload.new.id);
+              const prevCount = existing?.correct_count || 0;
+              const nextCount = payload.new.correct_count || 0;
+              if (nextCount > prevCount && payload.new.display_name) {
+                setLastHit({ playerName: payload.new.display_name, ts: Date.now() });
+              }
+              return prev.map((p) => (p.id === payload.new.id ? payload.new : p));
+            });
           } else if (payload.eventType === 'DELETE') {
             setPlayers((prev) => prev.filter((p) => p.id !== payload.old.id));
           }
@@ -130,14 +115,21 @@ export default function LiveHostPage({ sessionId, onExit }) {
     };
   }, [sessionId]);
 
-  // Автозавершення, якщо HP Боса впало до 0
+  // Автозавершення, якщо HP Боса впало до 0 (коротка пауза для банера «Боса подолано!»)
   useEffect(() => {
     if (session?.mode === 'boss' && session.status === 'playing' && (session.boss_hp ?? 1) <= 0) {
-      updateStatus('finished');
+      if (finishTimerRef.current) window.clearTimeout(finishTimerRef.current);
+      finishTimerRef.current = window.setTimeout(() => {
+        updateStatus('finished');
+      }, 1800);
     }
+    return () => {
+      if (finishTimerRef.current) {
+        window.clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = null;
+      }
+    };
   }, [session?.boss_hp, session?.status, session?.mode]);
-
-  // Фінальна церемонія «Олімпійський Фінал» запускає власні фанфари та золотий спалах на <canvas>
 
   async function updateStatus(nextStatus) {
     const { data, error: err } = await supabase
@@ -188,7 +180,7 @@ export default function LiveHostPage({ sessionId, onExit }) {
 
   if (loading) {
     return (
-      <div className="fixed inset-0 bg-stone-950 text-white flex items-center justify-center text-lg">
+      <div className="fixed inset-0 bg-[#111827] text-[#F1F5F9] flex items-center justify-center text-lg">
         Завантажуємо живу гру…
       </div>
     );
@@ -196,85 +188,110 @@ export default function LiveHostPage({ sessionId, onExit }) {
 
   if (error || !session) {
     return (
-      <div className="fixed inset-0 bg-stone-950 text-white flex flex-col items-center justify-center p-6 gap-4">
+      <div className="fixed inset-0 bg-[#111827] text-[#F1F5F9] flex flex-col items-center justify-center p-6 gap-4">
         <p className="text-rose-400 text-lg">{error || 'Помилка завантаження гри.'}</p>
-        <button onClick={onExit} className="px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 font-bold">
-          ← Назад у кабінет
+        <button
+          type="button"
+          onClick={onExit}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1E293B] border border-slate-700/70 hover:bg-slate-700 text-[#F1F5F9] font-semibold transition"
+        >
+          <ArrowLeft size={16} strokeWidth={1.75} />
+          <span>Назад у кабінет</span>
         </button>
       </div>
     );
   }
 
-  const hpPct = session.boss_max_hp > 0
-    ? Math.max(0, Math.round(((session.boss_hp ?? 0) / session.boss_max_hp) * 100))
-    : 0;
   const maxFloors = Math.max(5, ...teamStats.map((t) => t.floors));
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0d1021] text-white flex flex-col justify-between p-5 sm:p-8 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-[#111827] text-[#F1F5F9] flex flex-col justify-between p-4 sm:px-7 sm:py-4 gap-3 overflow-y-auto">
       {/* Верхня панель */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-400">
-            Clio.UA • Жива гра • {session.mode === 'boss' ? '🐉 Спільний Бос теми' : '🏰 Командна вежа'}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="min-w-0">
+          <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-400">
+            {session.mode === 'boss' ? (
+              <Crown size={15} strokeWidth={1.75} />
+            ) : (
+              <Castle size={15} strokeWidth={1.75} />
+            )}
+            <span>
+              Clio.UA • Жива гра • {session.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'}
+            </span>
           </div>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-white">
+          <h1 className="font-editorial text-xl sm:text-2xl font-bold text-[#F1F5F9] truncate">
             {topicTitle || session.topic_id}
           </h1>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="px-3.5 py-2 rounded-xl bg-white/10 font-mono text-sm font-extrabold text-amber-300">
+
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="px-3.5 py-1.5 rounded-xl bg-[#1E293B] border border-slate-700/70 font-mono text-sm font-extrabold text-amber-300 tabular-nums">
             PIN: {session.pin_code}
           </span>
-          <span className="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold">
-            👥 Гравців: {players.length}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E293B] border border-slate-700/70 text-xs font-bold text-[#F1F5F9]">
+            <Users size={14} strokeWidth={1.75} className="text-purple-300" />
+            <span>Гравців: {players.length}</span>
           </span>
           <button
             type="button"
             onClick={onExit}
-            className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-bold transition"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#1E293B] border border-slate-700/70 hover:bg-slate-700 text-sm font-bold text-[#F1F5F9] transition"
           >
-            Вийти ✕
+            <span>Вийти</span>
+            <X size={15} strokeWidth={1.75} />
           </button>
         </div>
       </div>
 
       {/* Стан 1: ЛОБІ */}
       {session.status === 'lobby' && (
-        <div className="flex-1 grid lg:grid-cols-2 gap-8 items-center my-6 max-w-6xl w-full mx-auto">
-          <div className="bg-[#fffdf9] text-stone-900 rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center gap-4 shadow-2xl">
-            <div className="text-sm font-bold text-teal-800 uppercase tracking-wide">
+        <div className="flex-1 grid lg:grid-cols-2 gap-6 items-center my-2 max-w-6xl w-full mx-auto">
+          <div className="bg-[#fffdf9] text-slate-900 rounded-2xl p-6 sm:p-7 flex flex-col items-center text-center gap-4 shadow-2xl">
+            <div className="text-xs sm:text-sm font-bold text-teal-800 uppercase tracking-wide">
               Скануй QR-код або вводь PIN на /live/join
             </div>
-            <div className="p-4 bg-white rounded-2xl border-2 border-stone-900">
-              <QRCodeSVG value={joinUrl} size={230} level="M" />
+            <div className="p-3.5 bg-white rounded-2xl border-2 border-slate-900">
+              <QRCodeSVG value={joinUrl} size={220} level="M" />
             </div>
             <div
               className="font-mono font-extrabold tracking-[0.25em] text-teal-900 leading-none"
-              style={{ fontSize: 'clamp(48px, 6vw, 76px)' }}
+              style={{ fontSize: 'clamp(44px, 5.5vw, 72px)' }}
             >
               {session.pin_code}
             </div>
             <button
               type="button"
               onClick={copyLink}
-              className="px-5 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
             >
-              {copied ? '✓ Посилання скопійовано!' : '📋 Скопіювати посилання'}
+              {copied ? (
+                <>
+                  <Check size={16} strokeWidth={1.75} />
+                  <span>Посилання скопійовано!</span>
+                </>
+              ) : (
+                <>
+                  <Copy size={16} strokeWidth={1.75} />
+                  <span>Скопіювати посилання</span>
+                </>
+              )}
             </button>
           </div>
 
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-editorial text-2xl font-bold">
+              <h2 className="font-editorial text-2xl font-bold text-[#F1F5F9]">
                 Учні в лобі ({players.length})
               </h2>
-              <span className="text-xs text-emerald-400 font-bold">● Live</span>
+              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-bold">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span>Live</span>
+              </span>
             </div>
 
-            <div className="min-h-[180px] max-h-[300px] overflow-y-auto p-4 rounded-3xl bg-white/5 border border-white/15 flex flex-wrap content-start gap-2.5">
+            <div className="min-h-[180px] max-h-[300px] overflow-y-auto p-4 rounded-2xl bg-[#1E293B]/80 border border-slate-700/70 flex flex-wrap content-start gap-2.5">
               {players.length === 0 ? (
-                <div className="w-full text-center text-white/50 py-10 text-sm">
+                <div className="w-full text-center text-slate-400 py-10 text-sm">
                   Очікуємо перших гравців…
                 </div>
               ) : (
@@ -283,9 +300,11 @@ export default function LiveHostPage({ sessionId, onExit }) {
                   return (
                     <span
                       key={p.id}
-                      className="px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 text-sm font-bold flex items-center gap-1.5"
+                      className="px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-600/60 text-sm font-bold text-[#F1F5F9] flex items-center gap-2"
                     >
-                      {session.mode === 'tower' && tm && <span>{tm.emoji}</span>}
+                      {session.mode === 'tower' && tm && (
+                        <span className={`w-2.5 h-2.5 rounded-full ${tm.bg}`} />
+                      )}
                       <span>{p.display_name}</span>
                     </span>
                   );
@@ -296,9 +315,10 @@ export default function LiveHostPage({ sessionId, onExit }) {
             <button
               type="button"
               onClick={() => updateStatus('playing')}
-              className="w-full py-4 rounded-2xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xl font-extrabold shadow-xl transition"
+              className="w-full py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-lg font-extrabold shadow-xl transition inline-flex items-center justify-center gap-2"
             >
-              🚀 Почати гру!
+              <Play size={20} strokeWidth={2} />
+              <span>Почати гру!</span>
             </button>
           </div>
         </div>
@@ -306,70 +326,41 @@ export default function LiveHostPage({ sessionId, onExit }) {
 
       {/* Стан 2: АКТИВНА ГРА */}
       {session.status === 'playing' && (
-        <div className="flex-1 flex flex-col items-center justify-center my-4 max-w-5xl w-full mx-auto gap-6">
+        <div className="flex-1 flex flex-col items-center justify-center min-h-0 max-w-6xl w-full mx-auto gap-3">
           {session.mode === 'boss' ? (
-            <div className="w-full bg-white/5 border border-white/15 rounded-3xl p-6 sm:p-10 flex flex-col items-center gap-6 relative overflow-hidden">
-              {bossHit && (
-                <div className="pointer-events-none absolute top-6 right-8 text-3xl sm:text-4xl font-extrabold text-amber-300 animate-combo">
-                  -100 💥
-                </div>
-              )}
-
-              <div className="text-center space-y-1">
-                <div className="text-xs uppercase tracking-widest text-rose-400 font-extrabold">
-                  Бос теми
-                </div>
-                <h2 className="font-editorial text-3xl sm:text-4xl font-bold text-amber-300">
-                  👑 Хаос Дат
-                </h2>
-              </div>
-
-              <BossSvg hit={bossHit} />
-
-              {/* Широка смужка HP */}
-              <div className="w-full max-w-2xl space-y-2">
-                <div className="flex items-center justify-between text-sm sm:text-base font-extrabold">
-                  <span className="text-rose-300">❤️ Здоров’я Боса</span>
-                  <span className="font-mono text-amber-300">
-                    {session.boss_hp} / {session.boss_max_hp} HP ({hpPct}%)
-                  </span>
-                </div>
-                <div className="h-7 rounded-full bg-stone-900 border-2 border-amber-400/50 overflow-hidden p-0.5">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-rose-600 via-orange-500 to-amber-400 transition-all duration-300"
-                    style={{ width: `${hpPct}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="text-sm text-white/75">
-                Влучань класу: <strong className="text-amber-300 text-lg">{totalHits}</strong>
-              </div>
-            </div>
+            <BossArenaCard
+              hp={session.boss_hp ?? 0}
+              maxHp={session.boss_max_hp ?? 1000}
+              hitsCount={totalHits}
+              bossName={session.boss_name}
+              bossId={session.boss_id}
+              lastHit={lastHit}
+            />
           ) : (
             /* Режим «Командна вежа» */
-            <div className="w-full bg-white/5 border border-white/15 rounded-3xl p-6 sm:p-8">
-              <div className="grid grid-cols-3 gap-6 items-end h-[360px] pt-8">
+            <div className="w-full bg-[#1E293B]/80 border border-slate-700/70 rounded-2xl p-5 sm:p-7 shadow-2xl">
+              <div className="grid grid-cols-3 gap-6 items-end h-[360px] pt-6">
                 {teamStats.map((t) => {
                   const pct = Math.max(10, Math.round((t.floors / maxFloors) * 100));
                   return (
                     <div key={t.id} className="flex flex-col items-center justify-end h-full gap-3">
-                      <div className="text-2xl sm:text-3xl font-extrabold font-mono text-amber-300">
-                        {t.floors} <span className="text-sm font-sans text-white/70">пов.</span>
+                      <div className="text-2xl sm:text-3xl font-extrabold font-mono text-amber-300 tabular-nums">
+                        {t.floors} <span className="text-sm font-sans text-slate-300">пов.</span>
                       </div>
-                      <div className="w-full max-w-[160px] flex-1 bg-white/10 rounded-t-3xl flex items-end overflow-hidden border border-white/15 p-1">
+                      <div className="w-full max-w-[160px] flex-1 bg-slate-900/70 rounded-t-3xl flex items-end overflow-hidden border border-slate-700/70 p-1">
                         <div
-                          className={`w-full rounded-t-2xl bg-gradient-to-t ${t.bar} transition-all duration-500 flex items-start justify-center pt-3`}
+                          className={`w-full rounded-t-2xl bg-gradient-to-t ${t.bar} transition-all duration-500 flex items-start justify-center pt-3 text-white`}
                           style={{ height: `${pct}%` }}
                         >
-                          <span className="text-2xl">🏰</span>
+                          <Castle size={22} strokeWidth={1.75} />
                         </div>
                       </div>
                       <div className="text-center">
-                        <div className="text-base sm:text-lg font-extrabold">
-                          {t.emoji} {t.label}
+                        <div className="inline-flex items-center gap-2 text-base sm:text-lg font-extrabold text-[#F1F5F9]">
+                          <span className={`w-3 h-3 rounded-full ${t.bg}`} />
+                          <span>{t.label}</span>
                         </div>
-                        <div className="text-xs text-white/60">Учнів: {t.members.length}</div>
+                        <div className="text-xs text-slate-400">Учнів: {t.members.length}</div>
                       </div>
                     </div>
                   );
@@ -381,9 +372,10 @@ export default function LiveHostPage({ sessionId, onExit }) {
           <button
             type="button"
             onClick={() => updateStatus('finished')}
-            className="px-7 py-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-sm sm:text-base font-bold transition"
+            className="shrink-0 inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-[#1E293B] border border-slate-700/70 hover:bg-slate-700 text-[#F1F5F9] text-sm sm:text-base font-bold transition"
           >
-            🏁 Завершити гру і показати переможців
+            <Flag size={16} strokeWidth={1.75} className="text-amber-300" />
+            <span>Завершити гру і показати переможців</span>
           </button>
         </div>
       )}
@@ -473,7 +465,7 @@ export default function LiveHostPage({ sessionId, onExit }) {
         );
       })()}
 
-      <div className="text-center text-xs text-white/40">
+      <div className="shrink-0 text-center text-[11px] text-slate-500">
         Clio.UA 2.0 • Supabase Realtime
       </div>
     </div>
