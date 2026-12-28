@@ -61,20 +61,16 @@ function shuffle(list) {
   return arr;
 }
 
-function clampLabel(raw, maxLen = 58) {
-  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxLen) return clean;
-  const slice = clean.slice(0, maxLen - 1);
-  const sp = slice.lastIndexOf(' ');
-  return `${(sp > maxLen * 0.5 ? slice.slice(0, sp) : slice).trim()}…`;
+function cleanText(raw) {
+  return String(raw || '').replace(/\s+/g, ' ').trim();
 }
 
 function buildTriplet(correctRaw, distractorsRaw) {
-  const correct = clampLabel(correctRaw);
+  const correct = cleanText(correctRaw);
   const seen = new Set([correct.toLowerCase()]);
   const pickedDistractors = [];
   for (let i = 0; i < distractorsRaw.length; i += 1) {
-    const clean = clampLabel(distractorsRaw[i]);
+    const clean = cleanText(distractorsRaw[i]);
     if (!clean || seen.has(clean.toLowerCase())) continue;
     seen.add(clean.toLowerCase());
     pickedDistractors.push(clean);
@@ -91,13 +87,92 @@ function buildTriplet(correctRaw, distractorsRaw) {
 /**
  * Перетворює будь-який JSON-пакет Clio.UA у раунди дуелі:
  * { id, prompt, options[2..3], correctIdx, fullAnswer, anchor }
+ * ЖОДНОГО обрізання тексту трикрапкою. Короткі аркадні питання йдуть першими.
  */
 export function buildDuelRounds(pack) {
   if (!pack || typeof pack !== 'object') return [];
   const metaType = pack.meta?.type || 'lesson';
-  const rounds = [];
+  const shortRounds = [];
+  const longRounds = [];
+  const seenPrompts = new Set();
 
-  // 1. quick_quiz -> 3 кнопки (1 правильна + 2 найближчі дистрактори)
+  const pushRound = (round, isShort) => {
+    const promptKey = cleanText(round?.prompt).toLowerCase();
+    if (!promptKey || !Array.isArray(round?.options) || round.options.length < 2) return;
+    if (seenPrompts.has(promptKey)) return;
+    seenPrompts.add(promptKey);
+    if (isShort) shortRounds.push(round);
+    else longRounds.push(round);
+  };
+
+  // 1. flashcards (пріоритет коротким термінам)
+  if (Array.isArray(pack.flashcards) && pack.flashcards.length >= 3) {
+    const allFronts = pack.flashcards.map((c) => cleanText(c?.front)).filter(Boolean);
+    pack.flashcards.forEach((fc, idx) => {
+      if (!fc || !cleanText(fc.front) || !cleanText(fc.back)) return;
+      const built = buildTriplet(fc.front, shuffle(allFronts));
+      if (!built) return;
+      const isShort = built.options.every((o) => o.length <= 52);
+      pushRound(
+        {
+          id: `fl-${fc.id || idx}`,
+          prompt: cleanText(fc.back),
+          options: built.options,
+          correctIdx: built.correctIdx,
+          fullAnswer: cleanText(fc.front),
+          anchor: cleanText(fc.mnemonic || ''),
+        },
+        isShort
+      );
+    });
+  }
+
+  // 2. warmup.three_clues -> 3 кнопки (пріоритет)
+  if (Array.isArray(pack.warmup?.three_clues)) {
+    const answersPool = pack.warmup.three_clues.map((c) => c?.answer).filter(Boolean);
+    const frontsPool = (pack.flashcards || []).map((c) => c?.front).filter(Boolean);
+    pack.warmup.three_clues.forEach((tc, idx) => {
+      if (!tc || !cleanText(tc.answer)) return;
+      const distractors = Array.isArray(tc.options) && tc.options.length >= 2
+        ? tc.options.filter((_, i) => i !== Number(tc.correct))
+        : shuffle([...answersPool, ...frontsPool]);
+      const built = buildTriplet(tc.answer, distractors);
+      if (!built) return;
+      const clueText = Array.isArray(tc.clues) ? tc.clues.slice(0, 2).map(cleanText).filter(Boolean).join(' · ') : '';
+      pushRound(
+        {
+          id: `tc-${tc.id || idx}`,
+          prompt: clueText || 'Вгадай за підказками',
+          options: built.options,
+          correctIdx: built.correctIdx,
+          fullAnswer: cleanText(tc.answer),
+          anchor: cleanText(tc.explanation || ''),
+        },
+        true
+      );
+    });
+  }
+
+  // 3. factcheck -> 2 кнопки ФАКТ / ФЕЙК (пріоритет)
+  if (Array.isArray(pack.factcheck)) {
+    pack.factcheck.forEach((fc, idx) => {
+      if (!fc || !cleanText(fc.statement)) return;
+      const isFake = Boolean(fc.isFake);
+      pushRound(
+        {
+          id: `fc-${fc.id || idx}`,
+          prompt: cleanText(fc.statement),
+          options: ['ФАКТ', 'ФЕЙК'],
+          correctIdx: isFake ? 1 : 0,
+          fullAnswer: isFake ? 'ФЕЙК' : 'ФАКТ',
+          anchor: cleanText([fc.correction, fc.insight].filter(Boolean).join(' ')),
+        },
+        true
+      );
+    });
+  }
+
+  // 4. quick_quiz -> 3 кнопки (повний текст без «…»; короткі мають пріоритет)
   if (Array.isArray(pack.quick_quiz)) {
     pack.quick_quiz.forEach((q, idx) => {
       if (!q || !Array.isArray(q.options) || q.options.length < 2) return;
@@ -108,18 +183,22 @@ export function buildDuelRounds(pack) {
         shuffle(q.options.filter((_, i) => i !== cIdx))
       );
       if (!built) return;
-      rounds.push({
-        id: `qq-${q.id || idx}`,
-        prompt: clampLabel(q.question, 130),
-        options: built.options,
-        correctIdx: built.correctIdx,
-        fullAnswer: String(q.options[cIdx] || '').trim(),
-        anchor: q.explanation || '',
-      });
+      const isShort = built.options.every((o) => o.length <= 65);
+      pushRound(
+        {
+          id: `qq-${q.id || idx}`,
+          prompt: cleanText(q.question),
+          options: built.options,
+          correctIdx: built.correctIdx,
+          fullAnswer: cleanText(q.options[cIdx]),
+          anchor: cleanText(q.explanation || ''),
+        },
+        isShort
+      );
     });
   }
 
-  // 2. marker_detector -> 3 кнопки
+  // 5. marker_detector -> 3 кнопки (повний уривок і питання)
   if (metaType === 'marker_detector' && Array.isArray(pack.items)) {
     pack.items.forEach((it, idx) => {
       if (!it || !Array.isArray(it.options) || it.options.length < 2) return;
@@ -130,19 +209,25 @@ export function buildDuelRounds(pack) {
         shuffle(it.options.filter((_, i) => i !== cIdx))
       );
       if (!built) return;
-      const excerpt = it.excerpt ? `${clampLabel(it.excerpt, 74)} — ` : '';
-      rounds.push({
-        id: `md-${it.id || idx}`,
-        prompt: `${excerpt}${clampLabel(it.question, 62)}`,
-        options: built.options,
-        correctIdx: built.correctIdx,
-        fullAnswer: String(it.options[cIdx] || '').trim(),
-        anchor: it.nmtTip || '',
-      });
+      const excerpt = cleanText(it.excerpt);
+      const qText = cleanText(it.question);
+      const prompt = excerpt && qText ? `${excerpt} — ${qText}` : qText || excerpt;
+      const isShort = built.options.every((o) => o.length <= 65);
+      pushRound(
+        {
+          id: `md-${it.id || idx}`,
+          prompt,
+          options: built.options,
+          correctIdx: built.correctIdx,
+          fullAnswer: cleanText(it.options[cIdx]),
+          anchor: cleanText(it.nmtTip || ''),
+        },
+        isShort
+      );
     });
   }
 
-  // 3. visual_sniper -> 3 кнопки
+  // 6. visual_sniper -> 3 кнопки
   if (metaType === 'visual_sniper' && Array.isArray(pack.items)) {
     pack.items.forEach((it, idx) => {
       if (!it || !Array.isArray(it.options) || it.options.length < 2) return;
@@ -153,93 +238,45 @@ export function buildDuelRounds(pack) {
         shuffle(it.options.filter((_, i) => i !== cIdx))
       );
       if (!built) return;
-      rounds.push({
-        id: `vs-${it.id || idx}`,
-        prompt: clampLabel(`${it.category ? `${it.category}: ` : ''}${it.question || ''}`, 125),
-        options: built.options,
-        correctIdx: built.correctIdx,
-        fullAnswer: String(it.options[cIdx] || '').trim(),
-        anchor: it.visualAnchor || it.imageCaption || '',
-      });
+      const prompt = cleanText(`${it.category ? `${it.category}: ` : ''}${it.question || ''}`);
+      const isShort = built.options.every((o) => o.length <= 65);
+      pushRound(
+        {
+          id: `vs-${it.id || idx}`,
+          prompt,
+          options: built.options,
+          correctIdx: built.correctIdx,
+          fullAnswer: cleanText(it.options[cIdx]),
+          anchor: cleanText(it.visualAnchor || it.imageCaption || ''),
+        },
+        isShort
+      );
     });
   }
 
-  // 4. factcheck -> 2 кнопки ФАКТ / ФЕЙК
-  if (Array.isArray(pack.factcheck)) {
-    pack.factcheck.forEach((fc, idx) => {
-      if (!fc || !fc.statement) return;
-      const isFake = Boolean(fc.isFake);
-      rounds.push({
-        id: `fc-${fc.id || idx}`,
-        prompt: clampLabel(fc.statement, 125),
-        options: ['ФАКТ', 'ФЕЙК'],
-        correctIdx: isFake ? 1 : 0,
-        fullAnswer: isFake ? 'ФЕЙК' : 'ФАКТ',
-        anchor: [fc.correction, fc.insight].filter(Boolean).join(' '),
-      });
-    });
-  }
-
-  // 5. warmup.three_clues -> 3 кнопки
-  if (Array.isArray(pack.warmup?.three_clues)) {
-    const answersPool = pack.warmup.three_clues.map((c) => c.answer).filter(Boolean);
-    const frontsPool = (pack.flashcards || []).map((c) => c.front).filter(Boolean);
-    pack.warmup.three_clues.forEach((tc, idx) => {
-      if (!tc || !tc.answer) return;
-      const distractors = Array.isArray(tc.options) && tc.options.length >= 2
-        ? tc.options.filter((_, i) => i !== Number(tc.correct))
-        : shuffle([...answersPool, ...frontsPool]);
-      const built = buildTriplet(tc.answer, distractors);
-      if (!built) return;
-      const clueText = Array.isArray(tc.clues) ? tc.clues.slice(0, 2).join(' · ') : '';
-      rounds.push({
-        id: `tc-${tc.id || idx}`,
-        prompt: clampLabel(clueText || 'Вгадай за підказками', 125),
-        options: built.options,
-        correctIdx: built.correctIdx,
-        fullAnswer: String(tc.answer).trim(),
-        anchor: tc.explanation || '',
-      });
-    });
-  }
-
-  // 6. Фолбек на flashcards / logic_pairs
-  if (rounds.length < 3 && Array.isArray(pack.flashcards) && pack.flashcards.length >= 3) {
-    const allFronts = pack.flashcards.map((c) => c.front).filter(Boolean);
-    pack.flashcards.forEach((fc, idx) => {
-      if (!fc || !fc.front || !fc.back) return;
-      const built = buildTriplet(fc.front, shuffle(allFronts));
-      if (!built) return;
-      rounds.push({
-        id: `fl-${fc.id || idx}`,
-        prompt: clampLabel(fc.back, 120),
-        options: built.options,
-        correctIdx: built.correctIdx,
-        fullAnswer: String(fc.front).trim(),
-        anchor: fc.mnemonic || '',
-      });
-    });
-  }
-
-  if (rounds.length < 2 && metaType === 'logic_pairs' && Array.isArray(pack.rounds)) {
+  // 7. Фолбек на logic_pairs
+  if (shortRounds.length + longRounds.length < 2 && metaType === 'logic_pairs' && Array.isArray(pack.rounds)) {
     const allRights = pack.rounds.flatMap((r) => (r.pairs || []).map((p) => p.right));
     pack.rounds.forEach((r, rIdx) => {
       (r.pairs || []).forEach((p, pIdx) => {
         const built = buildTriplet(p.right, shuffle(allRights));
         if (!built) return;
-        rounds.push({
-          id: `lp-${rIdx}-${p.id || pIdx}`,
-          prompt: clampLabel(`Відповідник для: «${p.left}»`, 120),
-          options: built.options,
-          correctIdx: built.correctIdx,
-          fullAnswer: String(p.right).trim(),
-          anchor: `${p.left} — ${p.right}`,
-        });
+        pushRound(
+          {
+            id: `lp-${rIdx}-${p.id || pIdx}`,
+            prompt: cleanText(`Відповідник для: «${p.left}»`),
+            options: built.options,
+            correctIdx: built.correctIdx,
+            fullAnswer: cleanText(p.right),
+            anchor: cleanText(`${p.left} — ${p.right}`),
+          },
+          true
+        );
       });
     });
   }
 
-  return shuffle(rounds);
+  return [...shuffle(shortRounds), ...shuffle(longRounds)];
 }
 
 /** Завантажує доступні пакети дуелі (опційно відфільтровані за класом) */

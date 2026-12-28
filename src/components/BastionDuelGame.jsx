@@ -26,9 +26,10 @@ import {
 const GRADE_FILTERS = ['ALL', 5, 6, 7, 8, 9, 10, 11];
 const LEFT_KEYS_LABELS = ['Q', 'W', 'E'];
 const RIGHT_KEYS_LABELS = ['I', 'O', 'P'];
+const MOBILE_OPTION_LABELS = ['А', 'Б', 'В'];
 const GRADES_LIST = [5, 6, 7, 8, 9, 10, 11];
 const GLASS_CARD =
-  'bg-[#0D1915]/88 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8)]';
+  'bg-[#1E293B]/92 backdrop-blur-xl border border-slate-700/80 shadow-[0_20px_50px_-20px_rgba(15,23,42,0.8)]';
 
 /** Алгоритм Fisher-Yates для чесного випадкового поділу класу */
 function shuffleList(arr) {
@@ -341,8 +342,12 @@ export default function BastionDuelGame({
   });
 
   const [ceremonyData, setCeremonyData] = useState(null);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
 
   const canvasRef = useRef(null);
+  const arenaBoxRef = useRef(null);
   const audioRef = useRef(null);
   const rafRef = useRef(null);
   const timersRef = useRef([]);
@@ -354,6 +359,7 @@ export default function BastionDuelGame({
   const gameRef = useRef({
     running: false,
     ending: false,
+    compactArena: false,
     width: 800,
     height: 600,
     world: DUEL_WORLDS[0],
@@ -395,6 +401,14 @@ export default function BastionDuelGame({
     }, ms);
     timersRef.current.push(id);
     return id;
+  }, []);
+
+  useEffect(() => {
+    const checkViewport = () => {
+      setIsMobileViewport(window.innerWidth < 768);
+    };
+    window.addEventListener('resize', checkViewport);
+    return () => window.removeEventListener('resize', checkViewport);
   }, []);
 
   useEffect(() => {
@@ -631,8 +645,9 @@ export default function BastionDuelGame({
       }
 
       audioRef.current?.victory();
-      const targetX = winnerSide === 'left' ? g.width - 110 : 110;
-      spawnBurst(targetX, g.height - 150, '#F59E0B', 60);
+      const targetX = winnerSide === 'left' ? (g.compactArena ? g.width - 54 : g.width - 110) : (g.compactArena ? 54 : 110);
+      const targetY = g.compactArena ? Math.max(40, g.height - 52) : g.height - 150;
+      spawnBurst(targetX, targetY, '#F59E0B', 60);
       g.shake = 22;
 
       const leftWon = winnerSide === 'left';
@@ -734,9 +749,14 @@ export default function BastionDuelGame({
   const launchCannonball = useCallback((side, damage, ropeShift, isSuper) => {
     const g = gameRef.current;
     const isLeft = side === 'left';
-    const startX = isLeft ? 128 : g.width - 128;
-    const targetX = isLeft ? g.width - 110 : 110;
-    const groundY = g.height - (g.width < 640 ? 220 : 185);
+    const isCompact = Boolean(g.compactArena);
+    const groundY = isCompact ? g.height - 18 : g.height - (g.width < 640 ? 220 : 185);
+    const fortScale = isCompact ? Math.min(0.62, Math.max(0.46, (g.height - 28) / 170)) : 1;
+    const leftX = isCompact ? Math.max(46, Math.round(g.width * 0.14)) : 112;
+    const rightX = g.width - leftX;
+    const startX = isCompact ? (isLeft ? leftX + Math.round(24 * fortScale) : rightX - Math.round(24 * fortScale)) : (isLeft ? 128 : g.width - 128);
+    const targetX = isCompact ? (isLeft ? rightX : leftX) : (isLeft ? g.width - 110 : 110);
+    const cannonY = isCompact ? groundY - Math.round(62 * fortScale) : groundY - 70;
 
     if (isLeft) g.leftRecoil = 14;
     else g.rightRecoil = 14;
@@ -747,8 +767,8 @@ export default function BastionDuelGame({
       side,
       startX,
       targetX,
-      startY: groundY - 70,
-      targetY: groundY - 68,
+      startY: cannonY,
+      targetY: cannonY + 2,
       progress: 0,
       speed: isSuper ? 2.1 : 1.75,
       damage,
@@ -786,8 +806,8 @@ export default function BastionDuelGame({
           stats.streak = 0;
           // 3-серійний «Супер-Залп» (3 ядра поспіль!)
           g.floats.push({
-            x: side === 'left' ? 150 : g.width - 150,
-            y: g.height - 270,
+            x: g.compactArena ? g.width / 2 : (side === 'left' ? 150 : g.width - 150),
+            y: g.compactArena ? 38 : g.height - 270,
             text: 'СУПЕР-ЗАЛП!',
             color: '#FCD34D',
             life: 1.2,
@@ -810,11 +830,14 @@ export default function BastionDuelGame({
         stats.streak = 0;
         g.misfireRound = round;
         audioRef.current?.misfire();
-        const fx = side === 'left' ? 115 : g.width - 115;
-        spawnBurst(fx, g.height - 220, '#94A3B8', 16);
+        const fx = g.compactArena
+          ? (side === 'left' ? Math.max(46, Math.round(g.width * 0.14)) : g.width - Math.max(46, Math.round(g.width * 0.14)))
+          : (side === 'left' ? 115 : g.width - 115);
+        const fy = g.compactArena ? Math.max(44, g.height - 62) : g.height - 220;
+        spawnBurst(fx, fy, '#94A3B8', 16);
         g.floats.push({
           x: fx,
-          y: g.height - 255,
+          y: g.compactArena ? Math.max(28, fy - 24) : g.height - 255,
           text: 'ОСІЧКА!',
           color: '#FDA4AF',
           life: 1.0,
@@ -904,9 +927,11 @@ export default function BastionDuelGame({
 
     const g = gameRef.current;
     const resize = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+      const box = isMobileViewport ? arenaBoxRef.current : null;
+      const w = box ? Math.max(240, box.clientWidth || window.innerWidth) : window.innerWidth;
+      const h = box ? Math.max(150, box.clientHeight || 175) : window.innerHeight;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
+      g.compactArena = Boolean(isMobileViewport);
       g.width = w;
       g.height = h;
       canvas.width = Math.floor(w * dpr);
@@ -918,6 +943,11 @@ export default function BastionDuelGame({
 
     resize();
     window.addEventListener('resize', resize);
+    let ro = null;
+    if (isMobileViewport && arenaBoxRef.current && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => resize());
+      ro.observe(arenaBoxRef.current);
+    }
     if (isSolo) scheduleBotTurn();
 
     const embers = Array.from({ length: 42 }, () => ({
@@ -941,10 +971,14 @@ export default function BastionDuelGame({
 
       const w = g.width;
       const h = g.height;
-      const isMobile = w < 640;
-      const groundY = h - (isMobile ? 220 : 185);
-      const leftX = isMobile ? 64 : 112;
-      const rightX = w - (isMobile ? 64 : 112);
+      const isCompact = Boolean(g.compactArena);
+      const isMobile = isCompact || w < 640;
+      const groundY = isCompact ? h - 18 : h - (isMobile ? 220 : 185);
+      const fortScale = isCompact
+        ? Math.min(0.62, Math.max(0.46, (h - 28) / 170))
+        : (isMobile ? 0.68 : 1);
+      const leftX = isCompact ? Math.max(46, Math.round(w * 0.14)) : (isMobile ? 64 : 112);
+      const rightX = w - leftX;
 
       // Оновлення живих іскор фону
       for (const e of embers) {
@@ -964,7 +998,9 @@ export default function BastionDuelGame({
         p.progress += p.speed * dt;
         const t = Math.min(1, p.progress);
         const cx = p.startX + (p.targetX - p.startX) * t;
-        const arcH = Math.min(200, Math.abs(p.targetX - p.startX) * 0.28);
+        const arcH = isCompact
+          ? Math.min(h * 0.42, Math.abs(p.targetX - p.startX) * 0.22)
+          : Math.min(200, Math.abs(p.targetX - p.startX) * 0.28);
         const cy = p.startY + (p.targetY - p.startY) * t - Math.sin(t * Math.PI) * arcH;
 
         // Вогняний шлейф
@@ -997,8 +1033,8 @@ export default function BastionDuelGame({
 
             g.floats.push({
               x: p.targetX,
-              y: p.targetY - 36,
-              text: `ВЛУЧАННЯ! -${p.damage} HP`,
+              y: isCompact ? Math.max(24, p.targetY - 24) : p.targetY - 36,
+              text: isCompact ? `-${p.damage} HP` : `ВЛУЧАННЯ! -${p.damage} HP`,
               color: p.isSuper ? '#FCD34D' : '#FCA5A5',
               life: 1.0,
             });
@@ -1024,15 +1060,16 @@ export default function BastionDuelGame({
       drawWorldBackdrop(ctx, w, h, groundY, worldKey, now, embers);
 
       // Енергетичний канат із пульсуючим ядром
-      const ropeY = groundY - 58;
-      const markerX = leftX + 36 + ((rightX - 36 - (leftX + 36)) * g.ropePos) / 100;
+      const ropeY = isCompact ? groundY - Math.round(52 * fortScale) : groundY - 58;
+      const ropePad = isCompact ? Math.round(28 * fortScale) : 36;
+      const markerX = leftX + ropePad + ((rightX - ropePad - (leftX + ropePad)) * g.ropePos) / 100;
       ctx.save();
       ctx.strokeStyle = '#10B981';
       ctx.shadowColor = '#10B981';
       ctx.shadowBlur = 10;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = isCompact ? 3 : 4;
       ctx.beginPath();
-      ctx.moveTo(leftX + 36, ropeY);
+      ctx.moveTo(leftX + ropePad, ropeY);
       ctx.lineTo(markerX, ropeY);
       ctx.stroke();
 
@@ -1040,14 +1077,14 @@ export default function BastionDuelGame({
       ctx.shadowColor = '#F59E0B';
       ctx.beginPath();
       ctx.moveTo(markerX, ropeY);
-      ctx.lineTo(rightX - 36, ropeY);
+      ctx.lineTo(rightX - ropePad, ropeY);
       ctx.stroke();
 
-      const pulseR = 10 + Math.sin(now * 0.008) * 3;
+      const pulseR = (isCompact ? 7 : 10) + Math.sin(now * 0.008) * (isCompact ? 2 : 3);
       ctx.shadowColor = '#FCD34D';
       ctx.shadowBlur = 18;
       ctx.beginPath();
-      ctx.arc(markerX, ropeY, pulseR + 6, 0, Math.PI * 2);
+      ctx.arc(markerX, ropeY, pulseR + 5, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
       ctx.fill();
       ctx.beginPath();
@@ -1057,7 +1094,6 @@ export default function BastionDuelGame({
       ctx.restore();
 
       // 2 деталізовані кам'яні бастіони з кренеляжем (без трикутних дахів)
-      const fortScale = isMobile ? 0.68 : 1;
       ctx.save();
       ctx.translate(leftX, groundY);
       ctx.scale(fortScale, fortScale);
@@ -1074,7 +1110,9 @@ export default function BastionDuelGame({
       g.projectiles.forEach((p) => {
         const t = Math.min(1, p.progress);
         const cx = p.startX + (p.targetX - p.startX) * t;
-        const arcH = Math.min(200, Math.abs(p.targetX - p.startX) * 0.28);
+        const arcH = isCompact
+          ? Math.min(h * 0.42, Math.abs(p.targetX - p.startX) * 0.22)
+          : Math.min(200, Math.abs(p.targetX - p.startX) * 0.28);
         const cy = p.startY + (p.targetY - p.startY) * t - Math.sin(t * Math.PI) * arcH;
         ctx.beginPath();
         ctx.arc(cx, cy, p.isSuper ? 10 : 8, 0, Math.PI * 2);
@@ -1134,12 +1172,13 @@ export default function BastionDuelGame({
         rafRef.current = null;
       }
       window.removeEventListener('resize', resize);
+      if (ro) ro.disconnect();
       if (botTimerRef.current !== null) {
         window.clearTimeout(botTimerRef.current);
         botTimerRef.current = null;
       }
     };
-  }, [phase, isSolo, scheduleBotTurn, spawnBurst, syncHud, concludeDuel]);
+  }, [phase, isSolo, isMobileViewport, scheduleBotTurn, spawnBurst, syncHud, concludeDuel]);
 
   // Клавіатура: Q/W/E (EN) + й/ц/у (UA) vs I/O/P (EN) + ш/щ/з (UA), M, Esc
   useEffect(() => {
@@ -1198,7 +1237,7 @@ export default function BastionDuelGame({
   if (phase === 'lobby') {
     return (
       <div
-        className="fixed inset-0 z-[100] bg-[#050B1C] overflow-hidden h-dvh w-screen text-slate-50 flex flex-col font-sans"
+        className="fixed inset-0 z-[100] bg-[#111827] overflow-hidden h-[100dvh] w-screen text-[#F1F5F9] flex flex-col font-sans"
         role="dialog"
         aria-modal="true"
         aria-label="Дуель Бастіонів"
@@ -1541,9 +1580,144 @@ export default function BastionDuelGame({
   // ФАЗА 2: ІГРОВА АРЕНА 60 FPS
   const curRound = hud.round;
 
+  // Чистий 4-блоковий мобільний макет (< 768px) — ZERO накладання та ZERO обрізання тексту
+  if (isMobileViewport) {
+    return (
+      <div
+        className="fixed inset-0 z-[100] bg-[#111827] h-[100dvh] w-screen overflow-hidden flex flex-col text-[#F1F5F9] select-none font-sans"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Дуель Бастіонів — Мобільна арена"
+      >
+        {/* Блок 1: Компактна шапка HUD (shrink-0) */}
+        <div className="shrink-0 px-3 py-2 bg-[#111827] grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <div className="rounded-xl bg-[#1E293B] border border-slate-700/80 px-2.5 py-1.5 space-y-1 min-w-0">
+            <div className="flex items-start justify-between gap-1.5">
+              <span className="text-[11px] font-bold leading-tight text-sky-300 whitespace-normal break-words">
+                {leftName}
+              </span>
+              <span className="font-mono text-[11px] font-extrabold tabular-nums text-[#F1F5F9] shrink-0">
+                {hud.leftHp}
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-slate-700/70 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-300"
+                style={{ width: `${hud.leftHp}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? 'Увімкнути звук' : 'Вимкнути звук'}
+              className="w-8 h-8 rounded-xl bg-[#1E293B] border border-slate-700/80 flex items-center justify-center"
+            >
+              {muted ? (
+                <VolumeX size={14} strokeWidth={1.75} className="text-rose-300" />
+              ) : (
+                <Volume2 size={14} strokeWidth={1.75} className="text-emerald-300" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => concludeDuel(hud.leftHp >= hud.rightHp ? 'left' : 'right')}
+              title="До Олімпійського Фіналу"
+              aria-label="Завершити дуель"
+              className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/45 flex items-center justify-center text-amber-300"
+            >
+              <Trophy size={14} strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Вийти"
+              className="w-8 h-8 rounded-xl bg-[#1E293B] border border-slate-700/80 flex items-center justify-center text-[#F1F5F9]"
+            >
+              <X size={14} strokeWidth={1.75} />
+            </button>
+          </div>
+
+          <div className="rounded-xl bg-[#1E293B] border border-slate-700/80 px-2.5 py-1.5 space-y-1 min-w-0">
+            <div className="flex items-start justify-between gap-1.5">
+              <span className="font-mono text-[11px] font-extrabold tabular-nums text-[#F1F5F9] shrink-0">
+                {hud.rightHp}
+              </span>
+              <span className="text-[11px] font-bold leading-tight text-amber-300 text-right whitespace-normal break-words">
+                {rightName}
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-slate-700/70 overflow-hidden flex justify-end">
+              <div
+                className="h-full bg-gradient-to-l from-orange-500 to-amber-300 transition-all duration-300"
+                style={{ width: `${hud.rightHp}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Блок 2: Окрема компактна Canvas-арена (shrink-0, 24vh, без накладання) */}
+        <div
+          ref={arenaBoxRef}
+          className="relative shrink-0 w-full h-[24vh] min-h-[150px] max-h-[210px] overflow-hidden border-y border-slate-700/70 bg-[#111827]"
+        >
+          <canvas ref={canvasRef} className="w-full h-full block" />
+        </div>
+
+        {/* Блок 3: Смуга «Серія: X/3» + Картка запитання (shrink-0, без обрізання «…») */}
+        <div className="shrink-0 px-3 pt-2.5 pb-1.5 space-y-2 bg-[#111827]">
+          <div className="flex items-center justify-between gap-2 text-xs px-0.5">
+            <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
+              <Flame size={14} strokeWidth={1.75} />
+              <span>Серія: {hud.leftStreak}/3 до Супер-Залпу</span>
+            </span>
+            {hud.leftCooldown && (
+              <span className="font-bold text-rose-300 animate-pulse">Перезарядка 1.4 с…</span>
+            )}
+          </div>
+
+          {curRound && (
+            <div className="rounded-2xl bg-[#1E293B] border border-slate-700/80 px-3.5 py-2.5 max-h-[22vh] overflow-y-auto shadow-sm">
+              <div className="text-sm sm:text-base font-bold text-[#F1F5F9] leading-snug whitespace-normal break-words">
+                {curRound.prompt}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Блок 4: Кнопки відповідей стовпчиком (flex-1 overflow-y-auto, А/Б/В, без обрізання) */}
+        {curRound && (
+          <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-1 pb-4 bg-[#111827]">
+            <div className="flex flex-col gap-2.5 pb-2">
+              {curRound.options.map((opt, idx) => (
+                <button
+                  key={`M-${idx}`}
+                  type="button"
+                  disabled={hud.leftCooldown}
+                  onClick={() => handleSideAnswer('left', idx)}
+                  className="w-full min-h-[54px] h-auto px-3.5 py-3 rounded-xl border border-sky-400/45 bg-[#1E293B] hover:bg-sky-500/20 active:bg-sky-500/25 disabled:opacity-45 text-left flex items-start gap-3 transition"
+                >
+                  <span className="shrink-0 w-7 h-7 rounded-full bg-sky-500/25 border border-sky-400/45 text-sky-200 font-display text-xs font-black flex items-center justify-center mt-0.5">
+                    {MOBILE_OPTION_LABELS[idx] || String(idx + 1)}
+                  </span>
+                  <span className="flex-1 text-sm leading-snug whitespace-normal break-words font-semibold text-[#F1F5F9]">
+                    {opt}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
-      className="fixed inset-0 z-[100] bg-[#050B1C] overflow-hidden h-dvh w-screen text-slate-50 select-none font-sans"
+      className="fixed inset-0 z-[100] bg-[#111827] overflow-hidden h-[100dvh] w-screen text-[#F1F5F9] select-none font-sans"
       role="dialog"
       aria-modal="true"
       aria-label="Дуель Бастіонів — Арена"
@@ -1656,8 +1830,8 @@ export default function BastionDuelGame({
 
         {/* Запитання поточного раунду */}
         {curRound && (
-          <div className="max-w-3xl mx-auto px-3.5 py-2.5 rounded-2xl bg-[#07110D]/85 backdrop-blur-md border border-white/15 text-center">
-            <div className="font-display text-xs sm:text-base lg:text-lg font-extrabold text-white leading-snug line-clamp-2">
+          <div className="max-w-3xl mx-auto px-3.5 py-2.5 rounded-2xl bg-[#1E293B]/90 backdrop-blur-md border border-slate-700/80 text-center max-h-[24vh] overflow-y-auto">
+            <div className="font-display text-sm sm:text-base lg:text-lg font-extrabold text-[#F1F5F9] leading-snug whitespace-normal break-words">
               {curRound.prompt}
             </div>
           </div>
@@ -1688,10 +1862,10 @@ export default function BastionDuelGame({
                     onClick={() => handleSideAnswer('left', idx)}
                     className="min-h-[76px] px-3 py-2.5 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-45 text-left sm:text-center flex items-center gap-2 text-xs sm:text-sm leading-snug whitespace-normal break-words font-bold text-white transition"
                   >
-                    <span className="shrink-0 w-6 h-6 rounded-lg bg-sky-500/25 text-sky-200 font-display text-xs font-black flex items-center justify-center">
+                    <span className="hidden md:flex shrink-0 w-6 h-6 rounded-lg bg-sky-500/25 text-sky-200 font-display text-xs font-black items-center justify-center">
                       {LEFT_KEYS_LABELS[idx]}
                     </span>
-                    <span className="flex-1 leading-tight">{opt}</span>
+                    <span className="flex-1 leading-snug whitespace-normal break-words">{opt}</span>
                   </button>
                 ))}
               </div>
