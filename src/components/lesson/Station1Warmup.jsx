@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import SpeakButton from '../SpeakButton';
 import ClioMascot from '../ClioMascot';
-import MediaImage from '../MediaImage';
+import LessonMedia from '../LessonMedia';
 
 export default function Station1Warmup({ warmup, combo = 0, trackLevel = 'standard', onHit, onMiss, onRecordStat, onComplete }) {
   const isBasic = trackLevel === 'basic';
@@ -89,7 +89,12 @@ export default function Station1Warmup({ warmup, combo = 0, trackLevel = 'standa
 
       {cur.kind === 'odd' ? (
         <div className="clio-card p-6 space-y-4">
-          <MediaImage src={cur.image_url} alt="Ілюстрація до розігріву" />
+          <LessonMedia
+            src={cur.image || cur.image_url}
+            caption={cur.imageCaption}
+            alt="Ілюстрація до розігріву"
+            variant="student"
+          />
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-editorial text-lg font-bold">
               Одне з цих 4 понять — зайве. Яке саме?
@@ -148,7 +153,12 @@ export default function Station1Warmup({ warmup, combo = 0, trackLevel = 'standa
         </div>
       ) : (
         <div className="clio-card p-6 space-y-4">
-          <MediaImage src={cur.image_url} alt="Ілюстрація до підказок" />
+          <LessonMedia
+            src={cur.image || cur.image_url}
+            caption={cur.imageCaption}
+            alt="Ілюстрація до підказок"
+            variant="student"
+          />
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-editorial text-lg font-bold">
               Спробуй вгадати з першої підказки!

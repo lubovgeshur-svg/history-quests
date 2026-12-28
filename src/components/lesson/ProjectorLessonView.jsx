@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import SpeakButton from '../SpeakButton';
 import ClioMascot from '../ClioMascot';
-import MediaImage from '../MediaImage';
+import LessonMedia from '../LessonMedia';
 import SnowOverlay from './SkinEffects';
 import { SKINS, STATION_META } from '../../lib/clioTheme';
 
@@ -73,6 +73,7 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
 
   useEffect(() => {
     function onKey(e) {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape') {
         onExit();
       } else if (e.key === 'ArrowRight') {
@@ -103,6 +104,143 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
             : cur.kind === 'fact'
               ? cur.statement
               : cur.question;
+
+  const slideImage = cur ? (cur.image || cur.image_url || null) : null;
+  const slideCaption = cur
+    ? cur.kind === 'card' && !revealed
+      ? null
+      : (cur.imageCaption || null)
+    : null;
+
+  const slideContent = !cur ? null : (
+    <>
+      {cur.kind === 'odd' && (
+        <div className="space-y-3">
+          <div className="grid sm:grid-cols-2 gap-3">
+            {(cur.items || []).map((item, i) => (
+              <div
+                key={i}
+                className={`px-4 py-3.5 rounded-2xl border-2 text-[clamp(1.05rem,1.6vw,1.5rem)] leading-snug font-bold transition ${
+                  revealed && i === cur.oddIndex
+                    ? 'bg-emerald-100 border-emerald-600 text-emerald-950'
+                    : 'bg-white border-stone-300 text-stone-900'
+                }`}
+              >
+                {i + 1}. {item}
+              </div>
+            ))}
+          </div>
+          {revealed && (
+            <div className="px-4 py-3 rounded-2xl bg-amber-50 border border-amber-300 text-[clamp(1rem,1.4vw,1.3rem)] leading-snug text-amber-950">
+              ✓ {cur.explanation}
+            </div>
+          )}
+        </div>
+      )}
+
+      {cur.kind === 'clues' && (
+        <div className="space-y-2.5">
+          {(cur.clues || []).slice(0, clueStep).map((clue, i) => (
+            <div
+              key={i}
+              className="px-4 py-2.5 rounded-2xl bg-[#faf6ef] border border-stone-300 text-[clamp(1rem,1.45vw,1.35rem)] leading-snug font-semibold text-stone-900"
+            >
+              <span className="text-teal-800 font-extrabold mr-2.5">{i + 1}.</span>
+              {clue}
+            </div>
+          ))}
+          {revealed && (
+            <div className="px-4 py-3 rounded-2xl bg-emerald-100 border-2 border-emerald-600 text-[clamp(1.15rem,1.8vw,1.75rem)] leading-snug font-extrabold text-emerald-950">
+              ✓ {cur.answer}
+            </div>
+          )}
+        </div>
+      )}
+
+      {cur.kind === 'card' && (
+        <div className="py-4 text-center space-y-4">
+          {!revealed ? (
+            <div className="font-editorial text-[clamp(1.6rem,2.8vw,2.6rem)] font-bold text-stone-900 leading-snug">
+              {cur.front}
+            </div>
+          ) : (
+            <>
+              <div className="text-[clamp(1.25rem,2.2vw,2rem)] font-bold text-teal-950 leading-snug">
+                {cur.back}
+              </div>
+              {cur.mnemonic && (
+                <div className="inline-block px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[clamp(1rem,1.45vw,1.35rem)] leading-snug text-amber-950">
+                  💡 {cur.mnemonic}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {cur.kind === 'pair' && (
+        <div className="py-4 text-center space-y-4">
+          <div className="font-editorial text-[clamp(1.6rem,2.8vw,2.6rem)] font-bold text-stone-900 leading-snug">
+            {cur.left}
+          </div>
+          {revealed && (
+            <div className="px-4 py-3.5 rounded-2xl bg-emerald-50 border-2 border-emerald-500 text-[clamp(1.25rem,2.2vw,2rem)] leading-snug font-bold text-emerald-950">
+              → {cur.right}
+            </div>
+          )}
+        </div>
+      )}
+
+      {cur.kind === 'fact' && (
+        <div className="space-y-4">
+          <div className="font-editorial text-[clamp(1.25rem,2.2vw,2rem)] font-bold text-stone-900 leading-snug">
+            {cur.statement}
+          </div>
+          {revealed && (
+            <div className={`px-4 py-3.5 rounded-2xl border-2 space-y-1.5 ${
+              cur.isFake ? 'bg-rose-50 border-rose-500 text-rose-950' : 'bg-emerald-50 border-emerald-500 text-emerald-950'
+            }`}>
+              <div className="text-[clamp(1.1rem,1.7vw,1.5rem)] font-extrabold leading-snug">
+                {cur.isFake ? 'ФЕЙК' : '✓ ПРАВДА'}
+              </div>
+              {cur.correction && (
+                <div className="text-[clamp(1rem,1.4vw,1.3rem)] font-medium leading-snug">
+                  {cur.correction}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {cur.kind === 'quiz' && (
+        <div className="space-y-3.5">
+          <div className="font-editorial text-[clamp(1.25rem,2.2vw,2rem)] font-bold text-stone-900 leading-snug">
+            {cur.question}
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {(cur.options || []).map((opt, i) => (
+              <div
+                key={i}
+                className={`px-4 py-3 rounded-2xl border-2 text-[clamp(1rem,1.45vw,1.35rem)] leading-snug font-semibold ${
+                  revealed && i === cur.correct
+                    ? 'bg-emerald-100 border-emerald-600 text-emerald-950 font-bold'
+                    : 'bg-white border-stone-300 text-stone-800'
+                }`}
+              >
+                {String.fromCharCode(65 + i)}. {opt}
+              </div>
+            ))}
+          </div>
+          {revealed && cur.explanation && (
+            <div className="px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[clamp(0.95rem,1.3vw,1.2rem)] leading-snug text-amber-950">
+              ✓ {cur.explanation}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
 
   // Контрастний фон проєктора залежно від скіну (щоб текст чітко читався з останньої парти)
   const bgCls =
@@ -195,134 +333,20 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
               </div>
             </div>
 
-            {cur.image_url && (
-              <MediaImage src={cur.image_url} alt="Ілюстрація уроку" maxHeight="max-h-52" />
-            )}
-
-            {cur.kind === 'odd' && (
-              <div className="space-y-3">
-                <div className="grid sm:grid-cols-2 gap-3">
-                  {(cur.items || []).map((item, i) => (
-                    <div
-                      key={i}
-                      className={`px-4 py-3.5 rounded-2xl border-2 text-[clamp(1.05rem,1.6vw,1.5rem)] leading-snug font-bold transition ${
-                        revealed && i === cur.oddIndex
-                          ? 'bg-emerald-100 border-emerald-600 text-emerald-950'
-                          : 'bg-white border-stone-300 text-stone-900'
-                      }`}
-                    >
-                      {i + 1}. {item}
-                    </div>
-                  ))}
+            {slideImage ? (
+              <div className="grid grid-cols-1 lg:grid-cols-[40%_1fr] gap-6 items-center">
+                <div className="min-w-0">
+                  <LessonMedia
+                    src={slideImage}
+                    caption={slideCaption}
+                    alt={pack.meta?.title || 'Ілюстрація уроку'}
+                    variant="projector"
+                  />
                 </div>
-                {revealed && (
-                  <div className="px-4 py-3 rounded-2xl bg-amber-50 border border-amber-300 text-[clamp(1rem,1.4vw,1.3rem)] leading-snug text-amber-950">
-                    ✓ {cur.explanation}
-                  </div>
-                )}
+                <div className="min-w-0">{slideContent}</div>
               </div>
-            )}
-
-            {cur.kind === 'clues' && (
-              <div className="space-y-2.5">
-                {(cur.clues || []).slice(0, clueStep).map((clue, i) => (
-                  <div
-                    key={i}
-                    className="px-4 py-2.5 rounded-2xl bg-[#faf6ef] border border-stone-300 text-[clamp(1rem,1.45vw,1.35rem)] leading-snug font-semibold text-stone-900"
-                  >
-                    <span className="text-teal-800 font-extrabold mr-2.5">{i + 1}.</span>
-                    {clue}
-                  </div>
-                ))}
-                {revealed && (
-                  <div className="px-4 py-3 rounded-2xl bg-emerald-100 border-2 border-emerald-600 text-[clamp(1.15rem,1.8vw,1.75rem)] leading-snug font-extrabold text-emerald-950">
-                    ✓ {cur.answer}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {cur.kind === 'card' && (
-              <div className="py-4 text-center space-y-4">
-                {!revealed ? (
-                  <div className="font-editorial text-[clamp(1.6rem,2.8vw,2.6rem)] font-bold text-stone-900 leading-snug">
-                    {cur.front}
-                  </div>
-                ) : (
-                  <>
-                    <div className="text-[clamp(1.25rem,2.2vw,2rem)] font-bold text-teal-950 leading-snug">
-                      {cur.back}
-                    </div>
-                    {cur.mnemonic && (
-                      <div className="inline-block px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[clamp(1rem,1.45vw,1.35rem)] leading-snug text-amber-950">
-                        💡 {cur.mnemonic}
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
-            {cur.kind === 'pair' && (
-              <div className="py-4 text-center space-y-4">
-                <div className="font-editorial text-[clamp(1.6rem,2.8vw,2.6rem)] font-bold text-stone-900 leading-snug">
-                  {cur.left}
-                </div>
-                {revealed && (
-                  <div className="px-4 py-3.5 rounded-2xl bg-emerald-50 border-2 border-emerald-500 text-[clamp(1.25rem,2.2vw,2rem)] leading-snug font-bold text-emerald-950">
-                    → {cur.right}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {cur.kind === 'fact' && (
-              <div className="space-y-4">
-                <div className="font-editorial text-[clamp(1.25rem,2.2vw,2rem)] font-bold text-stone-900 leading-snug">
-                  {cur.statement}
-                </div>
-                {revealed && (
-                  <div className={`px-4 py-3.5 rounded-2xl border-2 space-y-1.5 ${
-                    cur.isFake ? 'bg-rose-50 border-rose-500 text-rose-950' : 'bg-emerald-50 border-emerald-500 text-emerald-950'
-                  }`}>
-                    <div className="text-[clamp(1.1rem,1.7vw,1.5rem)] font-extrabold leading-snug">
-                      {cur.isFake ? 'ФЕЙК' : '✓ ПРАВДА'}
-                    </div>
-                    {cur.correction && (
-                      <div className="text-[clamp(1rem,1.4vw,1.3rem)] font-medium leading-snug">
-                        {cur.correction}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {cur.kind === 'quiz' && (
-              <div className="space-y-3.5">
-                <div className="font-editorial text-[clamp(1.25rem,2.2vw,2rem)] font-bold text-stone-900 leading-snug">
-                  {cur.question}
-                </div>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  {(cur.options || []).map((opt, i) => (
-                    <div
-                      key={i}
-                      className={`px-4 py-3 rounded-2xl border-2 text-[clamp(1rem,1.45vw,1.35rem)] leading-snug font-semibold ${
-                        revealed && i === cur.correct
-                          ? 'bg-emerald-100 border-emerald-600 text-emerald-950 font-bold'
-                          : 'bg-white border-stone-300 text-stone-800'
-                      }`}
-                    >
-                      {String.fromCharCode(65 + i)}. {opt}
-                    </div>
-                  ))}
-                </div>
-                {revealed && cur.explanation && (
-                  <div className="px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[clamp(0.95rem,1.3vw,1.2rem)] leading-snug text-amber-950">
-                    ✓ {cur.explanation}
-                  </div>
-                )}
-              </div>
+            ) : (
+              slideContent
             )}
 
             <div className="text-center text-[11px] text-stone-400 pt-1">

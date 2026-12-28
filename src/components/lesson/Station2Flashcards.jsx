@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import SpeakButton from '../SpeakButton';
 import ClioMascot from '../ClioMascot';
-import MediaImage from '../MediaImage';
+import LessonMedia from '../LessonMedia';
 
 export default function Station2Flashcards({ flashcards = [], trackLevel = 'standard', onHit, onComplete }) {
   const isBasic = trackLevel === 'basic';
@@ -123,7 +123,12 @@ export default function Station2Flashcards({ flashcards = [], trackLevel = 'stan
             </div>
 
             <div className="py-5 text-center space-y-3 relative z-10">
-              <MediaImage src={card.image_url} alt={card.front} maxHeight="max-h-40" />
+              <LessonMedia
+                src={card.image || card.image_url}
+                alt={card.front}
+                variant="student"
+                maxHeight="max-h-40"
+              />
               <div className="font-editorial text-2xl sm:text-3xl font-bold leading-snug">
                 {card.front}
               </div>
@@ -158,6 +163,11 @@ export default function Station2Flashcards({ flashcards = [], trackLevel = 'stan
               {card.mnemonic && (
                 <div className="inline-block px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-950">
                   💡 <strong>Асоціація:</strong> {card.mnemonic}
+                </div>
+              )}
+              {card.imageCaption && (
+                <div className="text-xs opacity-75 italic leading-snug">
+                  {card.imageCaption}
                 </div>
               )}
             </div>

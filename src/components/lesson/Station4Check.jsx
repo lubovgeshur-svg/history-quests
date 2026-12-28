@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import SpeakButton from '../SpeakButton';
 import ClioMascot from '../ClioMascot';
-import MediaImage from '../MediaImage';
+import LessonMedia from '../LessonMedia';
 
 export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 0, trackLevel = 'standard', onHit, onMiss, onRecordStat, onComplete }) {
   const isBasic = trackLevel === 'basic';
@@ -103,7 +103,12 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
             </div>
           )}
 
-          <MediaImage src={item.image_url} alt="Ілюстрація до фактчекінгу" />
+          <LessonMedia
+            src={item.image || item.image_url}
+            caption={item.imageCaption}
+            alt="Ілюстрація до фактчекінгу"
+            variant="student"
+          />
           <div className="flex items-start justify-between gap-3">
             <p className="font-editorial text-lg sm:text-xl font-bold leading-snug pr-4">
               {item.statement}
@@ -230,7 +235,12 @@ export default function Station4Check({ factcheck = [], quickQuiz = [], combo = 
       </div>
 
       <div className="clio-card p-6 space-y-4">
-        <MediaImage src={q.image_url} alt="Ілюстрація до запитання" />
+        <LessonMedia
+          src={q.image || q.image_url}
+          caption={q.imageCaption}
+          alt="Ілюстрація до запитання"
+          variant="student"
+        />
         <div className="flex items-start justify-between gap-3">
           <h2 className="font-editorial text-lg font-bold leading-snug">{q.question}</h2>
           <SpeakButton highlight={isBasic} text={q.question} />
