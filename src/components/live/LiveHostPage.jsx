@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
+  Activity,
   ArrowLeft,
   Castle,
   Check,
@@ -8,23 +9,34 @@ import {
   Crown,
   Flag,
   Play,
+  Table2,
   Users,
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { TEAM_IDS, TEAM_META } from '../../lib/liveGame';
+import { extractLiveQuestions, TEAM_IDS, TEAM_META } from '../../lib/liveGame';
 import { playDing } from '../../lib/sfx';
 import OlympicCeremony from '../OlympicCeremony';
 import BossArenaCard from './BossArenaCard';
+import {
+  computeLivePlayerMetrics,
+  LiveActivityRadarPanel,
+  LiveResultsModal,
+} from './LiveActivityComponents';
 
 export default function LiveHostPage({ sessionId, onExit }) {
   const [session, setSession] = useState(null);
   const [topicTitle, setTopicTitle] = useState('');
+  const [totalQuestions, setTotalQuestions] = useState(0);
   const [players, setPlayers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [lastHit, setLastHit] = useState(null);
+  const [radarOpen, setRadarOpen] = useState(false);
+  const [resultsOpen, setResultsOpen] = useState(false);
+  const [localActivityMap, setLocalActivityMap] = useState({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const prevHpRef = useRef(null);
   const finishTimerRef = useRef(null);
@@ -32,7 +44,19 @@ export default function LiveHostPage({ sessionId, onExit }) {
   async function loadAll() {
     const [sRes, pRes] = await Promise.all([
       supabase.from('clio_live_sessions').select('*').eq('id', sessionId).maybeSingle(),
-      supabase.from('clio_live_players').select('*').eq('session_id', sessionId).order('created_at', { ascending: true }),
+      supabase
+        .from('clio_live_players')
+        .select('id, session_id, student_id, display_name, team, correct_count, answered_count, score, last_active_at, created_at')
+        .eq('session_id', sessionId)
+        .order('created_at', { ascending: true })
+        .then(async (res) => {
+          if (!res.error) return res;
+          return supabase
+            .from('clio_live_players')
+            .select('id, session_id, student_id, display_name, team, correct_count, created_at')
+            .eq('session_id', sessionId)
+            .order('created_at', { ascending: true });
+        }),
     ]);
     if (sRes.error) {
       setError(sRes.error.message);
@@ -51,10 +75,14 @@ export default function LiveHostPage({ sessionId, onExit }) {
     if (sRes.data.topic_id) {
       const { data: packRow } = await supabase
         .from('clio_lesson_packs')
-        .select('title')
+        .select('title, pack_json')
         .eq('topic_id', sRes.data.topic_id)
         .maybeSingle();
       if (packRow?.title) setTopicTitle(packRow.title);
+      if (packRow?.pack_json) {
+        const qs = extractLiveQuestions(packRow.pack_json);
+        setTotalQuestions(Array.isArray(qs) ? qs.length : 0);
+      }
     }
     setLoading(false);
   }
@@ -68,6 +96,15 @@ export default function LiveHostPage({ sessionId, onExit }) {
       if (finishTimerRef.current) window.clearTimeout(finishTimerRef.current);
     };
   }, []);
+
+  // Періодичне оновлення часу для статусу «Пауза (> 30 с)» у Радарі активності
+  useEffect(() => {
+    if (session?.status !== 'playing') return undefined;
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [session?.status]);
 
   // Supabase Realtime підписка на clio_live_sessions та clio_live_players
   useEffect(() => {
@@ -96,10 +133,16 @@ export default function LiveHostPage({ sessionId, onExit }) {
           } else if (payload.eventType === 'UPDATE') {
             setPlayers((prev) => {
               const existing = prev.find((p) => p.id === payload.new.id);
-              const prevCount = existing?.correct_count || 0;
-              const nextCount = payload.new.correct_count || 0;
-              if (nextCount > prevCount && payload.new.display_name) {
-                setLastHit({ playerName: payload.new.display_name, ts: Date.now() });
+              const prevCorrect = existing?.correct_count || 0;
+              const nextCorrect = payload.new.correct_count || 0;
+              const prevAnswered = existing?.answered_count || 0;
+              const nextAnswered = payload.new.answered_count || 0;
+              const ts = Date.now();
+              if (nextCorrect > prevCorrect && payload.new.display_name) {
+                setLastHit({ playerName: payload.new.display_name, ts });
+              }
+              if (nextCorrect > prevCorrect || nextAnswered > prevAnswered) {
+                setLocalActivityMap((m) => ({ ...m, [payload.new.id]: ts }));
               }
               return prev.map((p) => (p.id === payload.new.id ? payload.new : p));
             });
@@ -158,6 +201,19 @@ export default function LiveHostPage({ sessionId, onExit }) {
   const totalHits = useMemo(
     () => players.reduce((acc, p) => acc + (p.correct_count || 0), 0),
     [players]
+  );
+
+  const activeCount = useMemo(
+    () =>
+      players.filter((p) => {
+        const m = computeLivePlayerMetrics(p, {
+          totalQuestions,
+          nowMs,
+          localLastActiveMs: localActivityMap[p.id] || null,
+        });
+        return m.liveStatus.key === 'active';
+      }).length,
+    [players, totalQuestions, nowMs, localActivityMap]
   );
 
   const top3Players = useMemo(
@@ -224,14 +280,28 @@ export default function LiveHostPage({ sessionId, onExit }) {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <span className="px-3.5 py-1.5 rounded-xl bg-[#1E293B] border border-slate-700/70 font-mono text-sm font-extrabold text-amber-300 tabular-nums">
             PIN: {session.pin_code}
           </span>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E293B] border border-slate-700/70 text-xs font-bold text-[#F1F5F9]">
-            <Users size={14} strokeWidth={1.75} className="text-purple-300" />
-            <span>Гравців: {players.length}</span>
+            <Users size={14} strokeWidth={1.75} className="text-emerald-400" />
+            <span className="tabular-nums">
+              {session.status === 'playing'
+                ? `Активні: ${activeCount} / ${players.length}`
+                : `Гравців: ${players.length}`}
+            </span>
           </span>
+          {session.status === 'playing' && (
+            <button
+              type="button"
+              onClick={() => setRadarOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition"
+            >
+              <Activity size={14} strokeWidth={1.75} />
+              <span>Деталі по учнях</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onExit}
@@ -433,37 +503,69 @@ export default function LiveHostPage({ sessionId, onExit }) {
         ];
 
         return (
-          <OlympicCeremony
-            title={topicTitle || session.topic_id || 'Жива гра Clio.UA'}
-            subtitle={isBossMode ? 'Спільний Бос теми · Live' : 'Командна вежа · Live'}
-            themeId={isBossMode ? 'cossack' : 'olympic'}
-            variant="projector"
-            classStats={{
-              totalElevation: totalHits * 100,
-              accuracyPercent: accuracyPct,
-              participantsLabel: isBossMode
-                ? `Учасників: ${players.length}`
-                : `${sortedTeams.length} команди · ${players.length} учнів`,
-            }}
-            podium={podiumData}
-            nominations={nominationsData}
-            pedagogySummary={{
-              strongest: {
-                label: isBossMode
-                  ? (bossDefeated ? 'Боса теми «Хаос Дат» повністю переможено' : 'Клас дав потужний спільний бій')
-                  : `Команда «${sortedTeams[0]?.label || 'Переможці'}» очолила вежу`,
-                stat: `${totalHits} точних відповідей класу`,
-              },
-              hardestBoss: {
-                question: 'Підсумок живої сесії',
-                answer: `Загалом зафіксовано ${totalHits} правильних відповідей від ${players.length} гравців.`,
-                memoryAnchor: 'Натисніть «Завершити», щоб повернутися в кабінет учителя й переглянути Журнал.',
-              },
-            }}
-            onClose={onExit}
-          />
+          <>
+            <OlympicCeremony
+              title={topicTitle || session.topic_id || 'Жива гра Clio.UA'}
+              subtitle={isBossMode ? 'Спільний Бос теми · Live' : 'Командна вежа · Live'}
+              themeId={isBossMode ? 'cossack' : 'olympic'}
+              variant="projector"
+              classStats={{
+                totalElevation: totalHits * 100,
+                accuracyPercent: accuracyPct,
+                participantsLabel: isBossMode
+                  ? `Учасників: ${players.length}`
+                  : `${sortedTeams.length} команди · ${players.length} учнів`,
+              }}
+              podium={podiumData}
+              nominations={nominationsData}
+              pedagogySummary={{
+                strongest: {
+                  label: isBossMode
+                    ? (bossDefeated ? 'Боса теми «Хаос Дат» повністю переможено' : 'Клас дав потужний спільний бій')
+                    : `Команда «${sortedTeams[0]?.label || 'Переможці'}» очолила вежу`,
+                  stat: `${totalHits} точних відповідей класу`,
+                },
+                hardestBoss: {
+                  question: 'Підсумок живої сесії',
+                  answer: `Загалом зафіксовано ${totalHits} правильних відповідей від ${players.length} гравців.`,
+                  memoryAnchor: 'Натисніть «Завершити», щоб повернутися в кабінет учителя й переглянути Журнал.',
+                },
+              }}
+              onClose={onExit}
+            />
+
+            <button
+              type="button"
+              onClick={() => setResultsOpen(true)}
+              className="fixed bottom-4 left-4 z-[60] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1E2430] hover:bg-[#1E293B] border border-amber-400/50 text-[#F1F5F9] text-sm font-bold shadow-2xl transition"
+            >
+              <Table2 size={16} strokeWidth={1.75} className="text-amber-300" />
+              <span>Індивідуальні результати ({players.length})</span>
+            </button>
+          </>
         );
       })()}
+
+      <LiveActivityRadarPanel
+        open={radarOpen}
+        onClose={() => setRadarOpen(false)}
+        players={players}
+        totalQuestions={totalQuestions}
+        nowMs={nowMs}
+        localActivityMap={localActivityMap}
+        mode={session.mode}
+      />
+
+      <LiveResultsModal
+        open={resultsOpen}
+        onClose={() => setResultsOpen(false)}
+        title={topicTitle || session.topic_id || 'Жива гра'}
+        mode={session.mode}
+        createdAt={session.created_at}
+        players={players}
+        totalQuestions={totalQuestions}
+        theme="dark"
+      />
 
       <div className="shrink-0 text-center text-[11px] text-slate-500">
         Clio.UA 2.0 • Supabase Realtime

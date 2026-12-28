@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowLeft,
   ArrowRight,
@@ -24,6 +25,7 @@ import { awardStudentElevation } from '../../lib/elevationEngine';
 import { playDing, playSoftMiss } from '../../lib/sfx';
 import MediaImage from '../MediaImage';
 import SpeakButton from '../SpeakButton';
+import { formatAnswersUk } from './LiveActivityComponents';
 
 export default function LivePlayPage({
   sessionId,
@@ -37,7 +39,9 @@ export default function LivePlayPage({
   const [topicTitle, setTopicTitle] = useState('');
   const [questions, setQuestions] = useState([]);
   const [idx, setIdx] = useState(0);
+  const [myAnswered, setMyAnswered] = useState(0);
   const [myCorrect, setMyCorrect] = useState(0);
+  const [myScore, setMyScore] = useState(0);
   const [answered, setAnswered] = useState(null); // null | { right, explanation }
   const [flashGreen, setFlashGreen] = useState(false);
   const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'not_found' | 'error'
@@ -196,44 +200,45 @@ export default function LivePlayPage({
     })();
   }, [isFinished, session, studentSession?.studentId, myCorrect, safeQuestions.length, topicTitle, onElevationAwarded]);
 
-  async function registerCorrectHit() {
-    const nextCount = myCorrect + 1;
-    setMyCorrect(nextCount);
-    setFlashGreen(true);
+  async function persistPlayerMetrics(nextAnswered, nextCorrect, nextScore) {
+    if (!player?.playerId) return;
     try {
-      playDing(true);
-    } catch {
-      // Ігноруємо помилки звуку у WebView
-    }
-    try {
-      navigator?.vibrate?.(40);
-    } catch {
-      // Ігноруємо
-    }
-    if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = window.setTimeout(() => setFlashGreen(false), 450);
+      const { error: upErr } = await supabase
+        .from('clio_live_players')
+        .update({
+          answered_count: nextAnswered,
+          correct_count: nextCorrect,
+          score: nextScore,
+          last_active_at: new Date().toISOString(),
+        })
+        .eq('id', player.playerId);
 
-    try {
-      if (player?.playerId) {
+      if (upErr) {
+        // Graceful fallback, якщо нові колонки ще не додано в Supabase
         await supabase
           .from('clio_live_players')
-          .update({ correct_count: nextCount })
+          .update({ correct_count: nextCorrect })
           .eq('id', player.playerId);
       }
+    } catch {
+      // Не ламаємо UI при короткому збої мережі
+    }
+  }
 
-      if (session?.mode === 'boss') {
-        const { data: fresh } = await supabase
+  async function applyBossDamage() {
+    if (session?.mode !== 'boss') return;
+    try {
+      const { data: fresh } = await supabase
+        .from('clio_live_sessions')
+        .select('boss_hp')
+        .eq('id', sessionId)
+        .maybeSingle();
+      if (fresh && Number(fresh.boss_hp) > 0) {
+        const nextHp = Math.max(0, Number(fresh.boss_hp) - 100);
+        await supabase
           .from('clio_live_sessions')
-          .select('boss_hp')
-          .eq('id', sessionId)
-          .maybeSingle();
-        if (fresh && Number(fresh.boss_hp) > 0) {
-          const nextHp = Math.max(0, Number(fresh.boss_hp) - 100);
-          await supabase
-            .from('clio_live_sessions')
-            .update({ boss_hp: nextHp })
-            .eq('id', sessionId);
-        }
+          .update({ boss_hp: nextHp })
+          .eq('id', sessionId);
       }
     } catch {
       // Не ламаємо UI при короткому збої мережі
@@ -242,9 +247,31 @@ export default function LivePlayPage({
 
   function handleAnswer(isRight, explanation) {
     if (answered) return;
-    setAnswered({ right: Boolean(isRight), explanation: explanation || '' });
-    if (isRight) {
-      registerCorrectHit();
+    const rightBool = Boolean(isRight);
+    const nextAnswered = myAnswered + 1;
+    const nextCorrect = rightBool ? myCorrect + 1 : myCorrect;
+    const nextScore = rightBool ? myScore + 100 : myScore;
+
+    setAnswered({ right: rightBool, explanation: explanation || '' });
+    setMyAnswered(nextAnswered);
+
+    if (rightBool) {
+      setMyCorrect(nextCorrect);
+      setMyScore(nextScore);
+      setFlashGreen(true);
+      try {
+        playDing(true);
+      } catch {
+        // Ігноруємо помилки звуку у WebView
+      }
+      try {
+        navigator?.vibrate?.(40);
+      } catch {
+        // Ігноруємо
+      }
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => setFlashGreen(false), 450);
+      applyBossDamage();
     } else {
       try {
         playSoftMiss(true);
@@ -252,6 +279,8 @@ export default function LivePlayPage({
         // Ігноруємо
       }
     }
+
+    persistPlayerMetrics(nextAnswered, nextCorrect, nextScore);
   }
 
   function goNext() {
@@ -359,6 +388,20 @@ export default function LivePlayPage({
           </span>
         </div>
       </header>
+
+      {(session?.status === 'playing' || isFinished) && (
+        <div className="bg-emerald-50/90 dark:bg-emerald-950/35 border-b border-emerald-200/80 dark:border-emerald-500/20">
+          <div className="max-w-xl mx-auto px-4 py-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+            <span className="inline-flex items-center gap-1.5">
+              <Activity size={13} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
+              <span>Твій внесок: {formatAnswersUk(myAnswered)}</span>
+            </span>
+            <span className="font-mono tabular-nums text-emerald-800 dark:text-emerald-300">
+              {myCorrect} вірно · {myScore} б.
+            </span>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 max-w-xl w-full mx-auto px-4 py-6 flex flex-col justify-center">
         {/* Очікування в лобі */}

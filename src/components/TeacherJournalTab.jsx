@@ -17,6 +17,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Table2,
   Target,
   Trash2,
   UserPlus,
@@ -32,10 +33,14 @@ import {
   getHonestyStatus,
   resolveGrade12,
 } from '../lib/grading';
-import { TEAM_META } from '../lib/liveGame';
+import { extractLiveQuestions, TEAM_META } from '../lib/liveGame';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import ProjectorQrModal from './ProjectorQrModal';
 import BulkImportStudentsModal from './BulkImportStudentsModal';
+import {
+  computeLivePlayerMetrics,
+  LiveResultsModal,
+} from './live/LiveActivityComponents';
 
 const GRADES = [5, 6, 7, 8, 9, 10, 11];
 const GRADE_STORAGE_KEY = 'clio_teacher_grade';
@@ -137,6 +142,8 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
   const [liveSessions, setLiveSessions] = useState([]);
   const [livePlayersBySession, setLivePlayersBySession] = useState({});
   const [packTitleByTopic, setPackTitleByTopic] = useState({});
+  const [packQuestionCountByTopic, setPackQuestionCountByTopic] = useState({});
+  const [activeLiveModalSession, setActiveLiveModalSession] = useState(null);
   const [attempts, setAttempts] = useState([]);
 
   const [loadingClasses, setLoadingClasses] = useState(true);
@@ -177,7 +184,7 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
             .select('id, teacher_id, name, grade, subject, join_code')
             .eq('teacher_id', teacherId)
             .order('grade', { ascending: true }),
-          supabase.from('clio_lesson_packs').select('topic_id, title'),
+          supabase.from('clio_lesson_packs').select('topic_id, title, pack_json'),
         ]);
         if (clsRes.error) throw clsRes.error;
         if (!active) return;
@@ -186,10 +193,16 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         setClasses(list);
 
         const pMap = {};
+        const qCountMap = {};
         (packRes.data || []).forEach((p) => {
           pMap[p.topic_id] = p.title;
+          if (p.pack_json) {
+            const qs = extractLiveQuestions(p.pack_json);
+            qCountMap[p.topic_id] = Array.isArray(qs) ? qs.length : 0;
+          }
         });
         setPackTitleByTopic(pMap);
+        setPackQuestionCountByTopic(qCountMap);
 
         const saved = loadSavedGrade();
         if (saved) {
@@ -343,14 +356,19 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
       }
 
       if (sessionList.length > 0) {
+        const sIds = sessionList.map((s) => s.id);
         extraPromises.push(
           supabase
             .from('clio_live_players')
-            .select('id, session_id, student_id, display_name, team, correct_count')
-            .in(
-              'session_id',
-              sessionList.map((s) => s.id)
-            )
+            .select('id, session_id, student_id, display_name, team, correct_count, answered_count, score, last_active_at')
+            .in('session_id', sIds)
+            .then(async (res) => {
+              if (!res.error) return res;
+              return supabase
+                .from('clio_live_players')
+                .select('id, session_id, student_id, display_name, team, correct_count')
+                .in('session_id', sIds);
+            })
         );
       } else {
         extraPromises.push(Promise.resolve({ data: [], error: null }));
@@ -1656,6 +1674,80 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         </>
       )}
 
+      {/* Останні живі ігри (збережена історія з індивідуальними результатами усіх учасників) */}
+      {liveSessions.length > 0 && (
+        <div className="clio-surface p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50">
+              <Gamepad2 size={17} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
+              <span>Останні живі ігри</span>
+            </div>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Сесій: {liveSessions.length}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {liveSessions.slice(0, 6).map((s) => {
+              const sPlayers = livePlayersBySession[s.id] || [];
+              const qCount = packQuestionCountByTopic[s.topic_id] || 0;
+              const activePlayers = sPlayers.filter((p) => {
+                const m = computeLivePlayerMetrics(p, { totalQuestions: qCount });
+                return m.answered > 0;
+              }).length;
+              const title = packTitleByTopic[s.topic_id] || s.topic_id || 'Жива гра';
+              const dateStr = s.created_at ? new Date(s.created_at).toLocaleDateString('uk-UA') : '';
+
+              return (
+                <div
+                  key={s.id}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
+                      {title}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {s.mode === 'boss' ? 'Бос теми' : 'Командна вежа'}
+                      {dateStr ? ` · ${dateStr}` : ''}
+                      {` · Активні: ${activePlayers}/${sPlayers.length}`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveLiveModalSession(s)}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+                  >
+                    <Table2 size={14} strokeWidth={1.75} />
+                    <span>Результати</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Модалка повної таблиці результатів обраної живої гри */}
+      <LiveResultsModal
+        open={Boolean(activeLiveModalSession)}
+        onClose={() => setActiveLiveModalSession(null)}
+        title={
+          activeLiveModalSession
+            ? packTitleByTopic[activeLiveModalSession.topic_id] ||
+              activeLiveModalSession.topic_id ||
+              'Жива гра'
+            : 'Жива гра'
+        }
+        mode={activeLiveModalSession?.mode || 'boss'}
+        createdAt={activeLiveModalSession?.created_at || null}
+        players={activeLiveModalSession ? livePlayersBySession[activeLiveModalSession.id] || [] : []}
+        totalQuestions={
+          activeLiveModalSession ? packQuestionCountByTopic[activeLiveModalSession.topic_id] || 0 : 0
+        }
+        theme="light"
+      />
+
       {/* Модалка деталей оцінки + бейдж підтримки */}
       {activeCell && (
         <div
@@ -1759,30 +1851,73 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
                 </>
               )}
 
-              {activeCell.work.kind === 'game' && activeCell.cell && (
-                <>
-                  <div className="inline-flex items-center gap-1.5">
-                    <Gamepad2 size={14} strokeWidth={1.75} className="text-violet-600 dark:text-violet-400" />
-                    <span>
-                      Режим: {activeCell.work.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'}
-                    </span>
-                  </div>
-                  <div>
-                    <strong className="text-slate-500 dark:text-slate-400">Правильних відповідей:</strong>{' '}
-                    <span className="font-mono font-bold">{activeCell.cell.correctCount}</span>
-                  </div>
-                  <div>
-                    <strong className="text-slate-500 dark:text-slate-400">Команда:</strong>{' '}
-                    {TEAM_META[activeCell.cell.team]?.label || 'Спільна команда'}
-                  </div>
-                  {activeCell.work.createdAt && (
-                    <div>
-                      <strong className="text-slate-500 dark:text-slate-400">Дата:</strong>{' '}
-                      {new Date(activeCell.work.createdAt).toLocaleString('uk-UA')}
+              {activeCell.work.kind === 'game' && activeCell.cell && (() => {
+                const gm = computeLivePlayerMetrics(activeCell.cell.player, {
+                  totalQuestions:
+                    packQuestionCountByTopic[
+                      liveSessions.find((x) => x.id === activeCell.work.sessionId)?.topic_id
+                    ] || 0,
+                });
+                const liveSessionObj = liveSessions.find((x) => x.id === activeCell.work.sessionId);
+                return (
+                  <>
+                    <div className="inline-flex items-center gap-1.5">
+                      <Gamepad2 size={14} strokeWidth={1.75} className="text-violet-600 dark:text-violet-400" />
+                      <span>
+                        Режим: {activeCell.work.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'}
+                      </span>
                     </div>
-                  )}
-                </>
-              )}
+                    <div>
+                      <strong className="text-slate-500 dark:text-slate-400">Відповідей:</strong>{' '}
+                      <span className="font-mono font-bold">
+                        {gm.totalQuestions > 0 ? `${gm.answered} / ${gm.totalQuestions}` : gm.answered}
+                      </span>
+                    </div>
+                    <div>
+                      <strong className="text-slate-500 dark:text-slate-400">Правильних / Точність:</strong>{' '}
+                      <span className="font-mono font-bold">
+                        {gm.correct} ({gm.accuracy}%)
+                      </span>
+                    </div>
+                    <div>
+                      <strong className="text-slate-500 dark:text-slate-400">Бали:</strong>{' '}
+                      <span className="font-mono font-bold">{gm.score}</span>
+                      {gm.grade12 !== null && (
+                        <span className="ml-1.5 text-slate-500 dark:text-slate-400">
+                          (орієнтовно {gm.grade12}/12)
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <strong className="text-slate-500 dark:text-slate-400">Статус:</strong>{' '}
+                      <span className="font-semibold">{gm.finalStatus.label}</span>
+                    </div>
+                    <div>
+                      <strong className="text-slate-500 dark:text-slate-400">Команда:</strong>{' '}
+                      {TEAM_META[activeCell.cell.team]?.label || 'Спільна команда'}
+                    </div>
+                    {activeCell.work.createdAt && (
+                      <div>
+                        <strong className="text-slate-500 dark:text-slate-400">Дата:</strong>{' '}
+                        {new Date(activeCell.work.createdAt).toLocaleString('uk-UA')}
+                      </div>
+                    )}
+                    {liveSessionObj && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveCell(null);
+                          setActiveLiveModalSession(liveSessionObj);
+                        }}
+                        className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+                      >
+                        <Table2 size={14} strokeWidth={1.75} />
+                        <span>Вся таблиця гри</span>
+                      </button>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             {/* Блок «Чесність проходження» (Антисписування 2.1) */}
