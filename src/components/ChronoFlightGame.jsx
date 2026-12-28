@@ -96,6 +96,61 @@ function drawVehicle(ctx, x, y, tilt, worldId, accent, boosted) {
 function drawPortalGate(ctx, g, world, isProjector) {
   ctx.save();
   ctx.globalAlpha = g.resolved ? 0.22 : 1;
+
+  // Автопідбір шрифту (15/17px -> 11.5px) і адаптивна висота БЕЗ обрізання трикрапкою
+  const maxTextW = Math.max(88, g.w - 30);
+  const minFontSize = 11.5;
+  let fontSize = isProjector ? 17 : 15;
+  const wrapWords = (text, sz) => {
+    ctx.font = `800 ${sz}px Inter, sans-serif`;
+    const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const out = [];
+    let current = '';
+    for (const rawWord of words) {
+      if (ctx.measureText(rawWord).width > maxTextW) {
+        if (current) {
+          out.push(current);
+          current = '';
+        }
+        let chunk = '';
+        for (const ch of rawWord) {
+          const test = chunk + ch;
+          if (ctx.measureText(test).width > maxTextW && chunk) {
+            out.push(chunk);
+            chunk = ch;
+          } else {
+            chunk = test;
+          }
+        }
+        current = chunk;
+      } else {
+        const test = current ? `${current} ${rawWord}` : rawWord;
+        if (ctx.measureText(test).width > maxTextW && current) {
+          out.push(current);
+          current = rawWord;
+        } else {
+          current = test;
+        }
+      }
+    }
+    if (current) out.push(current);
+    return out.length > 0 ? out : [''];
+  };
+
+  let lines = wrapWords(g.label, fontSize);
+  while (lines.length > 2 && fontSize > minFontSize) {
+    fontSize = Math.max(minFontSize, fontSize - 1);
+    lines = wrapWords(g.label, fontSize);
+    if (fontSize === minFontSize) break;
+  }
+
+  const lineH = Math.round(fontSize + 4);
+  const paddingY = 12;
+  const baseH = g.baseH || g.h;
+  g.baseH = baseH;
+  const tileHeight = Math.max(baseH, lines.length * lineH + paddingY * 2);
+  g.h = tileHeight;
+
   ctx.fillStyle = 'rgba(7, 17, 30, 0.90)';
   ctx.strokeStyle = world.gateBorder;
   ctx.lineWidth = 2.5;
@@ -109,28 +164,12 @@ function drawPortalGate(ctx, g, world, isProjector) {
   ctx.fillStyle = world.accent;
   ctx.fillRect(g.x - g.w / 2 + 7, g.y - g.h / 2 + 12, 4.5, g.h - 24);
 
-  // Чіткий 1- або 2-рядковий текст БЕЗ обрізання "..."
+  // Чіткий багаторядковий текст БЕЗ обрізання
   ctx.shadowBlur = 0;
   ctx.fillStyle = '#F8FAFC';
-  const fontSize = isProjector ? 17 : 14;
   ctx.font = `800 ${fontSize}px Inter, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const maxTextW = g.w - 30;
-  const words = g.label.split(' ');
-  const lines = [];
-  let line = '';
-  for (const word of words) {
-    const test = line ? `${line} ${word}` : word;
-    if (ctx.measureText(test).width > maxTextW && line) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = test;
-    }
-  }
-  if (line) lines.push(line);
-  const lineH = fontSize + 4;
   const startY = g.y - ((lines.length - 1) * lineH) / 2;
   lines.forEach((ln, idx) => ctx.fillText(ln, g.x + 5, startY + idx * lineH));
   ctx.restore();
@@ -1068,8 +1107,9 @@ export default function ChronoFlightGame({
 
     return (
       <div
-        className="fixed inset-0 z-[100] overflow-y-auto text-slate-50 flex flex-col"
+        className="fixed inset-0 z-[100] h-[100dvh] w-full overflow-y-auto bg-[#162447] text-slate-50 flex flex-col"
         style={{
+          paddingTop: 'env(safe-area-inset-top)',
           background: `linear-gradient(180deg, ${activeWorld.skyTop} 0%, ${activeWorld.skyMid} 55%, ${activeWorld.skyBot} 100%)`,
         }}
       >
@@ -1256,7 +1296,7 @@ export default function ChronoFlightGame({
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 z-[100] overflow-hidden select-none touch-none bg-[#061529]"
+      className="fixed inset-0 z-[100] h-[100dvh] w-full overflow-hidden select-none touch-none bg-[#162447]"
       onPointerDown={(e) => {
         audioRef.current?.unlock();
         handlePointerMove(e.clientY);
@@ -1271,7 +1311,10 @@ export default function ChronoFlightGame({
       <canvas ref={canvasRef} className="w-full h-full block" />
 
       {/* Верхній HUD: рахунок, щити, питання, смужка «Читай завдання...» */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 p-3 sm:p-4 space-y-2">
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 p-3 sm:p-4 space-y-2"
+        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#07111E]/85 border border-white/15 text-white text-xs sm:text-sm font-mono font-bold tabular-nums">
@@ -1325,8 +1368,8 @@ export default function ChronoFlightGame({
         </div>
 
         {/* Плашка завдання + смужка фази читання (Read Lead-In) */}
-        <div className="mx-auto max-w-4xl rounded-2xl bg-[#07111E]/90 backdrop-blur-md border border-white/15 px-4 py-2.5 shadow-xl">
-          <div className="text-center font-display text-sm sm:text-lg font-extrabold text-white leading-snug">
+        <div className="mx-auto max-w-4xl rounded-2xl bg-[#162447]/92 backdrop-blur-md border border-white/15 px-4 py-2.5 shadow-xl max-h-[22vh] overflow-y-auto pointer-events-auto">
+          <div className="text-center font-display text-sm sm:text-base font-extrabold text-white leading-snug whitespace-normal break-words">
             {hud.prompt}
           </div>
 

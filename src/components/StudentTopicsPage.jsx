@@ -407,39 +407,39 @@ export default function StudentTopicsPage({
                 {stormPacks.map((entry) => (
                   <div
                     key={entry.topicId}
-                    className="clio-surface p-4 flex flex-wrap items-center justify-between gap-3"
+                    className="clio-surface p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                    <div className="w-full min-w-0 space-y-1 sm:flex-1">
+                      <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug break-words">
                         {entry.title}
                       </div>
                       <span className="inline-block text-xs font-medium text-slate-600 dark:text-slate-300">
                         {entry.kindLabel} · {entry.stormWaveCount} завдань
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="grid grid-cols-3 gap-2 w-full sm:flex sm:w-auto sm:shrink-0">
                       <button
                         type="button"
                         onClick={() => setActiveFlightPack(entry.pack)}
-                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white text-xs sm:text-sm font-semibold transition"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white text-xs sm:text-sm font-semibold transition"
                       >
-                        <Plane size={14} strokeWidth={1.75} />
+                        <Plane size={14} strokeWidth={1.75} className="shrink-0" />
                         <span>Політ</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setActiveDuelPack(entry.pack)}
-                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-400 text-white text-xs sm:text-sm font-semibold transition"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-400 text-white text-xs sm:text-sm font-semibold transition"
                       >
-                        <Swords size={14} strokeWidth={1.75} />
+                        <Swords size={14} strokeWidth={1.75} className="shrink-0" />
                         <span>Дуель</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setActiveStormPack(entry.pack)}
-                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white text-xs sm:text-sm font-semibold transition"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white text-xs sm:text-sm font-semibold transition"
                       >
-                        <Zap size={14} strokeWidth={1.75} />
+                        <Zap size={14} strokeWidth={1.75} className="shrink-0" />
                         <span>Шторм</span>
                       </button>
                     </div>

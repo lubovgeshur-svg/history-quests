@@ -100,45 +100,67 @@ function createStormAudio() {
   };
 }
 
-/** Розбиває текст капсули максимум на 2 рядки з гарантією вміщення в maxWidth */
-function wrapCapsuleText(ctx, text, maxWidth) {
-  const clean = String(text || '').trim();
-  if (!clean) return [''];
-  if (ctx.measureText(clean).width <= maxWidth) return [clean];
-
-  const words = clean.split(' ');
-  const line1Words = [];
-  let i = 0;
-  while (i < words.length) {
-    const candidate = [...line1Words, words[i]].join(' ');
-    if (ctx.measureText(candidate).width <= maxWidth || line1Words.length === 0) {
-      line1Words.push(words[i]);
-      i += 1;
+/** Розбиває слово або рядок без додавання трикрапки */
+function splitLongWordNoEllipsis(ctx, word, maxWidth) {
+  if (ctx.measureText(word).width <= maxWidth) return [word];
+  const parts = [];
+  let chunk = '';
+  for (const ch of word) {
+    const test = chunk + ch;
+    if (ctx.measureText(test).width > maxWidth && chunk) {
+      parts.push(chunk);
+      chunk = ch;
     } else {
-      break;
+      chunk = test;
     }
   }
+  if (chunk) parts.push(chunk);
+  return parts;
+}
 
-  let line1 = line1Words.join(' ');
-  let line2 = words.slice(i).join(' ');
+/** Переносить текст по словах без обрізання трикрапкою */
+function wrapWordsRaw(ctx, text, maxWidth) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [''];
+  const tokens = clean.split(' ');
+  const lines = [];
+  let current = '';
 
-  if (!line2) {
-    // Надто довге єдине слово — ділимо приблизно навпіл
-    const mid = Math.ceil(line1.length / 2);
-    line2 = line1.slice(mid);
-    line1 = line1.slice(0, mid);
+  for (const rawWord of tokens) {
+    const subWords = splitLongWordNoEllipsis(ctx, rawWord, maxWidth);
+    for (const part of subWords) {
+      const test = current ? `${current} ${part}` : part;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = part;
+      } else {
+        current = test;
+      }
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+/**
+ * Автопідбір розміру шрифту (кроком 1px до мінімуму 11.5px) і перенесення до 3–4 рядків
+ * БЕЗ жодного обрізання трикрапкою.
+ */
+function fitWrappedTileText(ctx, text, maxWidth, baseFontSize = 15, minFontSize = 11.5) {
+  let fontSize = baseFontSize;
+  let lines = [];
+
+  ctx.font = `700 ${fontSize}px Inter, Montserrat, system-ui, sans-serif`;
+  lines = wrapWordsRaw(ctx, text, maxWidth);
+
+  while (lines.length > 2 && fontSize > minFontSize) {
+    fontSize = Math.max(minFontSize, fontSize - 1);
+    ctx.font = `700 ${fontSize}px Inter, Montserrat, system-ui, sans-serif`;
+    lines = wrapWordsRaw(ctx, text, maxWidth);
+    if (fontSize === minFontSize) break;
   }
 
-  const clampLine = (ln) => {
-    if (ctx.measureText(ln).width <= maxWidth) return ln;
-    let out = ln;
-    while (out.length > 3 && ctx.measureText(`${out}…`).width > maxWidth) {
-      out = out.slice(0, -1);
-    }
-    return `${out}…`;
-  };
-
-  return [clampLine(line1), clampLine(line2)];
+  return { fontSize, lines, lineHeight: Math.round(fontSize + 4) };
 }
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
@@ -345,19 +367,19 @@ export default function ChronoStormGame({
       const capH = isNarrow ? 62 : 70;
 
       if (isNarrow && count >= 3) {
-        // 2 широкі шахові доріжки на смартфоні (< 560px) — жодного обрізання навіть на 360px
+        // 2 широкі шахові доріжки на смартфоні (< 560px) — достатня ширина навіть на 360px
         const col = i % 2;
         const row = Math.floor(i / 2);
-        capW = Math.max(132, Math.floor((w - sidePad * 2 - gap) / 2));
+        capW = Math.max(148, Math.floor((w - sidePad * 2 - gap) / 2));
         cx = sidePad + col * (capW + gap) + capW / 2;
-        cy = startYBase - row * (capH + 34) - (col === 1 ? 18 : 0);
+        cy = startYBase - row * (capH + 54) - (col === 1 ? 22 : 0);
       } else {
         const usableW = w - sidePad * 2 - gap * (count - 1);
-        capW = Math.max(140, Math.min(270, Math.floor(usableW / count)));
+        capW = Math.max(148, Math.min(280, Math.floor(usableW / count)));
         const totalRowW = capW * count + gap * (count - 1);
         const leftEdge = (w - totalRowW) / 2;
         cx = leftEdge + i * (capW + gap) + capW / 2;
-        cy = startYBase - (i % 2) * 28 - Math.random() * 14;
+        cy = startYBase - (i % 2) * 32 - Math.random() * 14;
       }
 
       return {
@@ -368,6 +390,7 @@ export default function ChronoStormGame({
         y: cy,
         w: capW,
         h: capH,
+        baseH: capH,
         vy: speed + (i % 2) * 2.5,
         alive: true,
         hitFlash: 0,
@@ -884,14 +907,29 @@ export default function ChronoStormGame({
         }
       }
 
-      // Капсули з текстом у 2 рядки без обрізання
-      const fontSize = w < 560 ? 15 : 18;
-      ctx.font = `700 ${fontSize}px Inter, Montserrat, system-ui, sans-serif`;
+      // Капсули з автопідбором шрифту (15px -> 11.5px) і адаптивною висотою без трикрапки
+      const baseFontSize = w < 560 ? 15 : 17;
+      const paddingX = w < 420 ? 10 : 12;
+      const paddingY = 10;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
       g.capsules.forEach((cap) => {
         if (!cap.alive) return;
+        const fitted = fitWrappedTileText(
+          ctx,
+          cap.text,
+          Math.max(96, cap.w - paddingX * 2),
+          baseFontSize,
+          11.5
+        );
+        const baseHeight = cap.baseH || 62;
+        const tileHeight = Math.max(
+          baseHeight,
+          fitted.lines.length * fitted.lineHeight + paddingY * 2
+        );
+        cap.h = tileHeight;
+
         const x = cap.x - cap.w / 2;
         const y = cap.y - cap.h / 2;
 
@@ -907,15 +945,12 @@ export default function ChronoStormGame({
         drawRoundedRect(ctx, x + 6, y + 4, cap.w - 12, 8, 4);
         ctx.fill();
 
-        const lines = wrapCapsuleText(ctx, cap.text, cap.w - 18);
+        ctx.font = `700 ${fitted.fontSize}px Inter, Montserrat, system-ui, sans-serif`;
         ctx.fillStyle = '#F8FAFC';
-        if (lines.length === 1) {
-          ctx.fillText(lines[0], cap.x, cap.y + 1);
-        } else {
-          const lh = fontSize + 3;
-          ctx.fillText(lines[0], cap.x, cap.y - lh * 0.45);
-          ctx.fillText(lines[1], cap.x, cap.y + lh * 0.52);
-        }
+        const startY = cap.y - ((fitted.lines.length - 1) * fitted.lineHeight) / 2;
+        fitted.lines.forEach((ln, lineIdx) => {
+          ctx.fillText(ln, cap.x, startY + lineIdx * fitted.lineHeight);
+        });
       });
 
       // Ударні хвилі
@@ -1084,7 +1119,8 @@ export default function ChronoStormGame({
   if (phase === 'lobby') {
     return (
       <div
-        className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-[#050B09] text-slate-50 flex flex-col font-sans"
+        className="fixed inset-0 z-[100] h-[100dvh] w-full overflow-hidden bg-[#112A24] text-slate-50 flex flex-col font-sans"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
         role="dialog"
         aria-modal="true"
         aria-label="Хроно-Шторм"
@@ -1302,7 +1338,7 @@ export default function ChronoStormGame({
 
   return (
     <div
-      className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-[#050B09] text-slate-50 select-none font-sans"
+      className="fixed inset-0 z-[100] h-[100dvh] w-full overflow-hidden bg-[#112A24] text-slate-50 select-none font-sans"
       role="dialog"
       aria-modal="true"
       aria-label="Хроно-Шторм — Ігрова арена"
@@ -1320,7 +1356,10 @@ export default function ChronoStormGame({
       />
 
       {/* Компактний верхній HUD */}
-      <div className="pointer-events-none fixed top-0 inset-x-0 z-10 p-2.5 sm:p-4 space-y-2">
+      <div
+        className="pointer-events-none fixed top-0 inset-x-0 z-10 p-2.5 sm:p-4 space-y-2"
+        style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="pointer-events-auto flex items-center gap-2">
             <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-black/55 backdrop-blur-md border border-white/10">
@@ -1382,9 +1421,9 @@ export default function ChronoStormGame({
           </div>
         </div>
 
-        {/* Текст питання хвилі */}
-        <div className="max-w-3xl mx-auto px-3.5 py-2 rounded-2xl bg-[#07110D]/82 backdrop-blur-md border border-white/15 text-center">
-          <div className="font-display text-xs sm:text-base font-extrabold text-white leading-snug line-clamp-2">
+        {/* Текст питання хвилі — повністю без обрізання */}
+        <div className="max-w-3xl mx-auto px-3.5 py-2.5 rounded-2xl bg-[#112A24]/92 backdrop-blur-md border border-white/15 text-center max-h-[22vh] overflow-y-auto pointer-events-auto">
+          <div className="font-display text-sm sm:text-base font-extrabold text-white leading-snug whitespace-normal break-words">
             {hud.prompt}
           </div>
         </div>

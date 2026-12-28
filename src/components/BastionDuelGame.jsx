@@ -1237,7 +1237,8 @@ export default function BastionDuelGame({
   if (phase === 'lobby') {
     return (
       <div
-        className="fixed inset-0 z-[100] bg-[#111827] overflow-hidden h-[100dvh] w-screen text-[#F1F5F9] flex flex-col font-sans"
+        className="fixed inset-0 z-[100] bg-[#162447] overflow-hidden h-[100dvh] w-full text-[#F1F5F9] flex flex-col font-sans"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
         role="dialog"
         aria-modal="true"
         aria-label="Дуель Бастіонів"
@@ -1584,7 +1585,7 @@ export default function BastionDuelGame({
   if (isMobileViewport) {
     return (
       <div
-        className="fixed inset-0 z-[100] bg-[#111827] h-[100dvh] w-screen overflow-hidden flex flex-col text-[#F1F5F9] select-none font-sans"
+        className="fixed inset-0 z-[100] bg-[#162447] h-[100dvh] w-full overflow-hidden flex flex-col text-[#F1F5F9] select-none font-sans"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
         role="dialog"
         aria-modal="true"
@@ -1717,7 +1718,7 @@ export default function BastionDuelGame({
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-[#111827] overflow-hidden h-[100dvh] w-screen text-[#F1F5F9] select-none font-sans"
+      className="fixed inset-0 z-[100] bg-[#162447] overflow-hidden h-[100dvh] w-full text-[#F1F5F9] select-none font-sans"
       role="dialog"
       aria-modal="true"
       aria-label="Дуель Бастіонів — Арена"

@@ -82,14 +82,8 @@ function uniqueShortStrings(list, maxLen) {
   return out;
 }
 
-function formatPromptText(raw, maxLen = 175) {
-  const clean = cleanText(raw);
-  if (clean.length <= maxLen) return clean;
-  const cut = clean.slice(0, maxLen);
-  const lastDot = cut.lastIndexOf('.');
-  if (lastDot >= 60) return cut.slice(0, lastDot + 1).trim();
-  const lastSpace = cut.lastIndexOf(' ');
-  return (lastSpace >= 60 ? cut.slice(0, lastSpace) : cut).trim();
+function formatPromptText(raw) {
+  return cleanText(raw);
 }
 
 /**

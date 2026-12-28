@@ -66,23 +66,16 @@ function shuffle(list) {
   return arr;
 }
 
-/** Скорочує підпис капсули до 36 символів без розриву слова по можливості */
-export function clampCapsuleLabel(raw, maxLen = 36) {
-  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxLen) return clean;
-  const slice = clean.slice(0, maxLen - 1);
-  const lastSpace = slice.lastIndexOf(' ');
-  if (lastSpace >= Math.floor(maxLen * 0.55)) {
-    return `${slice.slice(0, lastSpace).trim()}…`;
-  }
-  return `${slice.trim()}…`;
+/** Нормалізує підпис капсули БЕЗ обрізання трикрапкою */
+export function clampCapsuleLabel(raw) {
+  return String(raw || '').replace(/\s+/g, ' ').trim();
 }
 
 function uniqueLabels(list) {
   const seen = new Set();
   const out = [];
   list.forEach((raw) => {
-    const clean = clampCapsuleLabel(raw, 36);
+    const clean = clampCapsuleLabel(raw);
     if (!clean) return;
     const key = clean.toLowerCase();
     if (seen.has(key)) return;
@@ -92,12 +85,8 @@ function uniqueLabels(list) {
   return out;
 }
 
-function truncatePrompt(raw, maxLen = 135) {
-  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxLen) return clean;
-  const slice = clean.slice(0, maxLen - 1);
-  const sp = slice.lastIndexOf(' ');
-  return `${(sp > 50 ? slice.slice(0, sp) : slice).trim()}…`;
+function truncatePrompt(raw) {
+  return String(raw || '').replace(/\s+/g, ' ').trim();
 }
 
 /**
