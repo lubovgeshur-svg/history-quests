@@ -259,11 +259,30 @@
   animation: clioSplashTextIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
 }
 
+/* ===== ОЛІМПІЙСЬКИЙ ФІНАЛ (60fps) ===== */
+@keyframes olympicRise {
+  0% { opacity: 0; transform: translateY(42px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.olympic-rise {
+  animation: olympicRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes olympicCardIn {
+  0% { opacity: 0; transform: translateY(20px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.olympic-card-in {
+  animation: olympicCardIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .clio-splash-logo,
   .clio-splash-halo,
   .clio-splash-needle,
-  .clio-splash-text {
+  .clio-splash-text,
+  .olympic-rise,
+  .olympic-card-in {
     animation: none !important;
     transform: none !important;
     opacity: 1 !important;

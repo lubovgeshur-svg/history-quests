@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { BookOpen, ClipboardList, Disc3, Map, Monitor } from 'lucide-react';
+import { BookOpen, ClipboardList, Disc3, Map, Monitor, Trophy } from 'lucide-react';
 import TeacherJournalTab from './TeacherJournalTab';
 import TeacherActivitiesTab from './TeacherActivitiesTab';
 import TeacherWorldProjectorTab from './world/TeacherWorldProjectorTab';
 import ClassWheelOfChoice from './projector/ClassWheelOfChoice';
+import OlympicCeremony from './OlympicCeremony';
+import { OLYMPIC_DEMO_DATA } from '../utils/olympicDemoData';
 
 const TEACHER_TABS = [
   { key: 'journal', label: 'Журнал', Icon: ClipboardList },
@@ -25,6 +27,7 @@ export default function TeacherDashboard({
 }) {
   const [tab, setTab] = useState('journal'); // 'journal' | 'activities' | 'projector'
   const [projectorTool, setProjectorTool] = useState('map'); // 'map' | 'wheel'
+  const [olympicDemoOpen, setOlympicDemoOpen] = useState(false);
 
   return (
     <div className="space-y-5 pb-20 md:pb-4">
@@ -74,33 +77,51 @@ export default function TeacherDashboard({
         />
       ) : (
         <div className="space-y-4">
-          {/* Перемикач інструментів проєктора: 3D-карта | Колесо вибору */}
-          <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
+          {/* Перемикач інструментів проєктора: 3D-карта | Колесо вибору + Демо Олімпійського Фіналу */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
+              <button
+                type="button"
+                onClick={() => setProjectorTool('map')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                  projectorTool === 'map'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+                }`}
+              >
+                <Map size={15} strokeWidth={1.75} />
+                <span>3D-карта</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setProjectorTool('wheel')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                  projectorTool === 'wheel'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+                }`}
+              >
+                <Disc3 size={15} strokeWidth={1.75} />
+                <span>Колесо вибору</span>
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setProjectorTool('map')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
-                projectorTool === 'map'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
-              }`}
+              onClick={() => setOlympicDemoOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-semibold transition"
             >
-              <Map size={15} strokeWidth={1.75} />
-              <span>3D-карта</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setProjectorTool('wheel')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
-                projectorTool === 'wheel'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
-              }`}
-            >
-              <Disc3 size={15} strokeWidth={1.75} />
-              <span>Колесо вибору</span>
+              <Trophy size={15} strokeWidth={1.75} />
+              <span>Демо Олімпійського Фіналу</span>
             </button>
           </div>
+
+          {olympicDemoOpen && (
+            <OlympicCeremony
+              {...OLYMPIC_DEMO_DATA}
+              onClose={() => setOlympicDemoOpen(false)}
+            />
+          )}
 
           {projectorTool === 'wheel' ? (
             <ClassWheelOfChoice teacherId={teacherId} />
