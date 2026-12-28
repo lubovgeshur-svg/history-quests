@@ -115,33 +115,35 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
           : 'bg-stone-950 text-stone-100';
 
   return (
-    <div className={`fixed inset-0 z-50 flex flex-col justify-between p-4 sm:p-8 select-none ${bgCls}`}>
+    <div className={`fixed inset-0 z-50 h-dvh w-screen overflow-hidden flex flex-col select-none ${bgCls}`}>
       <SnowOverlay active={skin === 'winter'} />
 
-      {/* Верхня смуга */}
-      <div className="flex flex-wrap items-center justify-between gap-3 relative z-20">
-        <div className="flex items-center gap-3 min-w-0">
-          <ClioMascot type={stMeta.mascot} mood={revealed ? 'happy' : 'idle'} size={58} compact />
-          <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-400">
-              {stMeta.icon} {stMeta.name} • Проєктор 16:9 • {pack.meta?.grade ? `${pack.meta.grade} клас` : ''} {pack.meta?.paragraph || ''}
-            </div>
-            <h1 className="font-editorial text-xl sm:text-3xl font-bold text-white truncate">
-              {pack.meta?.title}
-            </h1>
-          </div>
+      {/* Верхня шапка — строго 1 компактний рядок (56px) */}
+      <header className="shrink-0 h-14 px-4 py-2 flex items-center justify-between gap-4 border-b border-white/15 relative z-20">
+        <div className="min-w-0 flex-1 flex items-center gap-2.5">
+          <ClioMascot type={stMeta.mascot} mood={revealed ? 'happy' : 'idle'} size={36} compact />
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-bold whitespace-nowrap">
+            {pack.meta?.grade ? `${pack.meta.grade} клас` : stMeta.name}
+            {pack.meta?.paragraph ? ` • ${pack.meta.paragraph}` : ''}
+          </span>
+          <h1
+            title={pack.meta?.title}
+            className="font-editorial text-base lg:text-lg font-bold text-white truncate min-w-0"
+          >
+            {pack.meta?.title}
+          </h1>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="shrink-0 flex items-center gap-2">
           {onChangeSkin && (
-            <div className="hidden md:flex items-center gap-1 bg-white/10 p-1 rounded-xl">
+            <div className="hidden md:flex items-center gap-1 bg-white/10 p-0.5 rounded-xl">
               {SKINS.map((s) => (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => onChangeSkin(s.id)}
                   title={s.label}
-                  className={`px-2 py-1 rounded-lg text-sm transition ${
+                  className={`px-2 py-1 rounded-lg text-xs transition ${
                     skin === s.id ? 'bg-amber-400 text-stone-950 font-bold' : 'hover:bg-white/10'
                   }`}
                 >
@@ -150,37 +152,29 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
               ))}
             </div>
           )}
-          {speakText && <SpeakButton text={speakText} size="lg" />}
+          {speakText && <SpeakButton text={speakText} size="md" />}
           <button
             type="button"
             onClick={onExit}
-            className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-bold transition"
+            className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold whitespace-nowrap transition"
           >
             Вийти (Esc)
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Центральна висококонтрастна сцена 16:9 */}
-      <div className="flex-1 flex items-center justify-center my-4 overflow-y-auto relative z-20">
+      {/* Центральна сцена 16:9 (Zero-Clipping: my-auto на картці замість justify-center на скролі) */}
+      <main className="flex-1 min-h-0 w-full overflow-y-auto px-4 sm:px-6 py-3 flex flex-col items-center relative z-20">
         {!cur ? (
-          <div className="text-2xl opacity-60">У цій станції немає слайдів</div>
+          <div className="my-auto text-2xl opacity-60">У цій станції немає слайдів</div>
         ) : (
           <div
             onClick={toggleReveal}
-            className="w-full max-w-5xl bg-[#fffdf9] text-stone-900 rounded-3xl p-8 sm:p-12 shadow-2xl border-2 border-amber-400/60 cursor-pointer space-y-6 relative overflow-hidden"
+            className="my-auto w-full max-w-5xl shrink-0 bg-[#fffdf9] text-stone-900 rounded-3xl p-5 lg:p-7 shadow-2xl border-2 border-amber-400/60 cursor-pointer space-y-4 relative"
           >
-            {/* Штамп на проєкторі для викритого фейку */}
-            {cur.kind === 'fact' && revealed && cur.isFake && (
-              <div className="pointer-events-none absolute top-6 right-6 animate-stamp">
-                <div className="px-4 py-2 rounded-xl border-4 border-rose-600 bg-rose-50 text-rose-700 font-extrabold text-base sm:text-lg tracking-wider uppercase shadow-md">
-                  🛡️ ФЕЙК ЗНЕШКОДЖЕНО!
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between text-sm font-bold text-teal-800">
-              <span>
+            {/* Верхній рядок картки: режим, inline-штамп фейку, лічильник */}
+            <div className="shrink-0 mb-3 flex items-center justify-between gap-3">
+              <span className="text-xs sm:text-sm font-bold text-teal-800 truncate min-w-0">
                 {cur.kind === 'odd' && '✨ Іскра Мозку • Знайди зайве'}
                 {cur.kind === 'clues' && '✨ Іскра Мозку • Вгадай за 3 підказками'}
                 {cur.kind === 'card' && `🦉 Скарбниця Пам’яті • ${cur.category || 'Термін'}`}
@@ -188,20 +182,30 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
                 {cur.kind === 'fact' && '🔍 Детектор Правди • Правда чи Фейк?'}
                 {cur.kind === 'quiz' && `🔍 Детектор Правди • Мінітест ${cur.gr ? `(${cur.gr})` : ''}`}
               </span>
-              <span className="text-stone-500">{safeIdx + 1} / {slides.length}</span>
+
+              <div className="shrink-0 flex items-center gap-2.5">
+                {cur.kind === 'fact' && revealed && cur.isFake && (
+                  <span className="pointer-events-none px-2.5 py-1 rounded-lg border-2 border-rose-600 bg-rose-50 text-rose-700 font-extrabold text-[11px] sm:text-xs tracking-wide uppercase whitespace-nowrap shadow-sm">
+                    ФЕЙК ЗНЕШКОДЖЕНО
+                  </span>
+                )}
+                <span className="text-xs sm:text-sm font-mono font-semibold text-stone-500 whitespace-nowrap">
+                  {safeIdx + 1} / {slides.length}
+                </span>
+              </div>
             </div>
 
             {cur.image_url && (
-              <MediaImage src={cur.image_url} alt="Ілюстрація уроку" maxHeight="max-h-64" />
+              <MediaImage src={cur.image_url} alt="Ілюстрація уроку" maxHeight="max-h-52" />
             )}
 
             {cur.kind === 'odd' && (
-              <div className="space-y-6">
-                <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-3">
+                <div className="grid sm:grid-cols-2 gap-3">
                   {(cur.items || []).map((item, i) => (
                     <div
                       key={i}
-                      className={`p-6 rounded-2xl border-2 text-2xl sm:text-3xl font-bold transition ${
+                      className={`px-4 py-3.5 rounded-2xl border-2 text-[clamp(1.05rem,1.6vw,1.5rem)] leading-snug font-bold transition ${
                         revealed && i === cur.oddIndex
                           ? 'bg-emerald-100 border-emerald-600 text-emerald-950'
                           : 'bg-white border-stone-300 text-stone-900'
@@ -212,7 +216,7 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
                   ))}
                 </div>
                 {revealed && (
-                  <div className="p-5 rounded-2xl bg-amber-50 border border-amber-300 text-xl sm:text-2xl text-amber-950">
+                  <div className="px-4 py-3 rounded-2xl bg-amber-50 border border-amber-300 text-[clamp(1rem,1.4vw,1.3rem)] leading-snug text-amber-950">
                     ✓ {cur.explanation}
                   </div>
                 )}
@@ -220,15 +224,18 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
             )}
 
             {cur.kind === 'clues' && (
-              <div className="space-y-4">
+              <div className="space-y-2.5">
                 {(cur.clues || []).slice(0, clueStep).map((clue, i) => (
-                  <div key={i} className="p-5 rounded-2xl bg-[#faf6ef] border border-stone-300 text-2xl sm:text-3xl font-semibold text-stone-900">
-                    <span className="text-teal-800 font-extrabold mr-3">{i + 1}.</span>
+                  <div
+                    key={i}
+                    className="px-4 py-2.5 rounded-2xl bg-[#faf6ef] border border-stone-300 text-[clamp(1rem,1.45vw,1.35rem)] leading-snug font-semibold text-stone-900"
+                  >
+                    <span className="text-teal-800 font-extrabold mr-2.5">{i + 1}.</span>
                     {clue}
                   </div>
                 ))}
                 {revealed && (
-                  <div className="p-6 rounded-2xl bg-emerald-100 border-2 border-emerald-600 text-2xl sm:text-4xl font-extrabold text-emerald-950">
+                  <div className="px-4 py-3 rounded-2xl bg-emerald-100 border-2 border-emerald-600 text-[clamp(1.15rem,1.8vw,1.75rem)] leading-snug font-extrabold text-emerald-950">
                     ✓ {cur.answer}
                   </div>
                 )}
@@ -236,18 +243,18 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
             )}
 
             {cur.kind === 'card' && (
-              <div className="py-6 text-center space-y-5">
+              <div className="py-4 text-center space-y-4">
                 {!revealed ? (
-                  <div className="font-editorial text-4xl sm:text-5xl font-bold text-stone-900 leading-tight">
+                  <div className="font-editorial text-[clamp(1.6rem,2.8vw,2.6rem)] font-bold text-stone-900 leading-snug">
                     {cur.front}
                   </div>
                 ) : (
                   <>
-                    <div className="text-3xl sm:text-4xl font-bold text-teal-950 leading-snug">
+                    <div className="text-[clamp(1.25rem,2.2vw,2rem)] font-bold text-teal-950 leading-snug">
                       {cur.back}
                     </div>
                     {cur.mnemonic && (
-                      <div className="inline-block px-5 py-3 rounded-2xl bg-amber-50 border border-amber-300 text-xl sm:text-2xl text-amber-950">
+                      <div className="inline-block px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[clamp(1rem,1.45vw,1.35rem)] leading-snug text-amber-950">
                         💡 {cur.mnemonic}
                       </div>
                     )}
@@ -257,12 +264,12 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
             )}
 
             {cur.kind === 'pair' && (
-              <div className="py-6 text-center space-y-6">
-                <div className="font-editorial text-4xl sm:text-5xl font-bold text-stone-900">
+              <div className="py-4 text-center space-y-4">
+                <div className="font-editorial text-[clamp(1.6rem,2.8vw,2.6rem)] font-bold text-stone-900 leading-snug">
                   {cur.left}
                 </div>
                 {revealed && (
-                  <div className="p-6 rounded-2xl bg-emerald-50 border-2 border-emerald-500 text-2xl sm:text-3xl font-bold text-emerald-950">
+                  <div className="px-4 py-3.5 rounded-2xl bg-emerald-50 border-2 border-emerald-500 text-[clamp(1.25rem,2.2vw,2rem)] leading-snug font-bold text-emerald-950">
                     → {cur.right}
                   </div>
                 )}
@@ -270,31 +277,37 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
             )}
 
             {cur.kind === 'fact' && (
-              <div className="space-y-6">
-                <div className="font-editorial text-3xl sm:text-4xl font-bold text-stone-900 leading-snug pr-8">
+              <div className="space-y-4">
+                <div className="font-editorial text-[clamp(1.25rem,2.2vw,2rem)] font-bold text-stone-900 leading-snug">
                   {cur.statement}
                 </div>
                 {revealed && (
-                  <div className={`p-6 rounded-2xl border-2 text-2xl sm:text-3xl font-bold space-y-2 ${
+                  <div className={`px-4 py-3.5 rounded-2xl border-2 space-y-1.5 ${
                     cur.isFake ? 'bg-rose-50 border-rose-500 text-rose-950' : 'bg-emerald-50 border-emerald-500 text-emerald-950'
                   }`}>
-                    <div>{cur.isFake ? '🚩 ФЕЙК' : '✓ ПРАВДА'}</div>
-                    {cur.correction && <div className="text-xl sm:text-2xl font-medium">{cur.correction}</div>}
+                    <div className="text-[clamp(1.1rem,1.7vw,1.5rem)] font-extrabold leading-snug">
+                      {cur.isFake ? 'ФЕЙК' : '✓ ПРАВДА'}
+                    </div>
+                    {cur.correction && (
+                      <div className="text-[clamp(1rem,1.4vw,1.3rem)] font-medium leading-snug">
+                        {cur.correction}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             )}
 
             {cur.kind === 'quiz' && (
-              <div className="space-y-5">
-                <div className="font-editorial text-2xl sm:text-4xl font-bold text-stone-900 leading-snug">
+              <div className="space-y-3.5">
+                <div className="font-editorial text-[clamp(1.25rem,2.2vw,2rem)] font-bold text-stone-900 leading-snug">
                   {cur.question}
                 </div>
-                <div className="grid sm:grid-cols-2 gap-3.5">
+                <div className="grid sm:grid-cols-2 gap-3">
                   {(cur.options || []).map((opt, i) => (
                     <div
                       key={i}
-                      className={`p-5 rounded-2xl border-2 text-xl sm:text-2xl font-semibold ${
+                      className={`px-4 py-3 rounded-2xl border-2 text-[clamp(1rem,1.45vw,1.35rem)] leading-snug font-semibold ${
                         revealed && i === cur.correct
                           ? 'bg-emerald-100 border-emerald-600 text-emerald-950 font-bold'
                           : 'bg-white border-stone-300 text-stone-800'
@@ -305,29 +318,29 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
                   ))}
                 </div>
                 {revealed && cur.explanation && (
-                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xl text-amber-950">
+                  <div className="px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[clamp(0.95rem,1.3vw,1.2rem)] leading-snug text-amber-950">
                     ✓ {cur.explanation}
                   </div>
                 )}
               </div>
             )}
 
-            <div className="text-center text-xs text-stone-400 pt-2">
+            <div className="text-center text-[11px] text-stone-400 pt-1">
               Пробіл або клік — {revealed ? 'сховати' : 'відкрити відповідь'} • ← / → — перемикання слайдів
             </div>
           </div>
         )}
-      </div>
+      </main>
 
-      {/* Нижня панель: 4 ігрові станції + навігація + таймер 60 с */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/15 relative z-20">
-        <div className="flex flex-wrap gap-1.5">
+      {/* Нижній док: 4 ігрові станції + навігація + таймер 60 с */}
+      <footer className="shrink-0 px-4 py-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 relative z-20">
+        <div className="flex flex-wrap items-center gap-1.5">
           {STATION_META.map((s) => (
             <button
               key={s.key}
               type="button"
               onClick={() => switchStation(s.key)}
-              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
                 station === s.key ? 'bg-amber-400 text-stone-950 shadow-sm' : 'bg-white/10 text-white/85 hover:bg-white/20'
               }`}
             >
@@ -336,19 +349,19 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             disabled={safeIdx === 0}
             onClick={() => stepSlide(-1)}
-            className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-35 text-sm font-bold"
+            className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-35 text-xs sm:text-sm font-bold"
           >
             ←
           </button>
           <button
             type="button"
             onClick={toggleReveal}
-            className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-bold"
+            className="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold whitespace-nowrap"
           >
             {revealed ? 'Сховати' : 'Відповідь (Пробіл)'}
           </button>
@@ -356,14 +369,14 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
             type="button"
             disabled={safeIdx >= slides.length - 1}
             onClick={() => stepSlide(1)}
-            className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-35 text-sm font-bold"
+            className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-35 text-xs sm:text-sm font-bold"
           >
             →
           </button>
         </div>
 
-        <div className="flex items-center gap-2 bg-black/30 border border-white/15 rounded-xl px-3 py-1.5">
-          <span className={`font-mono text-xl font-extrabold min-w-[48px] text-center ${
+        <div className="flex items-center gap-1.5 bg-black/30 border border-white/15 rounded-xl px-2.5 py-1">
+          <span className={`font-mono text-base sm:text-lg font-extrabold min-w-[42px] text-center ${
             seconds <= 10 ? 'text-rose-400' : 'text-amber-300'
           }`}>
             {String(seconds).padStart(2, '0')}с
@@ -371,7 +384,7 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
           <button
             type="button"
             onClick={() => setTimerOn((t) => !t)}
-            className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold"
+            className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold"
           >
             {timerOn ? 'Пауза' : 'Старт'}
           </button>
@@ -381,12 +394,12 @@ export default function ProjectorLessonView({ pack, skin = 'craft', onChangeSkin
               setTimerOn(false);
               setSeconds(60);
             }}
-            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white/70"
+            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white/70"
           >
             60с
           </button>
         </div>
-      </div>
+      </footer>
     </div>
   );
 }
