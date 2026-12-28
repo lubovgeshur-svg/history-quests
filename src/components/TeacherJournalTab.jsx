@@ -421,6 +421,27 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
       });
     });
 
+    // 1b. Оцінені розминки (warmup:*) із clio_lesson_progress
+    Object.values(progressMap).forEach((row) => {
+      const tid = String(row?.topic_id || '');
+      if (!tid.startsWith('warmup:') || seenTopicIds.has(tid)) return;
+      seenTopicIds.add(tid);
+      const rawId = tid.slice('warmup:'.length);
+      const regEntry = WARMUPS_REGISTRY.find((w) => w.id === rawId);
+      const title = packTitleByTopic[rawId] || regEntry?.title || rawId;
+      list.push({
+        key: `topic:${tid}`,
+        kind: 'topic',
+        type: 'warmup',
+        topicId: tid,
+        classId: row.class_id,
+        title,
+        shortTitle: title,
+        sortOrder: 0,
+        createdAt: null,
+      });
+    });
+
     // 2. Класичні квести з attempts цього класу
     const questMap = new Map();
     gradeAttempts.forEach((a) => {
@@ -477,11 +498,10 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
     });
 
     return list;
-  }, [topics, gradeAttempts, quests, liveSessions, livePlayersBySession, packTitleByTopic]);
+  }, [topics, progressMap, gradeAttempts, quests, liveSessions, livePlayersBySession, packTitleByTopic]);
 
   const visibleWorks = useMemo(() => {
     if (workFilter === 'all') return allWorks;
-    if (workFilter === 'warmup') return [];
     return allWorks.filter((w) => w.type === workFilter);
   }, [allWorks, workFilter]);
 
@@ -630,7 +650,7 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
   function getStudentAverage(row) {
     const grades = [];
     allWorks.forEach((w) => {
-      if (w.type !== 'lesson') return;
+      if (w.type !== 'lesson' && w.type !== 'warmup') return;
       const cell = getCellData(row, w);
       if (cell && cell.grade12 !== null && cell.grade12 !== undefined) {
         grades.push(cell.grade12);
@@ -1195,7 +1215,7 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={filteredRows.length === 0 || workFilter === 'warmup'}
+            disabled={filteredRows.length === 0 || (workFilter === 'warmup' && visibleWorks.length === 0)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition disabled:opacity-40"
           >
             <Download size={14} strokeWidth={1.75} />
@@ -1209,7 +1229,7 @@ export default function TeacherJournalTab({ teacherId, quests = [] }) {
         <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
           Завантажуємо журнал {selectedGrade} класу…
         </div>
-      ) : workFilter === 'warmup' ? (
+      ) : workFilter === 'warmup' && visibleWorks.length === 0 ? (
         <div className="clio-surface p-6 space-y-3">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50">
             <Zap size={17} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />

@@ -21,6 +21,7 @@ export default function TeacherDashboard({
   onOpenProjector,
   onStartLive,
   onOpenWarmup,
+  onOpenWarmupProjector,
 }) {
   const [tab, setTab] = useState('journal'); // 'journal' | 'activities' | 'projector'
   const [projectorTool, setProjectorTool] = useState('map'); // 'map' | 'wheel'
@@ -69,6 +70,7 @@ export default function TeacherDashboard({
           onOpenProjector={onOpenProjector}
           onStartLive={onStartLive}
           onOpenWarmup={onOpenWarmup}
+          onOpenWarmupProjector={onOpenWarmupProjector}
         />
       ) : (
         <div className="space-y-4">

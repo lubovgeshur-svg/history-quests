@@ -31,6 +31,7 @@ import { CLIO_SUBJECTS, formatGradeLabel, generateJoinCode, shortSubjectTag } fr
 import { parseAndValidateLessonPack } from '../lib/lessonPack';
 import { extractLiveQuestions, generateLivePin } from '../lib/liveGame';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
+import { fetchDynamicMarkerWarmups } from '../data/markerDetectorPacks';
 import ProjectorQrModal from './ProjectorQrModal';
 import TopicAccessModal from './TopicAccessModal';
 import LessonMediaModal from './LessonMediaModal';
@@ -54,6 +55,7 @@ export default function TeacherActivitiesTab({
   onOpenProjector,
   onStartLive,
   onOpenWarmup,
+  onOpenWarmupProjector,
 }) {
   const [subTab, setSubTab] = useState('lessons'); // 'lessons' | 'warmups' | 'games'
 
@@ -67,6 +69,9 @@ export default function TeacherActivitiesTab({
   const [selectedClassId, setSelectedClassId] = useState('');
   const [questFilterScope, setQuestFilterScope] = useState('ALL'); // 'ALL' | 'CLASS'
   const [warmupGradeFilter, setWarmupGradeFilter] = useState('ALL');
+  const [warmupsRefreshKey, setWarmupsRefreshKey] = useState(0);
+  const [dynamicWarmupGrades, setDynamicWarmupGrades] = useState([]);
+  const [jsonModalMode, setJsonModalMode] = useState('lesson'); // 'lesson' | 'warmup'
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -225,9 +230,23 @@ export default function TeacherActivitiesTab({
   }, [quests, questFilterScope, activeClass]);
 
   const warmupGrades = useMemo(() => {
-    const s = new Set(WARMUPS_REGISTRY.map((w) => Number(w.grade)));
-    return [...s].sort((a, b) => a - b);
-  }, []);
+    const s = new Set([
+      ...WARMUPS_REGISTRY.map((w) => Number(w.grade)),
+      ...dynamicWarmupGrades,
+    ]);
+    return [...s].filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  }, [dynamicWarmupGrades]);
+
+  useEffect(() => {
+    let active = true;
+    fetchDynamicMarkerWarmups(null).then((list) => {
+      if (!active) return;
+      setDynamicWarmupGrades(list.map((w) => Number(w.grade)).filter((n) => Number.isFinite(n)));
+    });
+    return () => {
+      active = false;
+    };
+  }, [warmupsRefreshKey]);
 
   async function generateUniqueCode(grade) {
     for (let i = 0; i < 10; i++) {
@@ -421,7 +440,7 @@ export default function TeacherActivitiesTab({
 
   async function handleUploadJsonPack(e) {
     e.preventDefault();
-    if (!jsonModalClass) return;
+    if (!jsonModalClass && jsonModalMode !== 'warmup') return;
     setJsonError('');
     const validated = parseAndValidateLessonPack(jsonText);
     if (!validated.ok) {
@@ -431,6 +450,7 @@ export default function TeacherActivitiesTab({
     const { pack } = validated;
     const topicId = String(pack.meta.id).trim();
     const title = String(pack.meta.title).trim();
+    const isMarkerDetector = pack.meta.type === 'marker_detector';
 
     setUploadingJson(true);
     try {
@@ -440,13 +460,25 @@ export default function TeacherActivitiesTab({
           {
             topic_id: topicId,
             title,
-            grade: pack.meta.grade ?? jsonModalClass.grade,
-            subject: pack.meta.subject ?? jsonModalClass.subject,
+            grade: pack.meta.grade ?? jsonModalClass?.grade ?? 11,
+            subject: pack.meta.subject ?? jsonModalClass?.subject ?? 'Історія України',
             pack_json: pack,
           },
           { onConflict: 'topic_id' }
         );
       if (packErr) throw packErr;
+
+      setPackTopicIds((prev) => new Set([...prev, topicId]));
+      setPackTitleByTopic((prev) => ({ ...prev, [topicId]: title }));
+
+      if (isMarkerDetector) {
+        setWarmupsRefreshKey((k) => k + 1);
+        setJsonModalClass(null);
+        setJsonModalMode('lesson');
+        setJsonText('');
+        flashNotice(`НМТ-розминку «${title}» збережено у розділі «Розминки».`);
+        return;
+      }
 
       const existingTopics = topicsByClass[jsonModalClass.id] || [];
       const alreadyExists = existingTopics.some((t) => t.topic_id === topicId);
@@ -472,13 +504,12 @@ export default function TeacherActivitiesTab({
         }));
       }
 
-      setPackTopicIds((prev) => new Set([...prev, topicId]));
-      setPackTitleByTopic((prev) => ({ ...prev, [topicId]: title }));
       setJsonModalClass(null);
+      setJsonModalMode('lesson');
       setJsonText('');
       flashNotice(`JSON-урок «${title}» завантажено (тема поки закрита).`);
     } catch (err) {
-      setJsonError(err.message || 'Не вдалося зберегти JSON-урок.');
+      setJsonError(err.message || 'Не вдалося зберегти JSON-пакет.');
     } finally {
       setUploadingJson(false);
     }
@@ -883,6 +914,7 @@ export default function TeacherActivitiesTab({
                     <button
                       type="button"
                       onClick={() => {
+                        setJsonModalMode('lesson');
                         setJsonModalClass(cls);
                         setJsonText('');
                         setJsonError('');
@@ -1260,38 +1292,57 @@ export default function TeacherActivitiesTab({
       {/* ПІДВКЛАДКА 2: РОЗМИНКИ */}
       {subTab === 'warmups' && (
         <div className="space-y-4">
-          {warmupGrades.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setWarmupGradeFilter('ALL')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                  warmupGradeFilter === 'ALL'
-                    ? 'bg-amber-600 dark:bg-amber-500 border-amber-600 dark:border-amber-500 text-white'
-                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                Усі класи
-              </button>
-              {warmupGrades.map((g) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {warmupGrades.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
-                  key={g}
                   type="button"
-                  onClick={() => setWarmupGradeFilter(g)}
+                  onClick={() => setWarmupGradeFilter('ALL')}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                    warmupGradeFilter === g
+                    warmupGradeFilter === 'ALL'
                       ? 'bg-amber-600 dark:bg-amber-500 border-amber-600 dark:border-amber-500 text-white'
                       : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                   }`}
                 >
-                  {g} клас
+                  Усі класи
                 </button>
-              ))}
-            </div>
-          )}
+                {warmupGrades.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setWarmupGradeFilter(g)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                      warmupGradeFilter === g
+                        ? 'bg-amber-600 dark:bg-amber-500 border-amber-600 dark:border-amber-500 text-white'
+                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {g} клас
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setJsonModalMode('warmup');
+                setJsonModalClass(activeClass || null);
+                setJsonText('');
+                setJsonError('');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-400 text-white text-xs font-semibold transition"
+            >
+              <Upload size={14} strokeWidth={1.75} />
+              <span>+ Завантажити JSON-розминку</span>
+            </button>
+          </div>
           <WarmupsSection
             grade={warmupGradeFilter === 'ALL' ? null : warmupGradeFilter}
+            refreshKey={warmupsRefreshKey}
             onOpenWarmup={onOpenWarmup}
+            onOpenWarmupProjector={onOpenWarmupProjector}
           />
         </div>
       )}
@@ -1533,8 +1584,8 @@ export default function TeacherActivitiesTab({
         </div>
       )}
 
-      {/* Модалка завантаження JSON-уроку */}
-      {jsonModalClass && (
+      {/* Модалка завантаження JSON-уроку або НМТ-розминки (marker_detector) */}
+      {(jsonModalClass || jsonModalMode === 'warmup') && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
@@ -1547,17 +1598,34 @@ export default function TeacherActivitiesTab({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="inline-flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-slate-50">
-                  <Upload size={18} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
-                  <span>Завантажити JSON-урок</span>
+                  <Upload
+                    size={18}
+                    strokeWidth={1.75}
+                    className={
+                      jsonModalMode === 'warmup'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }
+                  />
+                  <span>
+                    {jsonModalMode === 'warmup'
+                      ? 'Завантажити JSON-розминку (НМТ-Детектор)'
+                      : 'Завантажити JSON-урок'}
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                  Клас: {formatGradeLabel(jsonModalClass.grade) || jsonModalClass.name} ({jsonModalClass.subject})
+                  {jsonModalMode === 'warmup'
+                    ? 'Формат marker_detector: клас (5–11) та предмет беруться автоматично з секції meta.'
+                    : `Клас: ${formatGradeLabel(jsonModalClass.grade) || jsonModalClass.name} (${jsonModalClass.subject})`}
                 </p>
               </div>
               <button
                 type="button"
                 aria-label="Закрити"
-                onClick={() => setJsonModalClass(null)}
+                onClick={() => {
+                  setJsonModalClass(null);
+                  setJsonModalMode('lesson');
+                }}
                 className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
               >
                 <X size={16} strokeWidth={1.75} />
@@ -1588,7 +1656,11 @@ export default function TeacherActivitiesTab({
                   setJsonText(e.target.value);
                   setJsonError('');
                 }}
-                placeholder='{"meta":{"id":"hist6-p1","title":"..."},"warmup":{...},...}'
+                placeholder={
+                  jsonModalMode === 'warmup'
+                    ? '{"meta":{"id":"...","type":"marker_detector","grade":11,"title":"..."},"items":[...]}'
+                    : '{"meta":{"id":"hist6-p1","title":"..."},"warmup":{...},...}'
+                }
                 className={`${inputCls} font-mono text-xs`}
               />
             </div>
@@ -1603,7 +1675,10 @@ export default function TeacherActivitiesTab({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setJsonModalClass(null)}
+                onClick={() => {
+                  setJsonModalClass(null);
+                  setJsonModalMode('lesson');
+                }}
                 className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
               >
                 Скасувати
@@ -1613,7 +1688,11 @@ export default function TeacherActivitiesTab({
                 disabled={uploadingJson}
                 className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition"
               >
-                {uploadingJson ? 'Зберігаємо…' : 'Зберегти урок у клас'}
+                {uploadingJson
+                  ? 'Зберігаємо…'
+                  : jsonModalMode === 'warmup'
+                    ? 'Зберегти розминку'
+                    : 'Зберегти урок у клас'}
               </button>
             </div>
           </form>

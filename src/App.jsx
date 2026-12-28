@@ -29,7 +29,7 @@ import {
 } from './lib/clioSession';
 import { parseLessonRoute } from './lib/lessonPack';
 import { parseLiveRoute } from './lib/liveGame';
-import { parseWarmupRoute } from './data/warmupsRegistry';
+import { parseWarmupMode, parseWarmupRoute } from './data/warmupsRegistry';
 import { parseWorldRoute } from './data/clioWorldZones';
 
 function isJoinRoute() {
@@ -56,6 +56,7 @@ function AppContent() {
   const [joinView, setJoinView] = useState(() => isJoinRoute());
   const [nmtView, setNmtView] = useState(() => isNmtRoute());
   const [warmupId, setWarmupId] = useState(() => parseWarmupRoute());
+  const [warmupMode, setWarmupMode] = useState(() => parseWarmupMode());
   const [worldSpace, setWorldSpace] = useState(() => parseWorldRoute());
   const [lessonRoute, setLessonRoute] = useState(() => parseLessonRoute());
   const [liveRoute, setLiveRoute] = useState(() => parseLiveRoute());
@@ -104,6 +105,7 @@ function AppContent() {
       setJoinView(isJoinRoute());
       setNmtView(isNmtRoute());
       setWarmupId(parseWarmupRoute());
+      setWarmupMode(parseWarmupMode());
       setWorldSpace(parseWorldRoute());
       setLessonRoute(parseLessonRoute());
       setLiveRoute(parseLiveRoute());
@@ -149,6 +151,7 @@ function AppContent() {
     setJoinView(path.startsWith('/join'));
     setNmtView(path === '/nmt-2027' || path === '/nmt-2027/');
     setWarmupId(parseWarmupRoute());
+    setWarmupMode(parseWarmupMode());
     setWorldSpace(parseWorldRoute());
     setLessonRoute(parseLessonRoute());
     setLiveRoute(parseLiveRoute());
@@ -197,6 +200,7 @@ function AppContent() {
     return (
       <WarmupViewer
         warmupId={warmupId}
+        mode={warmupMode}
         studentSession={studentSession}
         onElevationAwarded={handleElevationAwarded}
         onBack={() => navigateTo('/')}
@@ -451,6 +455,7 @@ function AppContent() {
             onOpenProjector={(tid) => navigateTo(`/lesson/${encodeURIComponent(tid)}?mode=projector`)}
             onStartLive={(sid) => navigateTo(`/live/host/${encodeURIComponent(sid)}`)}
             onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
+            onOpenWarmupProjector={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}?mode=projector`)}
           />
         ) : (
           <div className="space-y-5">

@@ -187,10 +187,14 @@ export default function WorldTent({
         ) : (
           <div className="divide-y divide-slate-200 dark:divide-slate-700">
             {progressList.map((prog) => {
+              const isWarmup = String(prog.topic_id || '').startsWith('warmup:');
+              const warmupRawId = isWarmup ? String(prog.topic_id).slice('warmup:'.length) : '';
+              const warmupEntry = isWarmup ? WARMUPS_REGISTRY.find((w) => w.id === warmupRawId) : null;
               const t = topicMap[prog.topic_id];
+              const itemTitle = isWarmup ? (warmupEntry?.title || warmupRawId) : (t?.title || prog.topic_id);
               const g12 = resolveGrade12(prog);
               const tone = getGradeTone(g12);
-              const canRematch = g12 !== null && g12 < 10 && Boolean(onOpenLesson);
+              const canRematch = !isWarmup && g12 !== null && g12 < 10 && Boolean(onOpenLesson);
               return (
                 <div
                   key={prog.topic_id}
@@ -198,11 +202,17 @@ export default function WorldTent({
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-full border text-[10px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 shrink-0">
-                        Урок
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${
+                          isWarmup
+                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
+                            : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
+                        }`}
+                      >
+                        {isWarmup ? 'Розминка' : 'Урок'}
                       </span>
                       <span className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
-                        {t?.title || prog.topic_id}
+                        {itemTitle}
                       </span>
                     </div>
                   </div>

@@ -3,7 +3,6 @@ import { ArrowLeft, Gamepad2, Lock } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { extractGradeNumber, formatGradeLabel } from '../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../lib/grading';
-import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import WarmupsSection from './WarmupsSection';
 
 const SUB_TABS = [
@@ -31,9 +30,6 @@ export default function StudentTopicsPage({
 
   const studentGrade = extractGradeNumber(studentSession.grade || studentSession.className);
   const gradeLabel = formatGradeLabel(studentGrade);
-  const hasWarmups = studentGrade
-    ? WARMUPS_REGISTRY.some((w) => Number(w.grade) === studentGrade)
-    : WARMUPS_REGISTRY.length > 0;
 
   async function loadData() {
     setLoading(true);
@@ -246,13 +242,13 @@ export default function StudentTopicsPage({
 
       {/* Вкладка 2: Розминки */}
       {subTab === 'warmups' && (
-        hasWarmups ? (
-          <WarmupsSection studentClean grade={studentGrade} onOpenWarmup={onOpenWarmup} />
-        ) : (
-          <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
-            Для твого класу поки немає розминок.
-          </div>
-        )
+        <WarmupsSection
+          studentClean
+          grade={studentGrade}
+          progressByTopic={progressByTopic}
+          onOpenWarmup={onOpenWarmup}
+          emptyText="Для твого класу поки немає розминок."
+        />
       )}
 
       {/* Вкладка 3: Ігри (без важкого 16:9 банера) */}

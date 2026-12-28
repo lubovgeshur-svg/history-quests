@@ -10,15 +10,43 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { findWarmupById } from '../data/warmupsRegistry';
+import { fetchMarkerDetectorPackById } from '../data/markerDetectorPacks';
 import { awardStudentElevation } from '../lib/elevationEngine';
+import MarkerDetectorWarmup from './MarkerDetectorWarmup';
 
-export default function WarmupViewer({ warmupId, studentSession, onElevationAwarded, onBack }) {
+export default function WarmupViewer({
+  warmupId,
+  mode = 'student',
+  studentSession,
+  onElevationAwarded,
+  onBack,
+}) {
   const warmup = findWarmupById(warmupId);
+  const [dynamicPack, setDynamicPack] = useState(null);
+  const [loadingDynamic, setLoadingDynamic] = useState(() => !warmup);
   const containerRef = useRef(null);
   const awardedRef = useRef(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [elevationResult, setElevationResult] = useState(null);
+
+  useEffect(() => {
+    if (warmup) {
+      setDynamicPack(null);
+      setLoadingDynamic(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setLoadingDynamic(true);
+    fetchMarkerDetectorPackById(warmupId).then((pack) => {
+      if (cancelled) return;
+      setDynamicPack(pack);
+      setLoadingDynamic(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [warmup, warmupId]);
 
   const handleCompleteWarmup = useCallback(async () => {
     if (!warmup || !studentSession?.studentId || awardedRef.current || claiming) return;
@@ -49,6 +77,7 @@ export default function WarmupViewer({ warmupId, studentSession, onElevationAwar
   }, [warmup, studentSession?.studentId, claiming, onElevationAwarded]);
 
   useEffect(() => {
+    if (warmup?.type === 'marker_detector' || dynamicPack) return undefined;
     const onFsChange = () => {
       try {
         setIsFullscreen(Boolean(document.fullscreenElement));
@@ -74,7 +103,40 @@ export default function WarmupViewer({ warmupId, studentSession, onElevationAwar
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('message', onMessage);
     };
-  }, [onBack, handleCompleteWarmup]);
+  }, [onBack, handleCompleteWarmup, warmup?.type, dynamicPack]);
+
+  // Інтерактивний формат «Детектор маркерних слів» (вбудований або завантажений JSON)
+  if (warmup?.type === 'marker_detector' && warmup.pack) {
+    return (
+      <MarkerDetectorWarmup
+        pack={warmup.pack}
+        mode={mode}
+        studentSession={studentSession}
+        onElevationAwarded={onElevationAwarded}
+        onBack={onBack}
+      />
+    );
+  }
+
+  if (dynamicPack) {
+    return (
+      <MarkerDetectorWarmup
+        pack={dynamicPack}
+        mode={mode}
+        studentSession={studentSession}
+        onElevationAwarded={onElevationAwarded}
+        onBack={onBack}
+      />
+    );
+  }
+
+  if (loadingDynamic) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F8F7] dark:bg-slate-900 p-4 text-sm text-slate-600 dark:text-slate-300">
+        Завантажуємо розминку…
+      </div>
+    );
+  }
 
   function toggleFullscreen() {
     try {

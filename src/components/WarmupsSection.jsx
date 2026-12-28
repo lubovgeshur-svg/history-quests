@@ -1,49 +1,97 @@
-import { ArrowRight, Clock, Zap } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Clock, FileSearch, Monitor, Zap } from 'lucide-react';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
+import { fetchDynamicMarkerWarmups } from '../data/markerDetectorPacks';
 import { extractGradeNumber } from '../lib/clioSession';
+import { getGradeTone, resolveGrade12 } from '../lib/grading';
 
 export default function WarmupsSection({
   onOpenWarmup,
+  onOpenWarmupProjector = null,
+  progressByTopic = null,
+  refreshKey = 0,
   grade = null,
   compact = false,
-  dark = false,
   studentClean = false,
+  emptyText = null,
 }) {
-  if (!onOpenWarmup) return null;
+  const [dynamicItems, setDynamicItems] = useState([]);
 
   const targetGrade = grade !== null && grade !== undefined ? extractGradeNumber(grade) : null;
-  const items = targetGrade
-    ? WARMUPS_REGISTRY.filter((w) => Number(w.grade) === targetGrade)
-    : WARMUPS_REGISTRY;
 
-  if (items.length === 0) return null;
+  useEffect(() => {
+    let active = true;
+    fetchDynamicMarkerWarmups(targetGrade).then((list) => {
+      if (active) setDynamicItems(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [targetGrade, refreshKey]);
+
+  const items = useMemo(() => {
+    const base = targetGrade
+      ? WARMUPS_REGISTRY.filter((w) => Number(w.grade) === targetGrade)
+      : WARMUPS_REGISTRY;
+    const byId = new Map();
+    base.forEach((w) => byId.set(w.id, w));
+    dynamicItems.forEach((w) => byId.set(w.id, w));
+    return [...byId.values()];
+  }, [targetGrade, dynamicItems]);
+
+  if (!onOpenWarmup) return null;
+
+  if (items.length === 0) {
+    if (!emptyText) return null;
+    return (
+      <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
+        {emptyText}
+      </div>
+    );
+  }
 
   if (studentClean) {
     return (
       <div className="space-y-3">
-        {items.map((w) => (
-          <div
-            key={w.id}
-            className="clio-surface p-4 flex items-center justify-between gap-3"
-          >
-            <div className="min-w-0 space-y-1">
-              <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
-                {w.title}
-              </div>
-              <span className="inline-block text-xs font-medium text-slate-600 dark:text-slate-300">
-                {w.grade} клас · {w.paragraph}
-              </span>
-            </div>
+        {items.map((w) => {
+          const isDetector = w.type === 'marker_detector';
+          const prog = progressByTopic ? progressByTopic[`warmup:${w.id}`] : null;
+          const g12 = resolveGrade12(prog);
+          const hasScore = g12 !== null;
+          const tone = getGradeTone(g12);
 
-            <button
-              type="button"
-              onClick={() => onOpenWarmup(w.id)}
-              className="shrink-0 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-sm font-semibold transition"
+          return (
+            <div
+              key={w.id}
+              className="clio-surface p-4 flex items-center justify-between gap-3"
             >
-              Відкрити
-            </button>
-          </div>
-        ))}
+              <div className="min-w-0 space-y-1.5">
+                <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                  {w.title}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                    {isDetector && <FileSearch size={13} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />}
+                    <span>{w.grade} клас · {w.paragraph}</span>
+                  </span>
+                  {hasScore && (
+                    <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded-full border ${tone.badgeCls}`}>
+                      {g12} / 12
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenWarmup(w.id)}
+                className="shrink-0 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-sm font-semibold transition"
+              >
+                {hasScore ? 'Ще раз' : 'Відкрити'}
+              </button>
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -62,41 +110,57 @@ export default function WarmupsSection({
       </div>
 
       <div className="space-y-2.5">
-        {items.map((w) => (
-          <div
-            key={w.id}
-            className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="space-y-1 min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 font-semibold">
-                  {w.grade} клас · {w.paragraph}
-                </span>
-                <span className="text-slate-500 dark:text-slate-400">{w.subject}</span>
-                {w.duration && (
-                  <span className="text-slate-500 dark:text-slate-400">· {w.duration}</span>
+        {items.map((w) => {
+          const isDetector = w.type === 'marker_detector';
+          return (
+            <div
+              key={w.id}
+              className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 font-semibold">
+                    {isDetector && <FileSearch size={12} strokeWidth={1.75} />}
+                    <span>{w.grade} клас · {w.paragraph}</span>
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">{w.subject}</span>
+                  {w.duration && (
+                    <span className="text-slate-500 dark:text-slate-400">· {w.duration}</span>
+                  )}
+                </div>
+                <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                  {w.title}
+                </div>
+                {!compact && w.subtitle && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
+                    {w.subtitle}
+                  </p>
                 )}
               </div>
-              <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug">
-                {w.title}
-              </div>
-              {!compact && w.subtitle && (
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
-                  {w.subtitle}
-                </p>
-              )}
-            </div>
 
-            <button
-              type="button"
-              onClick={() => onOpenWarmup(w.id)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold shrink-0 transition"
-            >
-              <span>Відкрити</span>
-              <ArrowRight size={14} strokeWidth={1.75} />
-            </button>
-          </div>
-        ))}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isDetector && onOpenWarmupProjector && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenWarmupProjector(w.id)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 hover:opacity-90 text-white dark:text-slate-900 text-xs font-semibold transition"
+                  >
+                    <Monitor size={14} strokeWidth={1.75} />
+                    <span>Проєктор</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenWarmup(w.id)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition"
+                >
+                  <span>Відкрити</span>
+                  <ArrowRight size={14} strokeWidth={1.75} />
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

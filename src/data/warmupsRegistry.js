@@ -1,5 +1,6 @@
-// Масштабований реєстр інтерактивних актуалізацій до уроків (Clio.UA)
-// Щоб додати нову актуалізацію, покладіть HTML у public/warmups/ і додайте один об'єкт у масив нижче.
+// Масштабований реєстр інтерактивних актуалізацій та НМТ-розминок до уроків (Clio.UA)
+// Щоб додати HTML-актуалізацію, покладіть файл у public/warmups/ і додайте запис у масив нижче.
+import { markerPackToWarmupEntry, VIDLYHA_MARKER_PACK } from './markerDetectorPacks';
 
 export const WARMUPS_REGISTRY = [
   {
@@ -13,6 +14,7 @@ export const WARMUPS_REGISTRY = [
     exercisesCount: 5,
     filePath: '/warmups/10-klas-p8-unr-1918.html',
   },
+  markerPackToWarmupEntry(VIDLYHA_MARKER_PACK),
 ];
 
 export function findWarmupById(id) {
@@ -27,5 +29,15 @@ export function parseWarmupRoute() {
     return decodeURIComponent(m[1]);
   } catch {
     return null;
+  }
+}
+
+/** Розбирає режим перегляду розминки з query-параметра (?mode=projector) */
+export function parseWarmupMode() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('mode') === 'projector' ? 'projector' : 'student';
+  } catch {
+    return 'student';
   }
 }
