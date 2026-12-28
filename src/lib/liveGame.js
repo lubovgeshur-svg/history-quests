@@ -85,17 +85,68 @@ export function pickBalancedTeam(players = []) {
   return TEAM_IDS.reduce((best, t) => (counts[t] < counts[best] ? t : best), 'red');
 }
 
+/** Безпечні хелпери сховища й ID для Android WebView та вбудованих QR-сканерів */
+export function safeStorageGet(key) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function safeStorageSet(key, value) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function safeSessionGet(key) {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return null;
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function safeSessionSet(key, value) {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return false;
+    window.sessionStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function safeGenerateId() {
+  try {
+    if (typeof window !== 'undefined' && window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+  } catch {
+    // Фолбек для старіших Android WebView / http-контекстів
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function saveLivePlayer(data) {
   try {
-    window.localStorage.setItem(LIVE_PLAYER_KEY, JSON.stringify(data));
+    safeStorageSet(LIVE_PLAYER_KEY, JSON.stringify(data));
   } catch {
-    // Ігноруємо помилки приватного режиму
+    // Ігноруємо помилки приватного режиму / Android WebView
   }
 }
 
 export function loadLivePlayer(sessionId) {
   try {
-    const raw = window.localStorage.getItem(LIVE_PLAYER_KEY);
+    if (typeof window === 'undefined') return null;
+    const raw = safeStorageGet(LIVE_PLAYER_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed && parsed.sessionId === sessionId && parsed.playerId) return parsed;

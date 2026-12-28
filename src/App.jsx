@@ -12,6 +12,7 @@ import LessonPage from './components/LessonPage';
 import LiveHostPage from './components/live/LiveHostPage';
 import LiveJoinPage from './components/live/LiveJoinPage';
 import LivePlayPage from './components/live/LivePlayPage';
+import LiveGameErrorBoundary from './components/live/LiveGameErrorBoundary';
 import NmtDiagnosticPage from './pages/NmtDiagnosticPage';
 import WarmupViewer from './components/WarmupViewer';
 import ClioWorldShell from './components/world/ClioWorldShell';
@@ -60,6 +61,7 @@ function AppContent() {
   const [worldSpace, setWorldSpace] = useState(() => parseWorldRoute());
   const [lessonRoute, setLessonRoute] = useState(() => parseLessonRoute());
   const [liveRoute, setLiveRoute] = useState(() => parseLiveRoute());
+  const [livePlayer, setLivePlayer] = useState(null);
   const [teacherAuthView, setTeacherAuthView] = useState(false);
   const [profile, setProfile] = useState(null);
   const [quests, setQuests] = useState([]);
@@ -68,9 +70,12 @@ function AppContent() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    supabase.auth
+      .getSession()
+      .then(({ data }) => setSession(data?.session ?? null))
+      .catch(() => setSession(null));
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => sub.subscription.unsubscribe();
+    return () => sub?.subscription?.unsubscribe?.();
   }, []);
 
   useEffect(() => {
@@ -213,6 +218,37 @@ function AppContent() {
     return <NmtDiagnosticPage onGoHome={() => navigateTo('/')} />;
   }
 
+  // Публічні гостьові маршрути живої гри /live/join і /live/play/:id (працюють без очікування auth-сесії!)
+  if (liveRoute?.view === 'join') {
+    return (
+      <LiveGameErrorBoundary onGoHome={() => navigateTo('/')}>
+        <LiveJoinPage
+          initialPin={liveRoute.pin}
+          studentSession={studentSession}
+          onJoined={(sid, playerObj) => {
+            setLivePlayer(playerObj || null);
+            navigateTo(`/live/play/${encodeURIComponent(sid)}`);
+          }}
+          onBack={() => navigateTo(studentSession ? '/' : '/join')}
+        />
+      </LiveGameErrorBoundary>
+    );
+  }
+
+  if (liveRoute?.view === 'play') {
+    return (
+      <LiveGameErrorBoundary onGoHome={() => navigateTo('/')}>
+        <LivePlayPage
+          sessionId={liveRoute.sessionId}
+          studentSession={studentSession}
+          initialPlayer={livePlayer}
+          onElevationAwarded={handleElevationAwarded}
+          onExit={() => navigateTo('/')}
+        />
+      </LiveGameErrorBoundary>
+    );
+  }
+
   if (session === undefined) {
     return (
       <div className="min-h-screen bg-[#F6F8F7] dark:bg-slate-900 flex items-center justify-center p-6 text-sm text-slate-600 dark:text-slate-300">
@@ -221,31 +257,13 @@ function AppContent() {
     );
   }
 
-  // Маршрути живих ігор: /live/host/:id, /live/join, /live/play/:id
-  if (liveRoute) {
-    if (liveRoute.view === 'host') {
-      return <LiveHostPage sessionId={liveRoute.sessionId} onExit={() => navigateTo('/')} />;
-    }
-    if (liveRoute.view === 'join') {
-      return (
-        <LiveJoinPage
-          initialPin={liveRoute.pin}
-          studentSession={studentSession}
-          onJoined={(sid) => navigateTo(`/live/play/${encodeURIComponent(sid)}`)}
-          onBack={() => navigateTo(studentSession ? '/' : '/join')}
-        />
-      );
-    }
-    if (liveRoute.view === 'play') {
-      return (
-        <LivePlayPage
-          sessionId={liveRoute.sessionId}
-          studentSession={studentSession}
-          onElevationAwarded={handleElevationAwarded}
-          onExit={() => navigateTo('/')}
-        />
-      );
-    }
+  // Маршрут хоста живої гри: /live/host/:id
+  if (liveRoute?.view === 'host') {
+    return (
+      <LiveGameErrorBoundary onGoHome={() => navigateTo('/')}>
+        <LiveHostPage sessionId={liveRoute.sessionId} onExit={() => navigateTo('/')} />
+      </LiveGameErrorBoundary>
+    );
   }
 
   // Маршрут інтерактивного уроку: /lesson/:topicId або /lesson/:topicId?mode=projector

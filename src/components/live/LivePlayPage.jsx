@@ -1,5 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
-import { Mountain, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Castle,
+  Check,
+  Crown,
+  Flag,
+  Lightbulb,
+  Loader2,
+  Mountain,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Swords,
+  Trophy,
+  Zap,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { extractLiveQuestions, loadLivePlayer, TEAM_META } from '../../lib/liveGame';
 import { calculateGrade12 } from '../../lib/grading';
@@ -8,8 +25,14 @@ import { playDing, playSoftMiss } from '../../lib/sfx';
 import MediaImage from '../MediaImage';
 import SpeakButton from '../SpeakButton';
 
-export default function LivePlayPage({ sessionId, studentSession, onElevationAwarded, onExit }) {
-  const [player] = useState(() => loadLivePlayer(sessionId));
+export default function LivePlayPage({
+  sessionId,
+  studentSession = null,
+  initialPlayer = null,
+  onElevationAwarded,
+  onExit,
+}) {
+  const [player] = useState(() => initialPlayer || loadLivePlayer(sessionId));
   const [session, setSession] = useState(null);
   const [topicTitle, setTopicTitle] = useState('');
   const [questions, setQuestions] = useState([]);
@@ -17,151 +40,150 @@ export default function LivePlayPage({ sessionId, studentSession, onElevationAwa
   const [myCorrect, setMyCorrect] = useState(0);
   const [answered, setAnswered] = useState(null); // null | { right, explanation }
   const [flashGreen, setFlashGreen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'not_found' | 'error'
   const [error, setError] = useState('');
   const [elevationResult, setElevationResult] = useState(null);
-  const elevationAwardedRef = useRef(false);
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
+  const elevationAwardedRef = useRef(false);
+  const flashTimerRef = useRef(null);
+
+  const loadSessionData = useCallback(async () => {
+    if (!sessionId) {
+      setStatus('not_found');
+      setError('Код сесії живої гри не вказано.');
+      return;
+    }
+
+    setStatus('loading');
+    setError('');
+
+    try {
       const { data: sData, error: sErr } = await supabase
         .from('clio_live_sessions')
         .select('*')
         .eq('id', sessionId)
         .maybeSingle();
 
-      if (sErr || !sData) {
-        setError(sErr?.message || 'Сесію гри не знайдено.');
-        setLoading(false);
+      if (sErr) {
+        const isRls = sErr?.code === '42501' || /row-level security/i.test(sErr?.message || '');
+        setError(
+          isRls
+            ? 'Немає доступу до даних живої гри (перевірте RLS-політики в Supabase).'
+            : sErr?.message || 'Не вдалося завантажити сесію гри.'
+        );
+        setStatus('error');
         return;
       }
+
+      if (!sData) {
+        setSession(null);
+        setError('Сесію гри не знайдено або її вже видалено.');
+        setStatus('not_found');
+        return;
+      }
+
       setSession(sData);
 
-      const { data: packRow } = await supabase
-        .from('clio_lesson_packs')
-        .select('title, pack_json')
-        .eq('topic_id', sData.topic_id)
-        .maybeSingle();
+      if (sData?.topic_id) {
+        try {
+          const { data: packRow } = await supabase
+            .from('clio_lesson_packs')
+            .select('title, pack_json')
+            .eq('topic_id', sData.topic_id)
+            .maybeSingle();
 
-      if (packRow?.title) setTopicTitle(packRow.title);
-      setQuestions(extractLiveQuestions(packRow?.pack_json));
-      setLoading(false);
-    })();
+          if (packRow?.title) setTopicTitle(packRow.title);
+          const extracted = extractLiveQuestions(packRow?.pack_json);
+          setQuestions(Array.isArray(extracted) ? extracted : []);
+        } catch {
+          setQuestions([]);
+        }
+      } else {
+        setQuestions([]);
+      }
+
+      setStatus('ready');
+    } catch (e) {
+      setError(e?.message || 'Помилка мережі при підключенні до гри.');
+      setStatus('error');
+    }
   }, [sessionId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (cancelled) return;
+      await loadSessionData();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadSessionData]);
+
+  // Очищення таймера спалаху при розмонтуванні
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+    };
+  }, []);
 
   // Realtime підписка на статус гри (лобі -> гра -> фініш)
   useEffect(() => {
-    const channel = supabase
-      .channel(`clio-live-play-${sessionId}`)
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'clio_live_sessions', filter: `id=eq.${sessionId}` },
-        (payload) => {
-          if (payload.new) setSession(payload.new);
-        }
-      )
-      .subscribe();
+    if (!sessionId) return undefined;
+    let channel = null;
+    try {
+      channel = supabase
+        .channel(`clio-live-play-${sessionId}`)
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'clio_live_sessions', filter: `id=eq.${sessionId}` },
+          (payload) => {
+            if (payload?.new) setSession(payload.new);
+          }
+        )
+        .subscribe();
+    } catch {
+      // Не ламаємо гру, якщо WebSocket недоступний у WebView
+    }
 
     return () => {
-      supabase.removeChannel(channel);
+      if (channel) {
+        try {
+          supabase.removeChannel(channel);
+        } catch {
+          // Ігноруємо
+        }
+      }
     };
   }, [sessionId]);
 
-  async function registerCorrectHit() {
-    const nextCount = myCorrect + 1;
-    setMyCorrect(nextCount);
-    setFlashGreen(true);
-    playDing(true);
-    try {
-      navigator.vibrate?.(40);
-    } catch {
-      // Ігноруємо
-    }
-    setTimeout(() => setFlashGreen(false), 450);
+  // Обчислення прапорців завершення ПЕРЕД useEffect (суворе дотримання Rules of Hooks)
+  const safeQuestions = Array.isArray(questions) ? questions : [];
+  const doneAll = safeQuestions.length > 0 && idx >= safeQuestions.length;
+  const isFinished = Boolean(
+    session && (session?.status === 'finished' || (session?.status === 'playing' && doneAll))
+  );
 
-    if (player?.playerId) {
-      await supabase
-        .from('clio_live_players')
-        .update({ correct_count: nextCount })
-        .eq('id', player.playerId);
-    }
-
-    if (session?.mode === 'boss') {
-      // Зчитуємо актуальний boss_hp і зменшуємо на 100 (до мінімум 0)
-      const { data: fresh } = await supabase
-        .from('clio_live_sessions')
-        .select('boss_hp')
-        .eq('id', sessionId)
-        .maybeSingle();
-      if (fresh && fresh.boss_hp > 0) {
-        const nextHp = Math.max(0, fresh.boss_hp - 100);
-        await supabase
-          .from('clio_live_sessions')
-          .update({ boss_hp: nextHp })
-          .eq('id', sessionId);
-      }
-    }
-  }
-
-  function handleAnswer(isRight, explanation) {
-    if (answered) return;
-    setAnswered({ right: isRight, explanation });
-    if (isRight) {
-      registerCorrectHit();
-    } else {
-      playSoftMiss(true);
-    }
-  }
-
-  function goNext() {
-    setAnswered(null);
-    setIdx((i) => i + 1);
-  }
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-paper text-stone-500 text-sm">
-        Підключаємось до гри…
-      </div>
-    );
-  }
-
-  if (error || !session) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-paper p-4">
-        <div className="warm-card p-6 max-w-sm w-full text-center space-y-4">
-          <p className="text-sm text-rose-700">{error || 'Гру не знайдено.'}</p>
-          <button onClick={onExit} className="px-5 py-2.5 rounded-xl bg-teal-800 text-white text-sm font-bold">
-            ← Назад
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const teamInfo = player?.team && TEAM_META[player.team] ? TEAM_META[player.team] : null;
-  const doneAll = idx >= questions.length;
-  const isFinished = Boolean(session && (session.status === 'finished' || (session.status === 'playing' && doneAll)));
-
-  // Нарахування висоти після завершення живої гри (антифармінг delta-only)
+  // Нарахування висоти після завершення живої гри (ВИЩЕ всіх умовних return!)
   useEffect(() => {
-    if (!isFinished || !session || !studentSession?.studentId || elevationAwardedRef.current) return;
+    if (!isFinished || !session?.id || !studentSession?.studentId || elevationAwardedRef.current) {
+      return;
+    }
     elevationAwardedRef.current = true;
     (async () => {
       try {
-        const g12 = calculateGrade12(myCorrect, Math.max(1, questions.length));
+        const g12 = calculateGrade12(myCorrect, Math.max(1, safeQuestions.length));
         const res = await awardStudentElevation({
           studentId: studentSession.studentId,
           activityType: 'game',
           sourceId: `game:${session.id}`,
           sourceTitle:
-            topicTitle || (session.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'),
+            topicTitle || (session?.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'),
           grade12: g12,
           honestyStatus: 'clean',
         });
-        setElevationResult(res);
-        if (res.persisted && (res.awardedDelta > 0 || res.newElevation > 0)) {
+        setElevationResult(res || null);
+        if (res?.persisted && (res.awardedDelta > 0 || res.newElevation > 0)) {
           onElevationAwarded?.({
             delta: res.awardedDelta,
             newElevation: res.newElevation,
@@ -172,42 +194,187 @@ export default function LivePlayPage({ sessionId, studentSession, onElevationAwa
         // Не блокуємо завершення гри
       }
     })();
-  }, [isFinished, session, studentSession?.studentId, myCorrect, questions.length, topicTitle, onElevationAwarded]);
+  }, [isFinished, session, studentSession?.studentId, myCorrect, safeQuestions.length, topicTitle, onElevationAwarded]);
+
+  async function registerCorrectHit() {
+    const nextCount = myCorrect + 1;
+    setMyCorrect(nextCount);
+    setFlashGreen(true);
+    try {
+      playDing(true);
+    } catch {
+      // Ігноруємо помилки звуку у WebView
+    }
+    try {
+      navigator?.vibrate?.(40);
+    } catch {
+      // Ігноруємо
+    }
+    if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = window.setTimeout(() => setFlashGreen(false), 450);
+
+    try {
+      if (player?.playerId) {
+        await supabase
+          .from('clio_live_players')
+          .update({ correct_count: nextCount })
+          .eq('id', player.playerId);
+      }
+
+      if (session?.mode === 'boss') {
+        const { data: fresh } = await supabase
+          .from('clio_live_sessions')
+          .select('boss_hp')
+          .eq('id', sessionId)
+          .maybeSingle();
+        if (fresh && Number(fresh.boss_hp) > 0) {
+          const nextHp = Math.max(0, Number(fresh.boss_hp) - 100);
+          await supabase
+            .from('clio_live_sessions')
+            .update({ boss_hp: nextHp })
+            .eq('id', sessionId);
+        }
+      }
+    } catch {
+      // Не ламаємо UI при короткому збої мережі
+    }
+  }
+
+  function handleAnswer(isRight, explanation) {
+    if (answered) return;
+    setAnswered({ right: Boolean(isRight), explanation: explanation || '' });
+    if (isRight) {
+      registerCorrectHit();
+    } else {
+      try {
+        playSoftMiss(true);
+      } catch {
+        // Ігноруємо
+      }
+    }
+  }
+
+  function goNext() {
+    setAnswered(null);
+    setIdx((i) => i + 1);
+  }
+
+  if (status === 'loading') {
+    return (
+      <div className="min-h-screen bg-[#F6F8F7] dark:bg-slate-900 text-[#0F172A] dark:text-slate-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm p-7 text-center space-y-3">
+          <Loader2 size={28} strokeWidth={1.75} className="mx-auto text-emerald-600 dark:text-emerald-400 animate-spin" />
+          <div className="text-sm font-semibold text-[#0F172A] dark:text-slate-50">
+            Підключаємось до гри…
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Перевіряємо кімнату та завантажуємо запитання
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'error' || status === 'not_found' || !session) {
+    return (
+      <div className="min-h-screen bg-[#F6F8F7] dark:bg-slate-900 text-[#0F172A] dark:text-slate-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm p-6 text-center space-y-4">
+          <div className="mx-auto w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+            <AlertCircle size={24} strokeWidth={1.75} />
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-lg font-bold text-[#0F172A] dark:text-slate-50">
+              {status === 'not_found' ? 'Гру не знайдено' : 'Помилка підключення'}
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {error || 'Не вдалося відкрити сесію живої гри.'}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-2">
+            {status === 'error' && (
+              <button
+                type="button"
+                onClick={loadSessionData}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition"
+              >
+                <RefreshCw size={16} strokeWidth={1.75} />
+                <span>Спробувати ще раз</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onExit}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-[#0F172A] dark:text-slate-50 text-sm font-semibold transition"
+            >
+              <ArrowLeft size={16} strokeWidth={1.75} />
+              <span>На головну</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const teamInfo = player?.team && TEAM_META[player.team] ? TEAM_META[player.team] : null;
+  const currentQ = safeQuestions[idx] || null;
+  const currentOptions = Array.isArray(currentQ?.options) ? currentQ.options : [];
 
   return (
-    <div className={`min-h-screen flex flex-col transition-colors duration-300 ${flashGreen ? 'bg-emerald-100' : 'bg-paper'}`}>
-      <header className="bg-[#fffdf9]/95 border-b border-line sticky top-0 z-20">
+    <div
+      className={`min-h-screen flex flex-col transition-colors duration-300 text-[#0F172A] dark:text-slate-50 ${
+        flashGreen ? 'bg-emerald-100 dark:bg-emerald-950/60' : 'bg-[#F6F8F7] dark:bg-slate-900'
+      }`}
+    >
+      <header className="bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20">
         <div className="max-w-xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {teamInfo ? (
-              <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold border ${teamInfo.soft}`}>
-                {teamInfo.emoji} {teamInfo.label}
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-[#0F172A] dark:text-slate-100 shrink-0">
+                <span className={`w-2.5 h-2.5 rounded-full ${teamInfo.bg}`} />
+                <span>{teamInfo.label}</span>
               </span>
             ) : (
-              <span className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-50 border border-amber-200 text-amber-900">
-                🐉 Проти Боса
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-300 shrink-0">
+                <Crown size={13} strokeWidth={1.75} />
+                <span>Проти Боса</span>
               </span>
             )}
-            <span className="text-xs font-bold text-stone-700 truncate">{player?.displayName || 'Гравець'}</span>
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
+              {player?.displayName || studentSession?.displayName || 'Гравець'}
+            </span>
           </div>
-          <span className="text-xs font-extrabold text-teal-800 shrink-0">
-            {session.mode === 'boss' ? `💥 ${myCorrect * 100} шкоди` : `🏰 +${myCorrect} пов.`}
+
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums shrink-0">
+            {session?.mode === 'boss' ? (
+              <>
+                <Swords size={14} strokeWidth={1.75} />
+                <span>{myCorrect * 100}</span>
+              </>
+            ) : (
+              <>
+                <Castle size={14} strokeWidth={1.75} />
+                <span>+{myCorrect}</span>
+              </>
+            )}
           </span>
         </div>
       </header>
 
       <main className="flex-1 max-w-xl w-full mx-auto px-4 py-6 flex flex-col justify-center">
         {/* Очікування в лобі */}
-        {session.status === 'lobby' && (
-          <div className="warm-card p-8 text-center space-y-4">
-            <div className="text-5xl mascot-idle">🚀</div>
-            <h1 className="font-editorial text-2xl font-bold text-stone-900">Ти в грі!</h1>
+        {session?.status === 'lobby' && (
+          <div className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm p-7 text-center space-y-4">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <Sparkles size={28} strokeWidth={1.75} />
+            </div>
+            <h1 className="text-2xl font-bold text-[#0F172A] dark:text-slate-50">Ти в грі!</h1>
             {teamInfo && (
-              <div className={`inline-block px-4 py-2 rounded-2xl border text-sm font-extrabold ${teamInfo.soft}`}>
-                Твоя команда: {teamInfo.emoji} {teamInfo.label}
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-sm font-bold text-[#0F172A] dark:text-slate-50">
+                <span className={`w-3 h-3 rounded-full ${teamInfo.bg}`} />
+                <span>Твоя команда: {teamInfo.label}</span>
               </div>
             )}
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
               Дивись на проєктор — щойно вчитель натисне «Почати гру!», запитання з’являться тут автоматично.
             </p>
           </div>
@@ -215,13 +382,15 @@ export default function LivePlayPage({ sessionId, studentSession, onElevationAwa
 
         {/* Фініш гри */}
         {isFinished && (
-          <div className="warm-card p-8 text-center space-y-5">
-            <div className="text-5xl">🏆</div>
-            <h1 className="font-editorial text-2xl font-bold text-stone-900">
-              {session.status === 'finished' ? 'Гру завершено!' : 'Усі запитання пройдено!'}
+          <div className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm p-7 text-center space-y-5">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <Trophy size={28} strokeWidth={1.75} />
+            </div>
+            <h1 className="text-2xl font-bold text-[#0F172A] dark:text-slate-50">
+              {session?.status === 'finished' ? 'Гру завершено!' : 'Усі запитання пройдено!'}
             </h1>
-            <p className="text-sm text-stone-600">
-              {session.mode === 'boss'
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {session?.mode === 'boss'
                 ? `Твій внесок: ${myCorrect} влучань (${myCorrect * 100} шкоди Босу)!`
                 : `Ти додав ${myCorrect} поверхів до вежі своєї команди!`}
             </p>
@@ -229,97 +398,137 @@ export default function LivePlayPage({ sessionId, studentSession, onElevationAwa
               <div className="space-y-2">
                 {elevationResult.awardedDelta > 0 ? (
                   <>
-                    <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold font-mono">
-                      <Mountain size={16} strokeWidth={1.75} className="text-emerald-600" />
+                    <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-sm font-bold font-mono">
+                      <Mountain size={16} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
                       <span>+{elevationResult.awardedDelta} м до сходження</span>
                     </div>
                     {elevationResult.leveledUp && elevationResult.newStation?.name && (
                       <div className="block">
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">
-                          <Sparkles size={13} strokeWidth={1.75} className="text-amber-600" />
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 text-amber-900 dark:text-amber-300 text-xs font-bold">
+                          <Sparkles size={13} strokeWidth={1.75} />
                           <span>Нова станція: {elevationResult.newStation.name}!</span>
                         </span>
                       </div>
                     )}
                   </>
                 ) : (
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Найкращий підйом за цю гру вже збережено
                   </p>
                 )}
               </div>
             )}
-            <p className="text-xs text-stone-500">Поглянь на проєктор, щоб побачити результати класу!</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Поглянь на проєктор, щоб побачити результати класу!
+            </p>
             <button
               type="button"
               onClick={onExit}
-              className="px-6 py-3 rounded-2xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition"
             >
-              ← Повернутися до тем
+              <ArrowLeft size={16} strokeWidth={1.75} />
+              <span>Повернутися до тем</span>
+            </button>
+          </div>
+        )}
+
+        {/* Активна гра без запитань у пакеті */}
+        {session?.status === 'playing' && safeQuestions.length === 0 && (
+          <div className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm p-7 text-center space-y-4">
+            <AlertCircle size={28} strokeWidth={1.75} className="mx-auto text-amber-500" />
+            <h2 className="text-lg font-bold text-[#0F172A] dark:text-slate-50">
+              Запитання ще завантажуються або відсутні
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Спробуй оновити кімнату або повідом учителя.
+            </p>
+            <button
+              type="button"
+              onClick={loadSessionData}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition"
+            >
+              <RefreshCw size={15} strokeWidth={1.75} />
+              <span>Оновити</span>
             </button>
           </div>
         )}
 
         {/* Активна гра */}
-        {session.status === 'playing' && !doneAll && questions[idx] && (
-          <div className="warm-card p-6 space-y-4">
-            <div className="flex items-center justify-between text-xs text-stone-500">
-              <span className="font-bold text-teal-800">
-                {questions[idx].kind === 'fact' ? '🔍 Правда чи Фейк?' : '⚡ Вибери відповідь'}
+        {session?.status === 'playing' && !doneAll && currentQ && (
+          <div className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-400">
+                {currentQ.kind === 'fact' ? (
+                  <>
+                    <Search size={14} strokeWidth={1.75} />
+                    <span>Правда чи Фейк?</span>
+                  </>
+                ) : (
+                  <>
+                    <Zap size={14} strokeWidth={1.75} />
+                    <span>Вибери відповідь</span>
+                  </>
+                )}
               </span>
-              <span>{idx + 1} / {questions.length}</span>
+              <span className="font-mono tabular-nums font-semibold">
+                {idx + 1} / {safeQuestions.length}
+              </span>
             </div>
 
-            <MediaImage src={questions[idx].image_url} alt="Ілюстрація" maxHeight="max-h-48" />
+            {currentQ.image_url && (
+              <MediaImage src={currentQ.image_url} alt="Ілюстрація" maxHeight="max-h-48" />
+            )}
 
             <div className="flex items-start justify-between gap-2">
-              <h2 className="font-editorial text-lg font-bold text-stone-900 leading-snug">
-                {questions[idx].text}
+              <h2 className="text-lg font-bold text-[#0F172A] dark:text-slate-50 leading-snug">
+                {currentQ.text}
               </h2>
-              <SpeakButton text={questions[idx].text} />
+              <SpeakButton text={currentQ.text} />
             </div>
 
-            {questions[idx].kind === 'fact' ? (
+            {currentQ.kind === 'fact' ? (
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
                   disabled={Boolean(answered)}
-                  onClick={() => handleAnswer(!questions[idx].isFake, questions[idx].explanation)}
-                  className={`py-4 rounded-2xl border text-base font-bold transition ${
-                    answered && !questions[idx].isFake
-                      ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
-                      : 'bg-white border-line hover:border-emerald-400 text-stone-800'
+                  onClick={() => handleAnswer(!currentQ.isFake, currentQ.explanation)}
+                  className={`inline-flex items-center justify-center gap-2 py-4 rounded-xl border text-base font-bold transition ${
+                    answered && !currentQ.isFake
+                      ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-400 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-[#0F172A] dark:text-slate-100'
                   }`}
                 >
-                  ✓ Правда
+                  <Check size={18} strokeWidth={2} />
+                  <span>Правда</span>
                 </button>
                 <button
                   type="button"
                   disabled={Boolean(answered)}
-                  onClick={() => handleAnswer(questions[idx].isFake, questions[idx].explanation)}
-                  className={`py-4 rounded-2xl border text-base font-bold transition ${
-                    answered && questions[idx].isFake
-                      ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
-                      : 'bg-white border-line hover:border-rose-400 text-stone-800'
+                  onClick={() => handleAnswer(Boolean(currentQ.isFake), currentQ.explanation)}
+                  className={`inline-flex items-center justify-center gap-2 py-4 rounded-xl border text-base font-bold transition ${
+                    answered && currentQ.isFake
+                      ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-400 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-rose-400 text-[#0F172A] dark:text-slate-100'
                   }`}
                 >
-                  🚩 Фейк
+                  <Flag size={17} strokeWidth={1.75} />
+                  <span>Фейк</span>
                 </button>
               </div>
             ) : (
               <div className="space-y-2.5">
-                {questions[idx].options.map((opt, i) => {
-                  const isCorrectOpt = i === questions[idx].correct;
+                {currentOptions.map((opt, i) => {
+                  const isCorrectOpt = i === currentQ.correct;
                   return (
                     <button
                       key={i}
                       type="button"
                       disabled={Boolean(answered)}
-                      onClick={() => handleAnswer(isCorrectOpt, questions[idx].explanation)}
-                      className={`w-full text-left px-4 py-3 rounded-2xl border text-sm font-semibold transition ${
+                      onClick={() => handleAnswer(isCorrectOpt, currentQ.explanation)}
+                      className={`w-full text-left px-4 py-3 rounded-xl border text-sm font-semibold transition ${
                         answered && isCorrectOpt
-                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
-                          : 'bg-white border-line hover:border-teal-600 text-stone-800'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-400 text-emerald-950 dark:text-emerald-200'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-[#0F172A] dark:text-slate-100'
                       }`}
                     >
                       {opt}
@@ -331,23 +540,33 @@ export default function LivePlayPage({ sessionId, studentSession, onElevationAwa
 
             {answered && (
               <div className="space-y-3 pt-1">
-                <div className={`p-3.5 rounded-2xl border text-xs sm:text-sm ${
-                  answered.right
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-950 font-bold'
-                    : 'bg-amber-50 border-amber-200 text-amber-950'
-                }`}>
-                  {answered.right
-                    ? session.mode === 'boss'
-                      ? '💥 Влучно! -100 HP Босу!'
-                      : '🏰 Супер! +1 поверх до вежі твоєї команди!'
-                    : `💡 Підказка: ${answered.explanation || 'Спробуй наступне запитання!'}`}
+                <div
+                  className={`flex items-start gap-2 p-3.5 rounded-xl border text-xs sm:text-sm ${
+                    answered.right
+                      ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-950 dark:text-emerald-200 font-semibold'
+                      : 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-950 dark:text-amber-200'
+                  }`}
+                >
+                  {answered.right ? (
+                    <Swords size={16} strokeWidth={1.75} className="shrink-0 mt-0.5" />
+                  ) : (
+                    <Lightbulb size={16} strokeWidth={1.75} className="shrink-0 mt-0.5" />
+                  )}
+                  <span>
+                    {answered.right
+                      ? session?.mode === 'boss'
+                        ? 'Влучно! -100 HP Босу!'
+                        : 'Супер! +1 поверх до вежі твоєї команди!'
+                      : `Підказка: ${answered.explanation || 'Спробуй наступне запитання!'}`}
+                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={goNext}
-                  className="w-full py-3 rounded-2xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold transition"
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition"
                 >
-                  Далі →
+                  <span>Далі</span>
+                  <ArrowRight size={16} strokeWidth={1.75} />
                 </button>
               </div>
             )}
