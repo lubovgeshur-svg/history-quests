@@ -8,6 +8,7 @@ import TeacherDashboard from './components/TeacherDashboard';
 import QuestEditor from './components/QuestEditor';
 import StudentJoinPage from './components/StudentJoinPage';
 import StudentTopicsPage from './components/StudentTopicsPage';
+import StudentHomeTab from './components/student/StudentHomeTab';
 import LessonPage from './components/LessonPage';
 import LiveHostPage from './components/live/LiveHostPage';
 import LiveJoinPage from './components/live/LiveJoinPage';
@@ -355,8 +356,32 @@ function AppContent() {
       );
     }
     if (studentSession) {
+      const pathname = window.location.pathname || '/';
+      const isLearnRoute =
+        pathname === '/learn' || pathname.startsWith('/learn/') || worldSpace === 'campfire';
+      const searchParams = new URLSearchParams(window.location.search || '');
+      const rawSub = searchParams.get('sub') || '';
+      const validSubs = ['lessons', 'warmups', 'games', 'assessments'];
+      const learnSubTab = validSubs.includes(rawSub)
+        ? rawSub
+        : worldSpace === 'campfire'
+          ? 'games'
+          : 'lessons';
       const activeTab =
-        worldSpace === 'tent' ? 'profile' : worldSpace === 'map' ? 'progress' : 'tasks';
+        worldSpace === 'tent'
+          ? 'profile'
+          : worldSpace === 'map'
+            ? 'progress'
+            : isLearnRoute
+              ? 'learn'
+              : 'home';
+      const openLessonRoute = (tid, track, opts) => {
+        const params = new URLSearchParams();
+        if (track && track !== 'standard') params.set('track', track);
+        if (opts?.rematch) params.set('rematch', '1');
+        const qs = params.toString();
+        navigateTo(`/lesson/${encodeURIComponent(tid)}${qs ? `?${qs}` : ''}`);
+      };
       return (
         <StudentLayout
           activeTab={activeTab}
@@ -371,29 +396,24 @@ function AppContent() {
               studentSession={studentSession}
               onNavigate={navigateTo}
               onGoLiveJoin={() => navigateTo('/live/join')}
-              onOpenLesson={(tid, track, opts) => {
-                const params = new URLSearchParams();
-                if (track && track !== 'standard') params.set('track', track);
-                if (opts?.rematch) params.set('rematch', '1');
-                const qs = params.toString();
-                navigateTo(`/lesson/${encodeURIComponent(tid)}${qs ? `?${qs}` : ''}`);
-              }}
+              onOpenLesson={openLessonRoute}
             />
-          ) : (
+          ) : isLearnRoute ? (
             <StudentTopicsPage
               studentSession={studentSession}
-              initialTab={worldSpace === 'campfire' ? 'games' : 'lessons'}
+              initialTab={learnSubTab}
               onElevationAwarded={handleElevationAwarded}
               onGoLiveJoin={() => navigateTo('/live/join')}
               onJoinLiveByPin={(pin) => navigateTo(`/live/join?pin=${encodeURIComponent(pin)}`)}
               onOpenWarmup={(id) => navigateTo(`/warmup/${encodeURIComponent(id)}`)}
-              onOpenLesson={(tid, track, opts) => {
-                const params = new URLSearchParams();
-                if (track && track !== 'standard') params.set('track', track);
-                if (opts?.rematch) params.set('rematch', '1');
-                const qs = params.toString();
-                navigateTo(`/lesson/${encodeURIComponent(tid)}${qs ? `?${qs}` : ''}`);
-              }}
+              onOpenLesson={openLessonRoute}
+            />
+          ) : (
+            <StudentHomeTab
+              studentSession={studentSession}
+              onOpenLearn={(sub) => navigateTo(`/learn?sub=${encodeURIComponent(sub || 'lessons')}`)}
+              onOpenProgress={() => navigateTo('/world')}
+              onOpenLesson={openLessonRoute}
             />
           )}
         </StudentLayout>

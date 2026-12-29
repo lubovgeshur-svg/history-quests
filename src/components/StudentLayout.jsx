@@ -1,15 +1,16 @@
-import { BookOpen, Compass, LogOut, Mountain, User } from 'lucide-react';
+import { BookOpen, Compass, Home, LogOut, TrendingUp, User } from 'lucide-react';
 import { formatGradeLabel } from '../lib/clioSession';
 import ThemeToggleButton from './ThemeToggleButton';
 
 export const STUDENT_TABS = [
-  { key: 'tasks', path: '/', Icon: BookOpen, label: 'Завдання' },
-  { key: 'progress', path: '/world', Icon: Mountain, label: 'Прогрес' },
+  { key: 'home', path: '/', Icon: Home, label: 'Головна' },
+  { key: 'learn', path: '/learn', Icon: BookOpen, label: 'Навчання' },
+  { key: 'progress', path: '/world', Icon: TrendingUp, label: 'Прогрес' },
   { key: 'profile', path: '/world/tent', Icon: User, label: 'Профіль' },
 ];
 
 export default function StudentLayout({
-  activeTab = 'tasks',
+  activeTab = 'home',
   studentName,
   grade,
   onNavigate,
@@ -36,7 +37,7 @@ export default function StudentLayout({
             </span>
           </button>
 
-          {/* ПК-навігація: рівно 3 вкладки */}
+          {/* ПК-навігація: 4 вкладки */}
           <nav className="hidden md:flex items-center gap-1" aria-label="Меню учня">
             {STUDENT_TABS.map(({ key, path, Icon, label }) => {
               const active = activeTab === key;
@@ -83,12 +84,12 @@ export default function StudentLayout({
         {children}
       </main>
 
-      {/* Нижнє меню на смартфоні: рівно 3 вкладки */}
+      {/* Нижнє меню на смартфоні: 4 вкладки */}
       <nav
         aria-label="Мобільне меню учня"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700"
       >
-        <div className="grid grid-cols-3 h-16">
+        <div className="grid grid-cols-4 h-16">
           {STUDENT_TABS.map(({ key, path, Icon, label }) => {
             const active = activeTab === key;
             return (
@@ -96,14 +97,14 @@ export default function StudentLayout({
                 key={key}
                 type="button"
                 onClick={() => onNavigate(path)}
-                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+                className={`px-1 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
                   active
                     ? 'text-emerald-600 dark:text-amber-400'
                     : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 <Icon size={20} strokeWidth={1.75} />
-                <span className="leading-none">{label}</span>
+                <span className="leading-none truncate max-w-full">{label}</span>
               </button>
             );
           })}

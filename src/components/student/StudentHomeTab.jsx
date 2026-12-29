@@ -1,0 +1,675 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  BookOpen,
+  ChevronRight,
+  Clock,
+  Gamepad2,
+  KeyRound,
+  Mountain,
+  Play,
+  ShieldCheck,
+  X,
+  Zap,
+} from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { extractGradeNumber, formatGradeLabel } from '../../lib/clioSession';
+import { getGradeTone, resolveGrade12 } from '../../lib/grading';
+import { getBuiltinLessonsForGrade } from '../../data/builtinLessons';
+import { WARMUPS_REGISTRY } from '../../data/warmupsRegistry';
+import { ASSESSMENT_STATUS_META } from '../../utils/assessmentPool';
+import AssessmentPlayer from './AssessmentPlayer';
+
+export default function StudentHomeTab({
+  studentSession,
+  onOpenLearn,
+  onOpenProgress,
+  onOpenLesson,
+}) {
+  // Усі хуки суворо на початку компонента
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [elevationM, setElevationM] = useState(Number(studentSession?.elevationM || 0));
+  const [assessments, setAssessments] = useState([]);
+  const [attemptsByAssessment, setAttemptsByAssessment] = useState({});
+  const [topics, setTopics] = useState([]);
+  const [packIds, setPackIds] = useState(() => new Set());
+  const [progressByTopic, setProgressByTopic] = useState({});
+  const [activeLiveCount, setActiveLiveCount] = useState(0);
+
+  const [codeModalItem, setCodeModalItem] = useState(null);
+  const [codeInput, setCodeInput] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const [starting, setStarting] = useState(false);
+  const [activeExam, setActiveExam] = useState(null); // { assessment, attempt }
+
+  const studentGrade = extractGradeNumber(studentSession?.grade || studentSession?.className);
+  const gradeLabel = formatGradeLabel(studentGrade);
+
+  const loadHomeData = useCallback(async () => {
+    if (!studentSession?.classId || !studentSession?.studentId) {
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    try {
+      const progressPromise = supabase
+        .from('clio_lesson_progress')
+        .select('topic_id, quiz_score, grade_12, completed_stations, updated_at')
+        .eq('student_id', studentSession.studentId)
+        .then(async (res) => {
+          if (!res.error) return res;
+          return supabase
+            .from('clio_lesson_progress')
+            .select('topic_id, quiz_score, completed_stations')
+            .eq('student_id', studentSession.studentId);
+        });
+
+      const [stRes, assRes, tRes, pRes, prRes, liveRes] = await Promise.all([
+        supabase
+          .from('clio_students')
+          .select('elevation_m')
+          .eq('id', studentSession.studentId)
+          .maybeSingle(),
+        supabase
+          .from('clio_assessments')
+          .select('id, class_id, title, pack_ids, access_code, status, show_review, config, paused_at, created_at')
+          .eq('class_id', studentSession.classId)
+          .in('status', ['open', 'paused', 'closed'])
+          .order('created_at', { ascending: false })
+          .then((res) => (res.error ? { data: [] } : res)),
+        supabase
+          .from('clio_topic_access')
+          .select('id, class_id, topic_id, title, sort_order, is_unlocked, track_level, target_student_ids')
+          .eq('class_id', studentSession.classId)
+          .order('sort_order', { ascending: true }),
+        supabase.from('clio_lesson_packs').select('topic_id'),
+        progressPromise,
+        supabase
+          .from('clio_live_sessions')
+          .select('id', { count: 'exact', head: true })
+          .eq('class_id', studentSession.classId)
+          .in('status', ['lobby', 'playing']),
+      ]);
+
+      if (typeof stRes?.data?.elevation_m === 'number') {
+        setElevationM(stRes.data.elevation_m);
+      }
+
+      const assRows = Array.isArray(assRes?.data) ? assRes.data : [];
+      setAssessments(assRows);
+
+      if (assRows.length > 0) {
+        const assIds = assRows.map((a) => a.id);
+        const attRes = await supabase
+          .from('clio_assessment_attempts')
+          .select('*')
+          .eq('student_id', studentSession.studentId)
+          .in('assessment_id', assIds)
+          .then((res) => (res.error ? { data: [] } : res));
+
+        const attMap = {};
+        (attRes?.data || []).forEach((a) => {
+          attMap[a.assessment_id] = a;
+        });
+        setAttemptsByAssessment(attMap);
+      } else {
+        setAttemptsByAssessment({});
+      }
+
+      const visibleTopics = (tRes?.data || []).filter(
+        (t) =>
+          t.target_student_ids === null ||
+          !Array.isArray(t.target_student_ids) ||
+          t.target_student_ids.includes(studentSession.studentId)
+      );
+
+      const fetchedPackIds = new Set((pRes?.data || []).map((p) => p.topic_id));
+      const existingTopicIds = new Set(visibleTopics.map((t) => t.topic_id));
+      const builtinForGrade = getBuiltinLessonsForGrade(studentGrade).filter(
+        (bp) => bp?.meta?.id && !existingTopicIds.has(bp.meta.id)
+      );
+
+      builtinForGrade.forEach((bp) => fetchedPackIds.add(bp.meta.id));
+      const mergedTopics = [
+        ...visibleTopics,
+        ...builtinForGrade.map((bp, idx) => ({
+          id: `builtin:${bp.meta.id}`,
+          topic_id: bp.meta.id,
+          title: bp.meta.title,
+          sort_order: 1000 + idx,
+          is_unlocked: true,
+          track_level: 'standard',
+          isBuiltin: true,
+        })),
+      ];
+
+      const prMap = {};
+      (prRes?.data || []).forEach((r) => {
+        prMap[r.topic_id] = r;
+      });
+
+      setTopics(mergedTopics);
+      setPackIds(fetchedPackIds);
+      setProgressByTopic(prMap);
+      setActiveLiveCount(typeof liveRes?.count === 'number' ? liveRes.count : 0);
+    } catch (e) {
+      setError(e?.message || 'Не вдалося завантажити головний екран.');
+    } finally {
+      setLoading(false);
+    }
+  }, [studentSession?.classId, studentSession?.studentId, studentGrade]);
+
+  useEffect(() => {
+    loadHomeData();
+  }, [loadHomeData]);
+
+  // Пріоритет 1: відкрита або поставлена на паузу контрольна, яку учень ще не здав
+  const urgentAssessment = useMemo(() => {
+    return (
+      assessments.find(
+        (a) =>
+          (a.status === 'open' || a.status === 'paused') &&
+          attemptsByAssessment[a.id]?.status !== 'submitted'
+      ) || null
+    );
+  }, [assessments, attemptsByAssessment]);
+
+  const urgentAttempt = urgentAssessment ? attemptsByAssessment[urgentAssessment.id] || null : null;
+
+  // Пріоритет 2: останній доступний урок класу (бажано ще без фінальної оцінки)
+  const unlockedTopics = useMemo(
+    () => topics.filter((t) => t.is_unlocked),
+    [topics]
+  );
+
+  const currentLesson = useMemo(() => {
+    if (unlockedTopics.length === 0) return null;
+    const ungraded = unlockedTopics.filter((t) => resolveGrade12(progressByTopic[t.topic_id]) === null);
+    if (ungraded.length > 0) return ungraded[ungraded.length - 1];
+    return unlockedTopics[unlockedTopics.length - 1];
+  }, [unlockedTopics, progressByTopic]);
+
+  const warmupsCount = useMemo(
+    () => WARMUPS_REGISTRY.filter((w) => Number(w.grade) === Number(studentGrade)).length,
+    [studentGrade]
+  );
+
+  const visibleAssessmentsCount = useMemo(
+    () =>
+      assessments.filter(
+        (a) => a.status === 'open' || a.status === 'paused' || Boolean(attemptsByAssessment[a.id])
+      ).length,
+    [assessments, attemptsByAssessment]
+  );
+
+  // Останній результат (серед зданих контрольних та оцінених уроків)
+  const latestResult = useMemo(() => {
+    const candidates = [];
+
+    assessments.forEach((a) => {
+      const att = attemptsByAssessment[a.id];
+      const g = Number(att?.score_12);
+      if (att?.status === 'submitted' && Number.isFinite(g) && g > 0) {
+        candidates.push({
+          title: a.title,
+          grade12: g,
+          kindLabel: 'Контрольна',
+          ts: att.submitted_at ? Date.parse(att.submitted_at) : 0,
+        });
+      }
+    });
+
+    const titleByTopicId = {};
+    topics.forEach((t) => {
+      titleByTopicId[t.topic_id] = t.title;
+    });
+
+    Object.entries(progressByTopic).forEach(([tid, prog]) => {
+      if (String(tid).startsWith('warmup:')) return;
+      const g = resolveGrade12(prog);
+      if (g !== null && g > 0) {
+        candidates.push({
+          title: titleByTopicId[tid] || tid,
+          grade12: g,
+          kindLabel: 'Урок',
+          ts: prog?.updated_at ? Date.parse(prog.updated_at) : 0,
+        });
+      }
+    });
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => b.ts - a.ts);
+    return candidates[0];
+  }, [assessments, attemptsByAssessment, topics, progressByTopic]);
+
+  const startAssessmentWithCode = useCallback(
+    async (rawCode) => {
+      if (!codeModalItem || starting) return;
+      const clean = String(rawCode ?? '').replace(/\D/g, '').trim();
+      const expected = String(codeModalItem.access_code ?? '').trim();
+
+      if (clean.length < 4) {
+        setCodeError('Введіть 4 цифри коду допуску.');
+        return;
+      }
+      if (clean !== expected) {
+        setCodeError('Невірний код допуску.');
+        return;
+      }
+
+      setStarting(true);
+      setCodeError('');
+      try {
+        const seed = `${codeModalItem.id}:${studentSession.studentId}`;
+        const insertPayload = {
+          assessment_id: codeModalItem.id,
+          student_id: studentSession.studentId,
+          seed,
+          status: 'in_progress',
+          current_index: 0,
+          answers: {},
+          anticheat_flags: {
+            tab_switches: 0,
+            away_seconds: 0,
+            split_screen: false,
+            events: [],
+          },
+        };
+
+        let attemptRow = null;
+        const { data, error: insErr } = await supabase
+          .from('clio_assessment_attempts')
+          .insert(insertPayload)
+          .select('*')
+          .single();
+
+        if (insErr) {
+          const { data: existing, error: fetchErr } = await supabase
+            .from('clio_assessment_attempts')
+            .select('*')
+            .eq('assessment_id', codeModalItem.id)
+            .eq('student_id', studentSession.studentId)
+            .maybeSingle();
+          if (fetchErr || !existing) throw insErr;
+          attemptRow = existing;
+        } else {
+          attemptRow = data;
+        }
+
+        const chosenAssessment = codeModalItem;
+        setAttemptsByAssessment((prev) => ({
+          ...prev,
+          [chosenAssessment.id]: attemptRow,
+        }));
+        setCodeModalItem(null);
+        setCodeInput('');
+        setActiveExam({ assessment: chosenAssessment, attempt: attemptRow });
+      } catch (e) {
+        setCodeError(e?.message || 'Не вдалося розпочати контрольну.');
+      } finally {
+        setStarting(false);
+      }
+    },
+    [codeModalItem, starting, studentSession?.studentId]
+  );
+
+  const handleCodeChange = (e) => {
+    const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+    setCodeInput(val);
+    setCodeError('');
+    if (val.length === 4) startAssessmentWithCode(val);
+  };
+
+  if (activeExam) {
+    return (
+      <AssessmentPlayer
+        assessment={activeExam.assessment}
+        attempt={activeExam.attempt}
+        studentSession={studentSession}
+        onSubmitted={(updatedAttempt) => {
+          if (updatedAttempt?.assessment_id) {
+            setAttemptsByAssessment((prev) => ({
+              ...prev,
+              [updatedAttempt.assessment_id]: updatedAttempt,
+            }));
+          }
+          setActiveExam(null);
+          loadHomeData();
+        }}
+        onExit={() => {
+          setActiveExam(null);
+          loadHomeData();
+        }}
+      />
+    );
+  }
+
+  const firstName = String(studentSession?.displayName || 'Учень').trim();
+
+  return (
+    <div className="max-w-lg mx-auto space-y-3.5 pb-4">
+      {/* 1. Компактна шапка привітання */}
+      <div className="flex items-center justify-between gap-2.5 pt-0.5">
+        <div className="min-w-0 flex items-center gap-2">
+          <h1 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-slate-50 truncate">
+            {firstName}
+          </h1>
+          {gradeLabel && (
+            <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+              {gradeLabel}
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onOpenProgress?.()}
+          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-xs font-mono font-bold text-amber-700 dark:text-amber-300"
+        >
+          <Mountain size={13} strokeWidth={1.75} />
+          <span>{elevationM} м</span>
+        </button>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-500/40 text-xs sm:text-sm text-rose-700 dark:text-rose-200 flex items-center gap-2"
+        >
+          <AlertCircle size={15} strokeWidth={1.75} className="shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* 2. Головна картка «Прямо зараз» */}
+      {loading ? (
+        <div className="clio-surface p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+          Завантажуємо завдання…
+        </div>
+      ) : urgentAssessment ? (() => {
+        const isPaused = urgentAssessment.status === 'paused';
+        const isInProgress = urgentAttempt?.status === 'in_progress';
+        const stMeta = ASSESSMENT_STATUS_META[urgentAssessment.status] || ASSESSMENT_STATUS_META.open;
+        const timeMin = Number(urgentAssessment.config?.time_limit_min || 15);
+
+        return (
+          <section
+            className={`rounded-3xl border-2 p-5 space-y-4 shadow-sm ${
+              isPaused
+                ? 'bg-amber-50/80 dark:bg-amber-500/10 border-amber-400 dark:border-amber-500/50'
+                : 'bg-emerald-50/80 dark:bg-emerald-500/10 border-emerald-500 dark:border-emerald-400/60'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${
+                  isPaused
+                    ? 'text-amber-800 dark:text-amber-300'
+                    : 'text-emerald-800 dark:text-emerald-300'
+                }`}
+              >
+                <ShieldCheck size={16} strokeWidth={1.75} />
+                <span>Прямо зараз · Контрольна</span>
+              </span>
+              <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${stMeta.badgeCls}`}>
+                {stMeta.label}
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold text-[#0F172A] dark:text-slate-50 leading-snug">
+                {urgentAssessment.title}
+              </h2>
+              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                <Clock size={13} strokeWidth={1.75} />
+                <span>Ліміт часу: {timeMin} хв</span>
+              </div>
+            </div>
+
+            {isInProgress ? (
+              <button
+                type="button"
+                onClick={() => setActiveExam({ assessment: urgentAssessment, attempt: urgentAttempt })}
+                className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2 transition shadow-sm"
+              >
+                <Play size={17} strokeWidth={2} />
+                <span>Продовжити контрольну</span>
+              </button>
+            ) : isPaused ? (
+              <div className="text-xs font-semibold text-amber-800 dark:text-amber-200 text-center py-2">
+                Роботу тимчасово поставлено на паузу вчителем.
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setCodeModalItem(urgentAssessment);
+                  setCodeInput('');
+                  setCodeError('');
+                }}
+                className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2 transition shadow-sm"
+              >
+                <KeyRound size={17} strokeWidth={1.75} />
+                <span>Ввести код і почати</span>
+              </button>
+            )}
+          </section>
+        );
+      })() : currentLesson ? (() => {
+        const prog = progressByTopic[currentLesson.topic_id];
+        const g12 = resolveGrade12(prog);
+        const stationsDone = Array.isArray(prog?.completed_stations)
+          ? prog.completed_stations.length
+          : 0;
+        const progressLabel =
+          g12 !== null
+            ? `Оцінка: ${g12} / 12`
+            : stationsDone > 0
+              ? `Станцій пройдено: ${stationsDone} / 4`
+              : 'Нова тема';
+
+        return (
+          <section className="clio-surface p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                <BookOpen size={15} strokeWidth={1.75} />
+                <span>Прямо зараз · Урок</span>
+              </span>
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {progressLabel}
+              </span>
+            </div>
+
+            <h2 className="text-lg font-bold text-[#0F172A] dark:text-slate-50 leading-snug">
+              {currentLesson.title}
+            </h2>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (packIds.has(currentLesson.topic_id) && onOpenLesson) {
+                  onOpenLesson(currentLesson.topic_id, currentLesson.track_level || 'standard');
+                } else {
+                  onOpenLearn?.('lessons');
+                }
+              }}
+              className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2 transition shadow-sm"
+            >
+              <Play size={17} strokeWidth={2} />
+              <span>Продовжити урок</span>
+            </button>
+          </section>
+        );
+      })() : (
+        <section className="clio-surface p-5 text-center space-y-2">
+          <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            Наразі нових завдань немає
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Можна потренуватися в розминках або іграх нижче.
+          </p>
+        </section>
+      )}
+
+      {/* 3. Швидка навігація (2x2) */}
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => onOpenLearn?.('lessons')}
+          className="clio-surface p-4 text-left space-y-2 hover:border-emerald-400 dark:hover:border-emerald-500/50 transition"
+        >
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <BookOpen size={18} strokeWidth={1.75} />
+          </div>
+          <div>
+            <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50">Уроки</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {loading ? '…' : `${unlockedTopics.length} тем`}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenLearn?.('warmups')}
+          className="clio-surface p-4 text-left space-y-2 hover:border-amber-400 dark:hover:border-amber-500/50 transition"
+        >
+          <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <Zap size={18} strokeWidth={1.75} />
+          </div>
+          <div>
+            <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50">Розминки</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {`${warmupsCount} вправ`}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenLearn?.('games')}
+          className="clio-surface p-4 text-left space-y-2 hover:border-violet-400 dark:hover:border-violet-500/50 transition"
+        >
+          <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center">
+            <Gamepad2 size={18} strokeWidth={1.75} />
+          </div>
+          <div>
+            <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50">Ігри</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {activeLiveCount > 0 ? `${activeLiveCount} живих` : '3 аркади'}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenLearn?.('assessments')}
+          className="clio-surface p-4 text-left space-y-2 hover:border-indigo-400 dark:hover:border-indigo-500/50 transition"
+        >
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+            <ShieldCheck size={18} strokeWidth={1.75} />
+          </div>
+          <div>
+            <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50">Контрольні</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {loading ? '…' : `${visibleAssessmentsCount} робіт`}
+            </div>
+          </div>
+        </button>
+      </div>
+
+      {/* 4. Компактний рядок «Останній результат» */}
+      {latestResult && (() => {
+        const tone = getGradeTone(latestResult.grade12);
+        return (
+          <button
+            type="button"
+            onClick={() => onOpenProgress?.()}
+            className="w-full clio-surface px-4 py-3 flex items-center justify-between gap-3 text-left hover:border-emerald-400 dark:hover:border-emerald-500/50 transition"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Останній результат · {latestResult.kindLabel}
+              </div>
+              <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50 truncate">
+                {latestResult.title}
+              </div>
+            </div>
+            <div className="shrink-0 flex items-center gap-2">
+              <span className={`px-2.5 py-1 rounded-xl border font-mono text-sm font-bold ${tone.badgeCls}`}>
+                {latestResult.grade12} / 12
+              </span>
+              <ChevronRight size={16} strokeWidth={1.75} className="text-slate-400" />
+            </div>
+          </button>
+        );
+      })()}
+
+      {/* Модалка введення 4-значного коду допуску прямо з Головної */}
+      {codeModalItem && (
+        <div className="fixed inset-0 z-[90] bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-6 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <KeyRound size={18} strokeWidth={1.75} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                    Код допуску
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
+                    {codeModalItem.title}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCodeModalItem(null);
+                  setCodeInput('');
+                  setCodeError('');
+                }}
+                aria-label="Закрити"
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex items-center justify-center transition"
+              >
+                <X size={18} strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={4}
+                value={codeInput}
+                onChange={handleCodeChange}
+                placeholder="0000"
+                autoFocus
+                className="w-full h-14 text-center font-mono text-2xl font-bold tracking-[0.45em] rounded-2xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              {codeError && (
+                <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400 text-center">
+                  {codeError}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => startAssessmentWithCode(codeInput)}
+              disabled={starting || codeInput.length < 4}
+              className="w-full min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-sm font-semibold transition disabled:opacity-50"
+            >
+              {starting ? 'Перевіряємо…' : 'Почати контрольну'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

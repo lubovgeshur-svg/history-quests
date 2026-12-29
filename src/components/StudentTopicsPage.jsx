@@ -14,9 +14,9 @@ import StudentAssessmentsSection from './student/StudentAssessmentsSection';
 
 const SUB_TABS = [
   { key: 'lessons', label: 'Уроки' },
-  { key: 'assessments', label: 'Контрольні' },
   { key: 'warmups', label: 'Розминки' },
   { key: 'games', label: 'Ігри' },
+  { key: 'assessments', label: 'Контрольні' },
 ];
 
 export default function StudentTopicsPage({
@@ -29,6 +29,10 @@ export default function StudentTopicsPage({
   onJoinLiveByPin,
 }) {
   const [subTab, setSubTab] = useState(initialTab);
+
+  useEffect(() => {
+    setSubTab(initialTab);
+  }, [initialTab]);
   const [topics, setTopics] = useState([]);
   const [packIds, setPackIds] = useState(() => new Set());
   const [packMetaByTopic, setPackMetaByTopic] = useState({});
