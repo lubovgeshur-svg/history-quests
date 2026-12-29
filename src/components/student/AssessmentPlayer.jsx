@@ -98,12 +98,12 @@ function QuestionMediaBlock({ media, alt, maxHeight = null, onLightboxChange }) 
   return (
     <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
       {media.sourceText && (
-        <div className="border-l-4 border-emerald-500 bg-slate-50 dark:bg-slate-900/60 px-3.5 py-2.5 rounded-r-xl space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+        <div className="border-l-4 border-amber-500 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-3 rounded-r-xl space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
             <FileText size={13} strokeWidth={1.75} />
             <span>Історичне джерело</span>
           </div>
-          <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200 whitespace-normal break-words">
+          <p className="italic text-sm sm:text-[15px] leading-relaxed text-slate-700 dark:text-slate-200 whitespace-normal break-words">
             {media.sourceText}
           </p>
         </div>
@@ -117,6 +117,7 @@ function QuestionMediaBlock({ media, alt, maxHeight = null, onLightboxChange }) 
           alt={alt}
           variant="student"
           maxHeight={maxHeight}
+          hideCaption
           onLightboxChange={onLightboxChange}
         />
       ))}
@@ -781,58 +782,17 @@ export default function AssessmentPlayer({
                       const arr = Array.isArray(currentAnswer) ? currentAnswer : [];
                       const orderPos = arr.indexOf(item.id);
                       const isPicked = orderPos !== -1;
-                      const itemHasMedia = hasItemMedia(item);
-                      const cardCls = `w-full min-h-[56px] p-3.5 rounded-2xl border text-left transition cursor-pointer ${
-                        isPicked
-                          ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-400 text-slate-900 dark:text-slate-50'
-                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100'
-                      }`;
-
-                      if (itemHasMedia) {
-                        return (
-                          <div
-                            key={item.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => handleChronologyTap(item.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                handleChronologyTap(item.id);
-                              }
-                            }}
-                            className={`${cardCls} space-y-3`}
-                          >
-                            <div className="flex items-start gap-3">
-                              <span
-                                className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold border ${
-                                  isPicked
-                                    ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white'
-                                    : 'bg-slate-100 dark:bg-slate-700 border-slate-300 dark:border-slate-600 text-slate-400 dark:text-slate-400'
-                                }`}
-                              >
-                                {isPicked ? orderPos + 1 : '·'}
-                              </span>
-                              <span className="text-sm sm:text-base leading-snug whitespace-normal break-words pt-0.5">
-                                {item.text}
-                              </span>
-                            </div>
-                            <QuestionMediaBlock
-                              media={item}
-                              alt={item.text}
-                              maxHeight="max-h-32 sm:max-h-36"
-                              onLightboxChange={handleLightboxChange}
-                            />
-                          </div>
-                        );
-                      }
 
                       return (
                         <button
                           key={item.id}
                           type="button"
                           onClick={() => handleChronologyTap(item.id)}
-                          className={`${cardCls} flex items-start gap-3`}
+                          className={`w-full min-h-[56px] p-3.5 rounded-2xl border text-left flex items-start gap-3 transition ${
+                            isPicked
+                              ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-400 text-slate-900 dark:text-slate-50'
+                              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100'
+                          }`}
                         >
                           <span
                             className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold border ${
@@ -892,62 +852,18 @@ export default function AssessmentPlayer({
                         {currentQuestion.leftItems.map((left) => {
                           const pNum = pairNumberByLeft[left.id];
                           const selected = matchSelectedLeft === left.id;
-                          const leftHasMedia = hasItemMedia(left);
-                          const leftCls = `w-full min-h-[52px] p-3 rounded-2xl border text-left transition cursor-pointer ${
-                            selected
-                              ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-slate-900 dark:text-slate-50 ring-2 ring-amber-400/40'
-                              : pNum
-                                ? 'bg-emerald-50/80 dark:bg-emerald-500/12 border-emerald-400 dark:border-emerald-500/50 text-slate-900 dark:text-slate-50'
-                                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100'
-                          }`;
-
-                          if (leftHasMedia) {
-                            return (
-                              <div
-                                key={left.id}
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => handleMatchLeftTap(left.id)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    handleMatchLeftTap(left.id);
-                                  }
-                                }}
-                                className={`${leftCls} space-y-2.5`}
-                              >
-                                <div className="flex items-start gap-2.5">
-                                  <span
-                                    className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono font-bold ${
-                                      pNum
-                                        ? 'bg-emerald-600 dark:bg-emerald-500 text-white'
-                                        : selected
-                                          ? 'bg-amber-500 text-white'
-                                          : 'bg-slate-100 dark:bg-slate-700 text-slate-400'
-                                    }`}
-                                  >
-                                    {pNum || '·'}
-                                  </span>
-                                  <span className="text-sm leading-snug whitespace-normal break-words">
-                                    {left.text}
-                                  </span>
-                                </div>
-                                <QuestionMediaBlock
-                                  media={left}
-                                  alt={left.text}
-                                  maxHeight="max-h-28 sm:max-h-32"
-                                  onLightboxChange={handleLightboxChange}
-                                />
-                              </div>
-                            );
-                          }
-
                           return (
                             <button
                               key={left.id}
                               type="button"
                               onClick={() => handleMatchLeftTap(left.id)}
-                              className={`${leftCls} flex items-start gap-2.5`}
+                              className={`w-full min-h-[52px] p-3 rounded-2xl border text-left flex items-start gap-2.5 transition ${
+                                selected
+                                  ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-slate-900 dark:text-slate-50 ring-2 ring-amber-400/40'
+                                  : pNum
+                                    ? 'bg-emerald-50/80 dark:bg-emerald-500/12 border-emerald-400 dark:border-emerald-500/50 text-slate-900 dark:text-slate-50'
+                                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100'
+                              }`}
                             >
                               <span
                                 className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono font-bold ${

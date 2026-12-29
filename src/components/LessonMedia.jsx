@@ -9,6 +9,7 @@ export default function LessonMedia({
   maxHeight = null,
   alt = '',
   className = '',
+  hideCaption = false,
   onLightboxChange = null,
 }) {
   const [open, setOpen] = useState(false);
@@ -53,7 +54,8 @@ export default function LessonMedia({
   if (!src || failed) return null;
 
   const isProjector = variant === 'projector';
-  const imgAlt = caption || alt || 'Ілюстрація уроку';
+  const visibleCaption = hideCaption ? null : caption;
+  const imgAlt = visibleCaption || alt || 'Ілюстрація уроку';
   const resolvedMaxHeight = maxHeight || (isProjector ? 'max-h-[55vh]' : 'max-h-48 sm:max-h-56');
 
   const frameCls = isProjector
@@ -91,7 +93,7 @@ export default function LessonMedia({
             <span>Збільшити</span>
           </span>
         </button>
-        {caption && <figcaption className={captionCls}>{caption}</figcaption>}
+        {visibleCaption && <figcaption className={captionCls}>{visibleCaption}</figcaption>}
       </figure>
 
       {open &&
@@ -128,9 +130,9 @@ export default function LessonMedia({
                 alt={imgAlt}
                 className="max-h-[82vh] max-w-[92vw] w-auto h-auto object-contain rounded-xl shadow-2xl border border-white/10"
               />
-              {caption && (
+              {visibleCaption && (
                 <p className="text-center text-sm text-slate-200 max-w-2xl leading-relaxed">
-                  {caption}
+                  {visibleCaption}
                 </p>
               )}
             </div>

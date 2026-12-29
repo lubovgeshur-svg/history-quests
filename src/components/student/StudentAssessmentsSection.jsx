@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  FileText,
   KeyRound,
   Loader2,
   Lock,
@@ -19,6 +20,7 @@ import {
   fetchPacksByIds,
   gradeAssessment,
 } from '../../utils/assessmentEngine';
+import LessonMedia from '../LessonMedia';
 import AssessmentPlayer from './AssessmentPlayer';
 
 const QUIZ_LETTERS = ['А', 'Б', 'В', 'Г'];
@@ -199,6 +201,26 @@ function AssessmentReviewModal({ assessment, attempt, onClose }) {
                   {q.block === 'factcheck' && (
                     <div className="space-y-2">
                       <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">{q.statement}</p>
+                      {q.sourceText && (
+                        <div className="border-l-4 border-amber-500 bg-slate-50 dark:bg-slate-800/60 px-3 py-2 rounded-r-xl space-y-1">
+                          <div className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                            <FileText size={12} strokeWidth={1.75} />
+                            <span>Історичне джерело</span>
+                          </div>
+                          <p className="italic text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                            {q.sourceText}
+                          </p>
+                        </div>
+                      )}
+                      {(q.image || q.image_url) && (
+                        <LessonMedia
+                          src={q.image || q.image_url}
+                          caption={q.imageCaption}
+                          alt="Ілюстрація до завдання"
+                          variant="student"
+                          maxHeight="max-h-40"
+                        />
+                      )}
                       <div className="flex flex-wrap gap-3 text-xs">
                         <span className="text-slate-600 dark:text-slate-300">
                           Твоя відповідь:{' '}
@@ -221,6 +243,26 @@ function AssessmentReviewModal({ assessment, attempt, onClose }) {
                   {q.block === 'quiz' && (
                     <div className="space-y-2">
                       <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">{q.question}</p>
+                      {q.sourceText && (
+                        <div className="border-l-4 border-amber-500 bg-slate-50 dark:bg-slate-800/60 px-3 py-2 rounded-r-xl space-y-1">
+                          <div className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                            <FileText size={12} strokeWidth={1.75} />
+                            <span>Історичне джерело</span>
+                          </div>
+                          <p className="italic text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                            {q.sourceText}
+                          </p>
+                        </div>
+                      )}
+                      {(q.image || q.image_url) && (
+                        <LessonMedia
+                          src={q.image || q.image_url}
+                          caption={q.imageCaption}
+                          alt="Ілюстрація до завдання"
+                          variant="student"
+                          maxHeight="max-h-40"
+                        />
+                      )}
                       <div className="space-y-1 text-xs sm:text-sm">
                         <div className="text-slate-600 dark:text-slate-300">
                           Твоя відповідь:{' '}

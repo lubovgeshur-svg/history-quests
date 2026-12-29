@@ -141,9 +141,12 @@ function extractMediaFields(item) {
   const sourceText = firstNonEmptyString(
     item.sourceText,
     item.source_text,
-    item.source,
+    item.document,
+    item.excerpt,
     item.quote,
-    item.excerpt
+    item.passage,
+    item.source,
+    item.context
   );
 
   const images = [];
@@ -178,6 +181,18 @@ function extractMediaFields(item) {
     imageCaption: imageCaption || null,
     sourceText: sourceText || null,
   };
+}
+
+/** М'яко прибирає дати в дужках на кшталт (1954 р.) або (1954–1964 рр.) з тексту події хронології */
+function stripParentheticalDates(text) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return '';
+  const cleaned = raw
+    .replace(/\s*\([^()]*\b\d{3,4}(?:\s*[–—-]\s*\d{2,4})?\s*(?:рр?\.?|рік|року|років|до\s*н\.?\s*е\.?)?[^()]*\)/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .trim();
+  return cleaned || raw;
 }
 
 function parseChronoKey(dateStr) {
@@ -302,7 +317,8 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
           const left = String(it?.left ?? '').trim();
           const right = String(it?.right ?? '').trim();
           if (!left && !right) return null;
-          const displayText = mode === 'chronology' ? (right || left) : (right || left);
+          const rawDisplayText = mode === 'chronology' ? (right || left) : (right || left);
+          const displayText = stripParentheticalDates(rawDisplayText);
           const dateLabel = left;
           const parsedDate = parseChronoKey(left);
           return {
@@ -313,7 +329,6 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
             text: displayText,
             dateLabel,
             explanation: String(it?.explanation ?? '').trim(),
-            ...extractMediaFields(it),
           };
         })
         .filter(Boolean);
@@ -386,11 +401,6 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
         text: it.text,
         dateLabel: it.dateLabel,
         explanation: it.explanation,
-        image: it.image,
-        image_url: it.image_url,
-        images: it.images,
-        imageCaption: it.imageCaption,
-        sourceText: it.sourceText,
       }));
       const correctOrder = withIds.map((it) => it.id);
       const displayItems = ensureNotAlreadySorted(seededShuffle(withIds, rng), correctOrder, rng);
@@ -420,7 +430,6 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
             left,
             right,
             explanation: String(fc?.mnemonic ?? '').trim(),
-            ...extractMediaFields(fc),
           };
         })
         .filter(Boolean)
@@ -439,7 +448,6 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
             left,
             right,
             explanation: String(it?.explanation ?? '').trim(),
-            ...extractMediaFields(it),
           };
         })
         .filter(Boolean)
@@ -481,11 +489,6 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
       const leftRaw = pickedPairs.map((p, idx) => ({
         id: `mat_${matchBuilt}_l_${idx}`,
         text: p.left,
-        image: p.image,
-        image_url: p.image_url,
-        images: p.images,
-        imageCaption: p.imageCaption,
-        sourceText: p.sourceText,
       }));
       const rightRaw = pickedPairs.map((p, idx) => ({
         id: `mat_${matchBuilt}_r_${idx}`,
