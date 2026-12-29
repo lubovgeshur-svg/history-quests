@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  BatteryLow,
   BookOpen,
+  CheckCircle2,
   ChevronRight,
   Clock,
   Gamepad2,
+  HelpCircle,
   KeyRound,
+  Lock,
   Mountain,
   Play,
+  Send,
   ShieldCheck,
+  Sun,
   X,
   Zap,
 } from 'lucide-react';
@@ -18,6 +24,14 @@ import { getGradeTone, resolveGrade12 } from '../../lib/grading';
 import { getBuiltinLessonsForGrade } from '../../data/builtinLessons';
 import { WARMUPS_REGISTRY } from '../../data/warmupsRegistry';
 import { ASSESSMENT_STATUS_META } from '../../utils/assessmentPool';
+import {
+  getDailyInsight,
+  getTimeGreeting,
+  getTodayDateKey,
+  MOOD_META,
+  saveStudentCheckin,
+  UNDERSTANDING_META,
+} from '../../utils/studentCheckins';
 import AssessmentPlayer from './AssessmentPlayer';
 
 export default function StudentHomeTab({
@@ -43,6 +57,21 @@ export default function StudentHomeTab({
   const [starting, setStarting] = useState(false);
   const [activeExam, setActiveExam] = useState(null); // { assessment, attempt }
 
+  // Стан щоденного чек-іну та формувального «Світлофора розуміння»
+  const [moodIn, setMoodIn] = useState(null);
+  const [moodOut, setMoodOut] = useState(null);
+  const [moodUpdating, setMoodUpdating] = useState(false);
+  const [savingMood, setSavingMood] = useState(false);
+  const [understanding, setUnderstanding] = useState(null);
+  const [understandingEditing, setUnderstandingEditing] = useState(false);
+  const [draftUnderstanding, setDraftUnderstanding] = useState(null); // 'yellow' | 'red' | null
+  const [understandingNote, setUnderstandingNote] = useState('');
+  const [savingUnderstanding, setSavingUnderstanding] = useState(false);
+
+  const todayKey = useMemo(() => getTodayDateKey(), []);
+  const greetingText = useMemo(() => getTimeGreeting(), []);
+  const dailyInsight = useMemo(() => getDailyInsight(todayKey), [todayKey]);
+
   const studentGrade = extractGradeNumber(studentSession?.grade || studentSession?.className);
   const gradeLabel = formatGradeLabel(studentGrade);
 
@@ -67,7 +96,7 @@ export default function StudentHomeTab({
             .eq('student_id', studentSession.studentId);
         });
 
-      const [stRes, assRes, tRes, pRes, prRes, liveRes] = await Promise.all([
+      const [stRes, assRes, tRes, pRes, prRes, liveRes, chkRes] = await Promise.all([
         supabase
           .from('clio_students')
           .select('elevation_m')
@@ -92,7 +121,19 @@ export default function StudentHomeTab({
           .select('id', { count: 'exact', head: true })
           .eq('class_id', studentSession.classId)
           .in('status', ['lobby', 'playing']),
+        supabase
+          .from('clio_student_checkins')
+          .select('id, kind, level, note, created_at')
+          .eq('student_id', studentSession.studentId)
+          .eq('checkin_date', todayKey)
+          .order('created_at', { ascending: false })
+          .then((res) => (res.error ? { data: [] } : res)),
       ]);
+
+      const checkins = Array.isArray(chkRes?.data) ? chkRes.data : [];
+      setMoodIn(checkins.find((c) => c.kind === 'mood_in') || null);
+      setMoodOut(checkins.find((c) => c.kind === 'mood_out') || null);
+      setUnderstanding(checkins.find((c) => c.kind === 'understanding') || null);
 
       if (typeof stRes?.data?.elevation_m === 'number') {
         setElevationM(stRes.data.elevation_m);
@@ -160,7 +201,7 @@ export default function StudentHomeTab({
     } finally {
       setLoading(false);
     }
-  }, [studentSession?.classId, studentSession?.studentId, studentGrade]);
+  }, [studentSession?.classId, studentSession?.studentId, studentGrade, todayKey]);
 
   useEffect(() => {
     loadHomeData();
@@ -316,6 +357,68 @@ export default function StudentHomeTab({
     [codeModalItem, starting, studentSession?.studentId]
   );
 
+  const handleSelectMood = useCallback(
+    async (level) => {
+      if (savingMood || !studentSession?.classId || !studentSession?.studentId) return;
+      const isOutput = Boolean(moodIn && moodUpdating);
+      const kind = isOutput ? 'mood_out' : 'mood_in';
+      const existingId = isOutput ? moodOut?.id || null : moodIn?.id || null;
+
+      setSavingMood(true);
+      setError('');
+      try {
+        const saved = await saveStudentCheckin(supabase, {
+          classId: studentSession.classId,
+          studentId: studentSession.studentId,
+          checkinDate: todayKey,
+          kind,
+          level,
+          note: null,
+          existingId,
+        });
+        if (isOutput) {
+          setMoodOut(saved);
+        } else {
+          setMoodIn(saved);
+        }
+        setMoodUpdating(false);
+      } catch (e) {
+        setError(e?.message || 'Не вдалося зберегти стан.');
+      } finally {
+        setSavingMood(false);
+      }
+    },
+    [savingMood, studentSession?.classId, studentSession?.studentId, moodIn, moodOut, moodUpdating, todayKey]
+  );
+
+  const handleSaveUnderstanding = useCallback(
+    async (level, noteText = null) => {
+      if (savingUnderstanding || !studentSession?.classId || !studentSession?.studentId) return;
+      setSavingUnderstanding(true);
+      setError('');
+      try {
+        const saved = await saveStudentCheckin(supabase, {
+          classId: studentSession.classId,
+          studentId: studentSession.studentId,
+          checkinDate: todayKey,
+          kind: 'understanding',
+          level,
+          note: noteText,
+          existingId: understanding?.id || null,
+        });
+        setUnderstanding(saved);
+        setDraftUnderstanding(null);
+        setUnderstandingEditing(false);
+        setUnderstandingNote(saved?.note || '');
+      } catch (e) {
+        setError(e?.message || 'Не вдалося зберегти сигнал розуміння.');
+      } finally {
+        setSavingUnderstanding(false);
+      }
+    },
+    [savingUnderstanding, studentSession?.classId, studentSession?.studentId, todayKey, understanding?.id]
+  );
+
   const handleCodeChange = (e) => {
     const val = e.target.value.replace(/\D/g, '').slice(0, 4);
     setCodeInput(val);
@@ -348,31 +451,124 @@ export default function StudentHomeTab({
   }
 
   const firstName = String(studentSession?.displayName || 'Учень').trim();
+  const moodInLabel = moodIn ? MOOD_META[moodIn.level]?.label || '' : '';
+  const moodOutLabel = moodOut ? MOOD_META[moodOut.level]?.label || '' : '';
+  const understandingMeta = understanding ? UNDERSTANDING_META[understanding.level] || null : null;
 
   return (
-    <div className="max-w-lg mx-auto space-y-3.5 pb-4">
-      {/* 1. Компактна шапка привітання */}
-      <div className="flex items-center justify-between gap-2.5 pt-0.5">
-        <div className="min-w-0 flex items-center gap-2">
-          <h1 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-slate-50 truncate">
-            {firstName}
-          </h1>
-          {gradeLabel && (
-            <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-              {gradeLabel}
-            </span>
-          )}
+    <div className="max-w-lg mx-auto space-y-3 pb-4">
+      {/* 1. Тепле доросле привітання + думка дня */}
+      <div className="space-y-1 pt-0.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 flex items-center gap-2">
+            <h1 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-slate-50 truncate">
+              {greetingText}, {firstName}
+            </h1>
+            {gradeLabel && (
+              <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                {gradeLabel}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenProgress?.()}
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-xs font-mono font-bold text-amber-700 dark:text-amber-300"
+          >
+            <Mountain size={13} strokeWidth={1.75} />
+            <span>{elevationM} м</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onOpenProgress?.()}
-          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-xs font-mono font-bold text-amber-700 dark:text-amber-300"
-        >
-          <Mountain size={13} strokeWidth={1.75} />
-          <span>{elevationM} м</span>
-        </button>
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
+          {dailyInsight}
+        </p>
       </div>
+
+      {/* 2. Картка «Мій стан сьогодні» (вхідний → вихідний чек-ін) */}
+      {!loading && (
+        moodIn && !moodUpdating ? (
+          <div className="clio-surface px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0 text-xs text-slate-600 dark:text-slate-300 truncate">
+              {moodOut ? (
+                <>
+                  <span>Стан: </span>
+                  <strong className="text-slate-900 dark:text-slate-50">{moodInLabel}</strong>
+                  <span> → </span>
+                  <strong className="text-emerald-700 dark:text-emerald-400">{moodOutLabel}</strong>
+                </>
+              ) : (
+                <>
+                  <span>Стан на початку: </span>
+                  <strong className="text-slate-900 dark:text-slate-50">{moodInLabel}</strong>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setMoodUpdating(true)}
+              className="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+            >
+              Оновити стан
+            </button>
+          </div>
+        ) : (
+          <section className="clio-surface p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                {moodUpdating ? 'Як ти зараз?' : 'Мій стан сьогодні'}
+              </span>
+              {moodUpdating && (
+                <button
+                  type="button"
+                  onClick={() => setMoodUpdating(false)}
+                  className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                >
+                  Скасувати
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={savingMood}
+                onClick={() => handleSelectMood('high')}
+                className="min-h-[40px] px-2 py-2 rounded-xl border border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/70 dark:bg-emerald-500/10 hover:bg-emerald-100/80 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1 transition disabled:opacity-50"
+              >
+                <Zap size={14} strokeWidth={1.75} className="shrink-0" />
+                <span className="truncate">У тонусі</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={savingMood}
+                onClick={() => handleSelectMood('mid')}
+                className="min-h-[40px] px-2 py-2 rounded-xl border border-sky-200 dark:border-sky-500/35 bg-sky-50/70 dark:bg-sky-500/10 hover:bg-sky-100/80 dark:hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center justify-center gap-1 transition disabled:opacity-50"
+              >
+                <Sun size={14} strokeWidth={1.75} className="shrink-0" />
+                <span className="truncate">Спокійно</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={savingMood}
+                onClick={() => handleSelectMood('low')}
+                className="min-h-[40px] px-2 py-2 rounded-xl border border-amber-200 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100/80 dark:hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-semibold inline-flex items-center justify-center gap-1 transition disabled:opacity-50"
+              >
+                <BatteryLow size={14} strokeWidth={1.75} className="shrink-0" />
+                <span className="truncate">Без сил</span>
+              </button>
+            </div>
+
+            <div className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
+              <Lock size={11} strokeWidth={1.75} />
+              <span>Бачить лише вчитель</span>
+            </div>
+          </section>
+        )
+      )}
 
       {error && (
         <div
@@ -514,7 +710,124 @@ export default function StudentHomeTab({
         </section>
       )}
 
-      {/* 3. Швидка навігація (2x2) */}
+      {/* 3. Формувальний «Світлофор розуміння» */}
+      {!loading && (
+        understanding && !understandingEditing ? (
+          <div className="clio-surface px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex items-center gap-2">
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${understandingMeta?.dotCls || 'bg-slate-400'}`} />
+              <div className="min-w-0 text-xs text-slate-600 dark:text-slate-300 truncate">
+                <span>Тема: </span>
+                <strong className="text-slate-900 dark:text-slate-50">
+                  {understandingMeta?.label || '—'}
+                </strong>
+                {understanding.note && (
+                  <span className="text-slate-500 dark:text-slate-400"> · {understanding.note}</span>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftUnderstanding(
+                  understanding.level === 'yellow' || understanding.level === 'red'
+                    ? understanding.level
+                    : null
+                );
+                setUnderstandingNote(understanding.note || '');
+                setUnderstandingEditing(true);
+              }}
+              className="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+            >
+              Змінити
+            </button>
+          </div>
+        ) : (
+          <section className="clio-surface p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-slate-50">
+                Як тобі поточна тема?
+              </h3>
+              {understandingEditing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnderstandingEditing(false);
+                    setDraftUnderstanding(null);
+                  }}
+                  className="text-xs text-slate-500 dark:text-slate-400"
+                >
+                  Скасувати
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={savingUnderstanding}
+                onClick={() => handleSaveUnderstanding('green', null)}
+                className="min-h-[46px] px-1.5 py-2 rounded-xl border border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/70 dark:bg-emerald-500/10 hover:bg-emerald-100/80 text-emerald-700 dark:text-emerald-300 text-[11px] sm:text-xs font-semibold leading-tight text-center flex flex-col sm:flex-row items-center justify-center gap-1 transition disabled:opacity-50"
+              >
+                <CheckCircle2 size={14} strokeWidth={1.75} className="shrink-0" />
+                <span>Впевнено</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={savingUnderstanding}
+                onClick={() => setDraftUnderstanding('yellow')}
+                className={`min-h-[46px] px-1.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold leading-tight text-center flex flex-col sm:flex-row items-center justify-center gap-1 transition disabled:opacity-50 ${
+                  draftUnderstanding === 'yellow'
+                    ? 'bg-amber-500 border-amber-500 text-white'
+                    : 'border-amber-200 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100/80 text-amber-800 dark:text-amber-300'
+                }`}
+              >
+                <HelpCircle size={14} strokeWidth={1.75} className="shrink-0" />
+                <span>Є питання</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={savingUnderstanding}
+                onClick={() => setDraftUnderstanding('red')}
+                className={`min-h-[46px] px-1.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold leading-tight text-center flex flex-col sm:flex-row items-center justify-center gap-1 transition disabled:opacity-50 ${
+                  draftUnderstanding === 'red'
+                    ? 'bg-rose-600 border-rose-600 text-white'
+                    : 'border-rose-200 dark:border-rose-500/35 bg-rose-50/70 dark:bg-rose-500/10 hover:bg-rose-100/80 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                <AlertCircle size={14} strokeWidth={1.75} className="shrink-0" />
+                <span>Потрібна допомога</span>
+              </button>
+            </div>
+
+            {draftUnderstanding && (
+              <div className="flex items-center gap-2 pt-0.5">
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={understandingNote}
+                  onChange={(e) => setUnderstandingNote(e.target.value)}
+                  placeholder="Що саме варто пояснити ще раз? (необов’язково)"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                />
+                <button
+                  type="button"
+                  disabled={savingUnderstanding}
+                  onClick={() => handleSaveUnderstanding(draftUnderstanding, understandingNote)}
+                  className="shrink-0 min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1 transition disabled:opacity-50"
+                >
+                  <Send size={13} strokeWidth={1.75} />
+                  <span>Надіслати</span>
+                </button>
+              </div>
+            )}
+          </section>
+        )
+      )}
+
+      {/* 4. Швидка навігація (2x2) */}
       <div className="grid grid-cols-2 gap-3">
         <button
           type="button"

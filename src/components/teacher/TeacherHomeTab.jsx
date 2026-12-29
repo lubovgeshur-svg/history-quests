@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowRight,
   BarChart3,
   BookOpen,
   Check,
   CheckCheck,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Clock,
   Copy,
@@ -20,6 +23,11 @@ import {
 import { supabase } from '../../lib/supabase';
 import { formatGradeLabel } from '../../lib/clioSession';
 import { ASSESSMENT_STATUS_META } from '../../utils/assessmentPool';
+import {
+  getTodayDateKey,
+  MOOD_META,
+  UNDERSTANDING_META,
+} from '../../utils/studentCheckins';
 import ProjectorQrModal from '../ProjectorQrModal';
 import AssessmentMonitorView from './AssessmentMonitorView';
 
@@ -54,6 +62,9 @@ export default function TeacherHomeTab({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [studentCount, setStudentCount] = useState(0);
+  const [studentsList, setStudentsList] = useState([]);
+  const [checkinsToday, setCheckinsToday] = useState([]);
+  const [pulseDetailsOpen, setPulseDetailsOpen] = useState(false);
   const [assessments, setAssessments] = useState([]);
   const [attempts, setAttempts] = useState([]);
   const [topics, setTopics] = useState([]);
@@ -76,6 +87,8 @@ export default function TeacherHomeTab({
   const loadHomeData = useCallback(async () => {
     if (!activeClass?.id) {
       setStudentCount(0);
+      setStudentsList([]);
+      setCheckinsToday([]);
       setAssessments([]);
       setAttempts([]);
       setTopics([]);
@@ -111,10 +124,11 @@ export default function TeacherHomeTab({
             .then((fb) => (fb.error ? { data: [] } : fb));
         });
 
-      const [stRes, assRes, topRes, progRes, synRes] = await Promise.all([
+      const todayKey = getTodayDateKey();
+      const [stRes, assRes, topRes, progRes, synRes, chkRes] = await Promise.all([
         supabase
           .from('clio_students')
-          .select('id', { count: 'exact', head: true })
+          .select('id, display_name')
           .eq('class_id', classId),
         supabase
           .from('clio_assessments')
@@ -129,10 +143,20 @@ export default function TeacherHomeTab({
           .order('sort_order', { ascending: false }),
         progressPromise,
         syncedPromise,
+        supabase
+          .from('clio_student_checkins')
+          .select('id, student_id, kind, level, note, created_at')
+          .eq('class_id', classId)
+          .eq('checkin_date', todayKey)
+          .order('created_at', { ascending: false })
+          .then((res) => (res.error ? { data: [] } : res)),
       ]);
 
+      const stRows = Array.isArray(stRes?.data) ? stRes.data : [];
       const assList = Array.isArray(assRes?.data) ? assRes.data : [];
-      setStudentCount(typeof stRes?.count === 'number' ? stRes.count : 0);
+      setStudentsList(stRows);
+      setStudentCount(stRows.length);
+      setCheckinsToday(Array.isArray(chkRes?.data) ? chkRes.data : []);
       setAssessments(assList);
       setTopics(Array.isArray(topRes?.data) ? topRes.data : []);
       setProgressRows(Array.isArray(progRes?.data) ? progRes.data : []);
@@ -223,6 +247,93 @@ export default function TeacherHomeTab({
     });
     return count;
   }, [assessments, attempts, topics, progressRows, syncedKeys]);
+
+  // Пульс класу сьогодні (емоційний ресурс + динаміка + формувальний світлофор)
+  const classPulse = useMemo(() => {
+    const nameById = {};
+    studentsList.forEach((s) => {
+      nameById[s.id] = s.display_name || 'Учень';
+    });
+
+    const latestByStudent = {};
+    checkinsToday.forEach((row) => {
+      if (!row?.student_id || !row?.kind) return;
+      if (!latestByStudent[row.student_id]) latestByStudent[row.student_id] = {};
+      // checkinsToday відсортовано created_at DESC, тому беремо перший запис
+      if (!latestByStudent[row.student_id][row.kind]) {
+        latestByStudent[row.student_id][row.kind] = row;
+      }
+    });
+
+    let moodHigh = 0;
+    let moodMid = 0;
+    let moodLow = 0;
+    let improvedCount = 0;
+    let declinedCount = 0;
+    let updatedCount = 0;
+    let greenCount = 0;
+    let yellowCount = 0;
+    let redCount = 0;
+    const attentionRows = [];
+
+    Object.entries(latestByStudent).forEach(([studentId, rec]) => {
+      const mIn = rec.mood_in || null;
+      const mOut = rec.mood_out || null;
+      const curMood = mOut || mIn;
+
+      if (curMood?.level === 'high') moodHigh += 1;
+      else if (curMood?.level === 'mid') moodMid += 1;
+      else if (curMood?.level === 'low') moodLow += 1;
+
+      if (mIn && mOut) {
+        updatedCount += 1;
+        const diff = (MOOD_META[mOut.level]?.rank || 0) - (MOOD_META[mIn.level]?.rank || 0);
+        if (diff > 0) improvedCount += 1;
+        else if (diff < 0) declinedCount += 1;
+      }
+
+      const und = rec.understanding || null;
+      if (und?.level === 'green') greenCount += 1;
+      else if (und?.level === 'yellow') yellowCount += 1;
+      else if (und?.level === 'red') redCount += 1;
+
+      const needsAttention =
+        und?.level === 'red' || und?.level === 'yellow' || curMood?.level === 'low';
+      if (needsAttention) {
+        const priority = und?.level === 'red' ? 0 : und?.level === 'yellow' ? 1 : 2;
+        attentionRows.push({
+          studentId,
+          name: nameById[studentId] || 'Учень',
+          understanding: und?.level || null,
+          mood: curMood?.level || null,
+          note: und?.note || '',
+          priority,
+        });
+      }
+    });
+
+    attentionRows.sort((a, b) =>
+      a.priority !== b.priority ? a.priority - b.priority : a.name.localeCompare(b.name, 'uk-UA')
+    );
+
+    const moodTotal = moodHigh + moodMid + moodLow;
+    const understandingTotal = greenCount + yellowCount + redCount;
+
+    return {
+      moodHigh,
+      moodMid,
+      moodLow,
+      moodTotal,
+      improvedCount,
+      declinedCount,
+      updatedCount,
+      greenCount,
+      yellowCount,
+      redCount,
+      understandingTotal,
+      attentionRows,
+    };
+  }, [studentsList, checkinsToday]);
 
   // Останні 3 матеріали класу (уроки або контрольні)
   const recentMaterials = useMemo(() => {
@@ -562,7 +673,167 @@ export default function TeacherHomeTab({
           )}
         </section>
 
-        {/* 4. Блок «Останні матеріали класу» */}
+        {/* 4. Картка «Пульс класу сьогодні» */}
+        <section className="lg:col-span-12 clio-surface p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <Activity size={17} strokeWidth={1.75} />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-slate-50 leading-tight">
+                  Пульс класу сьогодні
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Приватні відмітки ресурсу та розуміння теми
+                </p>
+              </div>
+            </div>
+
+            {classPulse.moodTotal > 0 && (
+              <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300">
+                Відмітилися: {classPulse.moodTotal} / {studentCount}
+              </span>
+            )}
+          </div>
+
+          {classPulse.moodTotal === 0 && classPulse.understandingTotal === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400 py-1">
+              Учні ще не відмітили свій стан сьогодні
+            </p>
+          ) : (
+            <div className="space-y-3.5">
+              {/* Емоційний ресурс */}
+              {classPulse.moodTotal > 0 && (
+                <div className="space-y-2">
+                  <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-700">
+                    {classPulse.moodHigh > 0 && (
+                      <div
+                        className="h-full bg-emerald-500 transition-all"
+                        style={{ width: `${(classPulse.moodHigh / classPulse.moodTotal) * 100}%` }}
+                      />
+                    )}
+                    {classPulse.moodMid > 0 && (
+                      <div
+                        className="h-full bg-sky-500 transition-all"
+                        style={{ width: `${(classPulse.moodMid / classPulse.moodTotal) * 100}%` }}
+                      />
+                    )}
+                    {classPulse.moodLow > 0 && (
+                      <div
+                        className="h-full bg-amber-500 transition-all"
+                        style={{ width: `${(classPulse.moodLow / classPulse.moodTotal) * 100}%` }}
+                      />
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        <span>У тонусі ({classPulse.moodHigh})</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-sky-500" />
+                        <span>Спокійно ({classPulse.moodMid})</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-amber-500" />
+                        <span>Без сил ({classPulse.moodLow})</span>
+                      </span>
+                    </div>
+
+                    {classPulse.updatedCount > 0 && (
+                      <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                        <span>Динаміка:</span>
+                        {classPulse.improvedCount > 0 && (
+                          <span className="text-emerald-700 dark:text-emerald-400">
+                            ↑ {classPulse.improvedCount} покращили стан
+                          </span>
+                        )}
+                        {classPulse.declinedCount > 0 && (
+                          <span className="text-amber-700 dark:text-amber-400">
+                            ↓ {classPulse.declinedCount} втомилися
+                          </span>
+                        )}
+                        {classPulse.improvedCount === 0 && classPulse.declinedCount === 0 && (
+                          <span className="text-slate-500 dark:text-slate-400">без змін</span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Формувальний «Світлофор теми» */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/70">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                  <span className="px-2.5 py-1 rounded-full border bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300">
+                    Впевнено ({classPulse.greenCount})
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full border bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/35 text-amber-800 dark:text-amber-300">
+                    Є питання ({classPulse.yellowCount})
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full border bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300">
+                    Потрібна допомога ({classPulse.redCount})
+                  </span>
+                </div>
+
+                {classPulse.attentionRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPulseDetailsOpen((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  >
+                    <span>Детальніше ({classPulse.attentionRows.length})</span>
+                    {pulseDetailsOpen ? (
+                      <ChevronUp size={15} strokeWidth={1.75} />
+                    ) : (
+                      <ChevronDown size={15} strokeWidth={1.75} />
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {/* Приватна деталізація для вчителя */}
+              {pulseDetailsOpen && classPulse.attentionRows.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  {classPulse.attentionRows.map((row) => (
+                    <div
+                      key={row.studentId}
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 px-3.5 py-2.5 space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                          {row.name}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {row.understanding && UNDERSTANDING_META[row.understanding] && row.understanding !== 'green' && (
+                            <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${UNDERSTANDING_META[row.understanding].pillCls}`}>
+                              {UNDERSTANDING_META[row.understanding].label}
+                            </span>
+                          )}
+                          {row.mood === 'low' && (
+                            <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${MOOD_META.low.pillCls}`}>
+                              {MOOD_META.low.label}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {row.note && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          «{row.note}»
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* 5. Блок «Останні матеріали класу» */}
         <section className="lg:col-span-12 clio-surface p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-slate-50">
