@@ -10,9 +10,11 @@ import LessonCoverBanner from './LessonCoverBanner';
 import ChronoStormGame from './ChronoStormGame';
 import BastionDuelGame from './BastionDuelGame';
 import ChronoFlightGame from './ChronoFlightGame';
+import StudentAssessmentsSection from './student/StudentAssessmentsSection';
 
 const SUB_TABS = [
   { key: 'lessons', label: 'Уроки' },
+  { key: 'assessments', label: 'Контрольні' },
   { key: 'warmups', label: 'Розминки' },
   { key: 'games', label: 'Ігри' },
 ];
@@ -39,6 +41,7 @@ export default function StudentTopicsPage({
   const [activeTopic, setActiveTopic] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [openAssessmentsCount, setOpenAssessmentsCount] = useState(0);
 
   const studentGrade = extractGradeNumber(studentSession.grade || studentSession.className);
   const gradeLabel = formatGradeLabel(studentGrade);
@@ -134,6 +137,18 @@ export default function StudentTopicsPage({
       setPackMetaByTopic(metaMap);
       setProgressByTopic(prMap);
       setLiveSessions(liveRes.data || []);
+
+      // Тиха перевірка наявності відкритих контрольних для індикатора на вкладці
+      try {
+        const { count } = await supabase
+          .from('clio_assessments')
+          .select('id', { count: 'exact', head: true })
+          .eq('class_id', studentSession.classId)
+          .eq('status', 'open');
+        if (typeof count === 'number') setOpenAssessmentsCount(count);
+      } catch {
+        // Не блокуємо завантаження уроків
+      }
     } catch (e) {
       setError(e?.message || 'Не вдалося завантажити дані.');
     } finally {
@@ -192,14 +207,15 @@ export default function StudentTopicsPage({
 
   return (
     <div className="space-y-5 max-w-2xl mx-auto">
-      {/* Чистий segmented-перемикач: Уроки | Розминки | Ігри */}
+      {/* Чистий segmented-перемикач: Уроки | Контрольні | Розминки | Ігри */}
       <div
         role="tablist"
         aria-label="Розділи завдань"
-        className="grid grid-cols-3 p-1 rounded-2xl bg-slate-200/75 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1"
+        className="grid grid-cols-4 p-1 rounded-2xl bg-slate-200/75 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1"
       >
         {SUB_TABS.map((t) => {
           const active = subTab === t.key;
+          const showDot = t.key === 'assessments' && openAssessmentsCount > 0;
           return (
             <button
               key={t.key}
@@ -207,13 +223,19 @@ export default function StudentTopicsPage({
               role="tab"
               aria-selected={active}
               onClick={() => setSubTab(t.key)}
-              className={`min-h-[42px] rounded-xl text-sm font-semibold transition ${
+              className={`min-h-[42px] px-1 rounded-xl text-xs sm:text-sm font-semibold transition inline-flex items-center justify-center gap-1 whitespace-nowrap ${
                 active
                   ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {t.label}
+              <span>{t.label}</span>
+              {showDot && (
+                <span
+                  aria-label="Є відкрита контрольна"
+                  className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
+                />
+              )}
             </button>
           );
         })}
@@ -331,7 +353,15 @@ export default function StudentTopicsPage({
         )
       )}
 
-      {/* Вкладка 2: Розминки */}
+      {/* Вкладка 2: Контрольні роботи */}
+      {subTab === 'assessments' && (
+        <StudentAssessmentsSection
+          studentSession={studentSession}
+          onActiveCountChange={setOpenAssessmentsCount}
+        />
+      )}
+
+      {/* Вкладка 3: Розминки */}
       {subTab === 'warmups' && (
         <WarmupsSection
           studentClean
