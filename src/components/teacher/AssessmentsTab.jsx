@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  BarChart3,
   CheckCircle2,
   Clock,
   FileCheck2,
@@ -21,6 +22,7 @@ import {
   isStandardLessonPack,
 } from '../../utils/assessmentPool';
 import AssessmentBuilderModal from './AssessmentBuilderModal';
+import AssessmentMonitorView from './AssessmentMonitorView';
 
 export default function AssessmentsTab({ teacherId, activeClass }) {
   const [assessments, setAssessments] = useState([]);
@@ -32,6 +34,7 @@ export default function AssessmentsTab({ teacherId, activeClass }) {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingAssessment, setEditingAssessment] = useState(null);
   const [projectorAssessment, setProjectorAssessment] = useState(null);
+  const [monitorAssessment, setMonitorAssessment] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [busyId, setBusyId] = useState('');
 
@@ -222,6 +225,23 @@ export default function AssessmentsTab({ teacherId, activeClass }) {
     );
   }
 
+  if (monitorAssessment) {
+    return (
+      <AssessmentMonitorView
+        assessment={monitorAssessment}
+        activeClass={activeClass}
+        onBack={() => {
+          setMonitorAssessment(null);
+          loadData();
+        }}
+        onAssessmentUpdated={(updated) => {
+          setAssessments((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+          setMonitorAssessment(updated);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {error && (
@@ -395,6 +415,15 @@ export default function AssessmentsTab({ teacherId, activeClass }) {
                       <span>Завершити</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => setMonitorAssessment(a)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition"
+                  >
+                    <BarChart3 size={14} strokeWidth={1.75} />
+                    <span>Моніторинг і оцінки</span>
+                  </button>
 
                   <button
                     type="button"

@@ -3,11 +3,13 @@ import {
   AlertCircle,
   AlertTriangle,
   Award,
+  BarChart3,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   Download,
+  FileCheck2,
   Gamepad2,
   KeyRound,
   Lock,
@@ -35,8 +37,10 @@ import {
 } from '../lib/grading';
 import { extractLiveQuestions, TEAM_META } from '../lib/liveGame';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
+import { ASSESSMENT_STATUS_META } from '../utils/assessmentPool';
 import ProjectorQrModal from './ProjectorQrModal';
 import BulkImportStudentsModal from './BulkImportStudentsModal';
+import AssessmentMonitorView from './teacher/AssessmentMonitorView';
 import {
   computeLivePlayerMetrics,
   LiveResultsModal,
@@ -174,6 +178,12 @@ export default function TeacherJournalTab({
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [qrClass, setQrClass] = useState(null);
 
+  // Режим Журналу: звичайні уроки vs контрольні роботи
+  const [journalMode, setJournalMode] = useState('lessons'); // 'lessons' | 'assessments'
+  const [classAssessments, setClassAssessments] = useState([]);
+  const [loadingClassAssessments, setLoadingClassAssessments] = useState(false);
+  const [monitorAssessment, setMonitorAssessment] = useState(null);
+
   function flashNotice(text) {
     setNotice(text);
     setTimeout(() => setNotice((prev) => (prev === text ? '' : prev)), 3200);
@@ -274,6 +284,40 @@ export default function TeacherJournalTab({
   }, [gradeClasses, selectedClassId]);
 
   const activeClassIdsKey = activeClasses.map((c) => c.id).join(',');
+
+  // Завантаження контрольних обраного класу для режиму Журнал → Контрольні
+  useEffect(() => {
+    setMonitorAssessment(null);
+    if (journalMode !== 'assessments') return undefined;
+    const ids = activeClassIdsKey ? activeClassIdsKey.split(',').filter(Boolean) : [];
+    if (ids.length === 0) {
+      setClassAssessments([]);
+      setLoadingClassAssessments(false);
+      return undefined;
+    }
+    let active = true;
+    setLoadingClassAssessments(true);
+    async function loadAssessments() {
+      try {
+        const { data, error: err } = await supabase
+          .from('clio_assessments')
+          .select('*')
+          .in('class_id', ids)
+          .order('created_at', { ascending: false });
+        if (!active) return;
+        setClassAssessments(!err && Array.isArray(data) ? data : []);
+      } catch {
+        if (!active) return;
+        setClassAssessments([]);
+      } finally {
+        if (active) setLoadingClassAssessments(false);
+      }
+    }
+    loadAssessments();
+    return () => {
+      active = false;
+    };
+  }, [journalMode, activeClassIdsKey]);
 
   async function loadGradeData() {
     setLoadingData(true);
@@ -980,6 +1024,113 @@ export default function TeacherJournalTab({
 
   return (
     <div className="space-y-4">
+      {/* Перемикач сегментів: Уроки | Контрольні */}
+      <div
+        role="tablist"
+        aria-label="Розділи журналу"
+        className="inline-grid grid-cols-2 p-1 rounded-2xl bg-slate-200/75 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={journalMode === 'lessons'}
+          onClick={() => {
+            setJournalMode('lessons');
+            setMonitorAssessment(null);
+          }}
+          className={`px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition ${
+            journalMode === 'lessons'
+              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          Уроки
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={journalMode === 'assessments'}
+          onClick={() => setJournalMode('assessments')}
+          className={`px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition ${
+            journalMode === 'assessments'
+              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          Контрольні
+        </button>
+      </div>
+
+      {journalMode === 'assessments' && (
+        monitorAssessment ? (
+          <AssessmentMonitorView
+            assessment={monitorAssessment}
+            activeClass={activeClasses.find((c) => c.id === monitorAssessment.class_id) || singleSelectedClass}
+            onBack={() => setMonitorAssessment(null)}
+            onAssessmentUpdated={(updated) => {
+              setClassAssessments((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+              setMonitorAssessment(updated);
+            }}
+          />
+        ) : (
+          <div className="space-y-3">
+            {loadingClassAssessments ? (
+              <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
+                Завантажуємо контрольні роботи…
+              </div>
+            ) : classAssessments.length === 0 ? (
+              <div className="clio-surface p-8 text-center space-y-2.5">
+                <div className="mx-auto w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center">
+                  <FileCheck2 size={20} strokeWidth={1.75} />
+                </div>
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  Для обраного класу поки немає контрольних робіт.
+                </p>
+              </div>
+            ) : (
+              classAssessments.map((a) => {
+                const stMeta = ASSESSMENT_STATUS_META[a.status] || ASSESSMENT_STATUS_META.draft;
+                const timeMin = Number(a.config?.time_limit_min) || 15;
+                return (
+                  <div
+                    key={a.id}
+                    className="clio-surface p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${stMeta.badgeCls}`}>
+                          {stMeta.label}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                          <Clock size={12} strokeWidth={1.75} />
+                          <span>{timeMin} хв</span>
+                        </span>
+                        <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                          Код: {a.access_code}
+                        </span>
+                      </div>
+                      <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-slate-50 leading-snug break-words">
+                        {a.title}
+                      </h3>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setMonitorAssessment(a)}
+                      className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition"
+                    >
+                      <BarChart3 size={15} strokeWidth={1.75} />
+                      <span>Моніторинг і оцінки</span>
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )
+      )}
+
+      {journalMode === 'lessons' && (<>
       {/* Повідомлення про помилку / успіх */}
       {error && (
         <div
@@ -2199,6 +2350,7 @@ export default function TeacherJournalTab({
       />
 
       {qrClass && <ProjectorQrModal cls={qrClass} onClose={() => setQrClass(null)} />}
+      </>)}
     </div>
   );
 }
