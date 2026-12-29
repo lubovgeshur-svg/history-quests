@@ -94,6 +94,92 @@ function normalizeText(value) {
     .trim();
 }
 
+function firstNonEmptyString(...values) {
+  for (let i = 0; i < values.length; i += 1) {
+    const val = values[i];
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed) return trimmed;
+    }
+  }
+  return '';
+}
+
+/** Витягує всі відомі медіа-поля та текст джерела з елемента JSON-пакета (без викликів PRNG) */
+function extractMediaFields(item) {
+  if (!item || typeof item !== 'object') {
+    return {
+      image: null,
+      image_url: null,
+      images: [],
+      imageCaption: null,
+      sourceText: null,
+    };
+  }
+
+  const mediaObj = item.media && typeof item.media === 'object' ? item.media : null;
+  const mediaStr = typeof item.media === 'string' ? item.media : '';
+
+  const primaryImage = firstNonEmptyString(
+    item.image,
+    item.image_url,
+    item.imageUrl,
+    mediaStr,
+    mediaObj?.src,
+    mediaObj?.url,
+    mediaObj?.image
+  );
+
+  const imageCaption = firstNonEmptyString(
+    item.imageCaption,
+    item.image_caption,
+    item.caption,
+    mediaObj?.caption,
+    mediaObj?.imageCaption
+  );
+
+  const sourceText = firstNonEmptyString(
+    item.sourceText,
+    item.source_text,
+    item.source,
+    item.quote,
+    item.excerpt
+  );
+
+  const images = [];
+  const seenSrc = new Set();
+  if (primaryImage) {
+    seenSrc.add(primaryImage);
+  }
+
+  if (Array.isArray(item.images)) {
+    item.images.forEach((entry) => {
+      if (typeof entry === 'string') {
+        const src = entry.trim();
+        if (src && !seenSrc.has(src)) {
+          seenSrc.add(src);
+          images.push({ src, caption: null });
+        }
+      } else if (entry && typeof entry === 'object') {
+        const src = firstNonEmptyString(entry.src, entry.url, entry.image, entry.image_url, entry.imageUrl);
+        if (src && !seenSrc.has(src)) {
+          seenSrc.add(src);
+          const cap = firstNonEmptyString(entry.caption, entry.imageCaption, entry.image_caption);
+          images.push({ src, caption: cap || null });
+        }
+      }
+    });
+  }
+
+  return {
+    image: primaryImage || null,
+    image_url: primaryImage || null,
+    images,
+    imageCaption: imageCaption || null,
+    sourceText: sourceText || null,
+  };
+}
+
 function parseChronoKey(dateStr) {
   const raw = String(dateStr ?? '').toLowerCase();
   if (!raw) return null;
@@ -227,6 +313,7 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
             text: displayText,
             dateLabel,
             explanation: String(it?.explanation ?? '').trim(),
+            ...extractMediaFields(it),
           };
         })
         .filter(Boolean);
@@ -299,6 +386,11 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
         text: it.text,
         dateLabel: it.dateLabel,
         explanation: it.explanation,
+        image: it.image,
+        image_url: it.image_url,
+        images: it.images,
+        imageCaption: it.imageCaption,
+        sourceText: it.sourceText,
       }));
       const correctOrder = withIds.map((it) => it.id);
       const displayItems = ensureNotAlreadySorted(seededShuffle(withIds, rng), correctOrder, rng);
@@ -328,6 +420,7 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
             left,
             right,
             explanation: String(fc?.mnemonic ?? '').trim(),
+            ...extractMediaFields(fc),
           };
         })
         .filter(Boolean)
@@ -346,6 +439,7 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
             left,
             right,
             explanation: String(it?.explanation ?? '').trim(),
+            ...extractMediaFields(it),
           };
         })
         .filter(Boolean)
@@ -387,6 +481,11 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
       const leftRaw = pickedPairs.map((p, idx) => ({
         id: `mat_${matchBuilt}_l_${idx}`,
         text: p.left,
+        image: p.image,
+        image_url: p.image_url,
+        images: p.images,
+        imageCaption: p.imageCaption,
+        sourceText: p.sourceText,
       }));
       const rightRaw = pickedPairs.map((p, idx) => ({
         id: `mat_${matchBuilt}_r_${idx}`,
@@ -425,6 +524,7 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
             correctAnswer: !isFake,
             correction: String(fc?.correction ?? '').trim(),
             insight: String(fc?.insight ?? '').trim(),
+            ...extractMediaFields(fc),
           };
         })
         .filter(Boolean)
@@ -443,6 +543,11 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
       correctAnswer: fc.correctAnswer,
       correction: fc.correction,
       insight: fc.insight,
+      image: fc.image,
+      image_url: fc.image_url,
+      images: fc.images,
+      imageCaption: fc.imageCaption,
+      sourceText: fc.sourceText,
     });
   });
 
@@ -462,6 +567,7 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
             rawOptions,
             origCorrect,
             explanation: String(qz?.explanation ?? '').trim(),
+            ...extractMediaFields(qz),
           };
         })
         .filter(Boolean)
@@ -485,6 +591,11 @@ export function buildAssessmentVariant(packsInput, config = {}, seed = 'clio') {
       options: shuffled.map((o) => o.text),
       correctIndex,
       explanation: qz.explanation,
+      image: qz.image,
+      image_url: qz.image_url,
+      images: qz.images,
+      imageCaption: qz.imageCaption,
+      sourceText: qz.sourceText,
     });
   });
 

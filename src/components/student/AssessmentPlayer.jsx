@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  FileText,
   Loader2,
   PauseCircle,
   RefreshCw,
@@ -15,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import LessonMedia from '../LessonMedia';
 import {
   buildAssessmentVariant,
   clearLocalAttemptCache,
@@ -62,6 +65,65 @@ function countAnsweredItems(answersObj) {
   }).length;
 }
 
+function hasItemMedia(media) {
+  if (!media || typeof media !== 'object') return false;
+  return Boolean(
+    media.image ||
+      media.image_url ||
+      (Array.isArray(media.images) && media.images.length > 0) ||
+      media.sourceText
+  );
+}
+
+function QuestionMediaBlock({ media, alt, maxHeight = null, onLightboxChange }) {
+  if (!hasItemMedia(media)) return null;
+
+  const list = [];
+  const seen = new Set();
+  const primary = media.image || media.image_url || '';
+  if (primary) {
+    seen.add(primary);
+    list.push({ src: primary, caption: media.imageCaption || null });
+  }
+  if (Array.isArray(media.images)) {
+    media.images.forEach((img) => {
+      const src = typeof img === 'string' ? img : img?.src;
+      if (src && !seen.has(src)) {
+        seen.add(src);
+        list.push({ src, caption: (typeof img === 'object' ? img?.caption : null) || null });
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
+      {media.sourceText && (
+        <div className="border-l-4 border-emerald-500 bg-slate-50 dark:bg-slate-900/60 px-3.5 py-2.5 rounded-r-xl space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+            <FileText size={13} strokeWidth={1.75} />
+            <span>Історичне джерело</span>
+          </div>
+          <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200 whitespace-normal break-words">
+            {media.sourceText}
+          </p>
+        </div>
+      )}
+
+      {list.map((img, i) => (
+        <LessonMedia
+          key={`${img.src.slice(0, 48)}_${i}`}
+          src={img.src}
+          caption={img.caption}
+          alt={alt}
+          variant="student"
+          maxHeight={maxHeight}
+          onLightboxChange={onLightboxChange}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function AssessmentPlayer({
   assessment,
   attempt,
@@ -98,6 +160,11 @@ export default function AssessmentPlayer({
   const noticeTimerRef = useRef(null);
   const saveTimerRef = useRef(null);
   const mountedRef = useRef(true);
+  const lightboxOpenRef = useRef(false);
+
+  const handleLightboxChange = useCallback((isOpen) => {
+    lightboxOpenRef.current = Boolean(isOpen);
+  }, []);
 
   const timeLimitSec = useMemo(
     () => Math.max(60, Number(assessment?.config?.time_limit_min || 15) * 60),
@@ -248,8 +315,11 @@ export default function AssessmentPlayer({
   // Контроль монтування/розмонтування та очищення таймерів
   useEffect(() => {
     mountedRef.current = true;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
       mountedRef.current = false;
+      document.body.style.overflow = prevOverflow;
       if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     };
@@ -402,6 +472,10 @@ export default function AssessmentPlayer({
     if (loading || !variant) return undefined;
 
     const recordReturn = () => {
+      if (lightboxOpenRef.current) {
+        leftAtRef.current = null;
+        return;
+      }
       const leftAt = leftAtRef.current;
       if (!leftAt) return;
       leftAtRef.current = null;
@@ -436,6 +510,7 @@ export default function AssessmentPlayer({
     };
 
     const onBlur = () => {
+      if (lightboxOpenRef.current) return;
       if (examStatusRef.current === 'open' && !submittedOnceRef.current && !leftAtRef.current) {
         leftAtRef.current = Date.now();
       }
@@ -574,50 +649,52 @@ export default function AssessmentPlayer({
   const isTimeCritical = remainingSec <= 120;
   const progressPct = totalQuestions > 0 ? Math.round(((currentIndex + 1) / totalQuestions) * 100) : 0;
 
-  return (
+  const playerContent = (
     <div
       onContextMenu={preventCheatAction}
       onCopy={preventCheatAction}
       onCut={preventCheatAction}
       onPaste={preventCheatAction}
-      className="fixed inset-0 z-[100] h-[100dvh] w-full flex flex-col overflow-hidden bg-[#F6F8F7] dark:bg-slate-900 text-[#0F172A] dark:text-slate-50 select-none"
+      className="fixed inset-0 z-[100] h-[100dvh] w-full flex flex-col overflow-hidden bg-[#F6F8F7] dark:bg-[#0F172A] text-[#0F172A] dark:text-slate-50 select-none"
     >
       {/* Липка верхня панель іспиту */}
-      <header className="shrink-0 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 truncate">
-              {assessment?.title || 'Контрольна робота'}
-            </h1>
-            {totalQuestions > 0 && (
-              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Питання {currentIndex + 1} / {totalQuestions}
-              </div>
-            )}
-          </div>
+      <header className="shrink-0 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 pt-[env(safe-area-inset-top)]">
+        <div className="px-4 py-3">
+          <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 truncate">
+                {assessment?.title || 'Контрольна робота'}
+              </h1>
+              {totalQuestions > 0 && (
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Питання {currentIndex + 1} / {totalQuestions}
+                </div>
+              )}
+            </div>
 
-          <div
-            aria-label="Залишилося часу"
-            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-mono text-sm font-bold tabular-nums transition ${
-              isTimeCritical
-                ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/35 text-rose-600 dark:text-rose-400'
-                : 'bg-slate-100 dark:bg-slate-700/70 border-slate-200 dark:border-slate-600 text-slate-800 dark:text-slate-100'
-            }`}
-          >
-            <Clock size={15} strokeWidth={1.75} />
-            <span>{formatClock(remainingSec)}</span>
-          </div>
-        </div>
-
-        {/* Тонкий індикатор прогресу */}
-        {totalQuestions > 0 && (
-          <div className="max-w-2xl mx-auto mt-2.5 h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-700 overflow-hidden">
             <div
-              className="h-full bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
+              aria-label="Залишилося часу"
+              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-mono text-sm font-bold tabular-nums transition ${
+                isTimeCritical
+                  ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/35 text-rose-600 dark:text-rose-400'
+                  : 'bg-slate-100 dark:bg-slate-700/70 border-slate-200 dark:border-slate-600 text-slate-800 dark:text-slate-100'
+              }`}
+            >
+              <Clock size={15} strokeWidth={1.75} />
+              <span>{formatClock(remainingSec)}</span>
+            </div>
           </div>
-        )}
+
+          {/* Тонкий індикатор прогресу */}
+          {totalQuestions > 0 && (
+            <div className="max-w-2xl mx-auto mt-2.5 h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-700 overflow-hidden">
+              <div
+                className="h-full bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          )}
+        </div>
       </header>
 
       {/* Сповіщення антисписування */}
@@ -658,7 +735,7 @@ export default function AssessmentPlayer({
       )}
 
       {/* Основна область питання */}
-      <main className="flex-1 min-h-0 overflow-y-auto px-4 py-5 sm:py-7">
+      <main className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:py-6">
         <div className="max-w-2xl mx-auto">
           {loading ? (
             <div className="clio-surface p-10 text-center space-y-3">
@@ -704,17 +781,58 @@ export default function AssessmentPlayer({
                       const arr = Array.isArray(currentAnswer) ? currentAnswer : [];
                       const orderPos = arr.indexOf(item.id);
                       const isPicked = orderPos !== -1;
+                      const itemHasMedia = hasItemMedia(item);
+                      const cardCls = `w-full min-h-[56px] p-3.5 rounded-2xl border text-left transition cursor-pointer ${
+                        isPicked
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-400 text-slate-900 dark:text-slate-50'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100'
+                      }`;
+
+                      if (itemHasMedia) {
+                        return (
+                          <div
+                            key={item.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => handleChronologyTap(item.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleChronologyTap(item.id);
+                              }
+                            }}
+                            className={`${cardCls} space-y-3`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <span
+                                className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold border ${
+                                  isPicked
+                                    ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white'
+                                    : 'bg-slate-100 dark:bg-slate-700 border-slate-300 dark:border-slate-600 text-slate-400 dark:text-slate-400'
+                                }`}
+                              >
+                                {isPicked ? orderPos + 1 : '·'}
+                              </span>
+                              <span className="text-sm sm:text-base leading-snug whitespace-normal break-words pt-0.5">
+                                {item.text}
+                              </span>
+                            </div>
+                            <QuestionMediaBlock
+                              media={item}
+                              alt={item.text}
+                              maxHeight="max-h-32 sm:max-h-36"
+                              onLightboxChange={handleLightboxChange}
+                            />
+                          </div>
+                        );
+                      }
 
                       return (
                         <button
                           key={item.id}
                           type="button"
                           onClick={() => handleChronologyTap(item.id)}
-                          className={`w-full min-h-[56px] p-3.5 rounded-2xl border text-left flex items-start gap-3 transition ${
-                            isPicked
-                              ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-400 text-slate-900 dark:text-slate-50'
-                              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100'
-                          }`}
+                          className={`${cardCls} flex items-start gap-3`}
                         >
                           <span
                             className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold border ${
@@ -774,18 +892,62 @@ export default function AssessmentPlayer({
                         {currentQuestion.leftItems.map((left) => {
                           const pNum = pairNumberByLeft[left.id];
                           const selected = matchSelectedLeft === left.id;
+                          const leftHasMedia = hasItemMedia(left);
+                          const leftCls = `w-full min-h-[52px] p-3 rounded-2xl border text-left transition cursor-pointer ${
+                            selected
+                              ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-slate-900 dark:text-slate-50 ring-2 ring-amber-400/40'
+                              : pNum
+                                ? 'bg-emerald-50/80 dark:bg-emerald-500/12 border-emerald-400 dark:border-emerald-500/50 text-slate-900 dark:text-slate-50'
+                                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100'
+                          }`;
+
+                          if (leftHasMedia) {
+                            return (
+                              <div
+                                key={left.id}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => handleMatchLeftTap(left.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleMatchLeftTap(left.id);
+                                  }
+                                }}
+                                className={`${leftCls} space-y-2.5`}
+                              >
+                                <div className="flex items-start gap-2.5">
+                                  <span
+                                    className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono font-bold ${
+                                      pNum
+                                        ? 'bg-emerald-600 dark:bg-emerald-500 text-white'
+                                        : selected
+                                          ? 'bg-amber-500 text-white'
+                                          : 'bg-slate-100 dark:bg-slate-700 text-slate-400'
+                                    }`}
+                                  >
+                                    {pNum || '·'}
+                                  </span>
+                                  <span className="text-sm leading-snug whitespace-normal break-words">
+                                    {left.text}
+                                  </span>
+                                </div>
+                                <QuestionMediaBlock
+                                  media={left}
+                                  alt={left.text}
+                                  maxHeight="max-h-28 sm:max-h-32"
+                                  onLightboxChange={handleLightboxChange}
+                                />
+                              </div>
+                            );
+                          }
+
                           return (
                             <button
                               key={left.id}
                               type="button"
                               onClick={() => handleMatchLeftTap(left.id)}
-                              className={`w-full min-h-[52px] p-3 rounded-2xl border text-left flex items-start gap-2.5 transition ${
-                                selected
-                                  ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-slate-900 dark:text-slate-50 ring-2 ring-amber-400/40'
-                                  : pNum
-                                    ? 'bg-emerald-50/80 dark:bg-emerald-500/12 border-emerald-400 dark:border-emerald-500/50 text-slate-900 dark:text-slate-50'
-                                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100'
-                              }`}
+                              className={`${leftCls} flex items-start gap-2.5`}
                             >
                               <span
                                 className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono font-bold ${
@@ -866,10 +1028,16 @@ export default function AssessmentPlayer({
 
               {/* Блок 3: Детектор фактів */}
               {currentQuestion.block === 'factcheck' && (
-                <div className="space-y-6">
+                <div className="space-y-5">
                   <p className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-50 leading-relaxed whitespace-normal break-words">
                     {currentQuestion.statement}
                   </p>
+
+                  <QuestionMediaBlock
+                    media={currentQuestion}
+                    alt="Ілюстрація до твердження"
+                    onLightboxChange={handleLightboxChange}
+                  />
 
                   <div className="grid grid-cols-2 gap-3">
                     <button
@@ -907,6 +1075,12 @@ export default function AssessmentPlayer({
                   <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-50 leading-relaxed whitespace-normal break-words">
                     {currentQuestion.question}
                   </h2>
+
+                  <QuestionMediaBlock
+                    media={currentQuestion}
+                    alt="Ілюстрація до запитання"
+                    onLightboxChange={handleLightboxChange}
+                  />
 
                   <div className="space-y-2.5">
                     {currentQuestion.options.map((opt, idx) => {
@@ -1043,4 +1217,6 @@ export default function AssessmentPlayer({
       )}
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(playerContent, document.body) : playerContent;
 }
