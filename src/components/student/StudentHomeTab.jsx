@@ -10,40 +10,55 @@ import {
   HelpCircle,
   KeyRound,
   Lock,
+  Moon,
   Mountain,
   Play,
   Send,
   ShieldCheck,
   Sun,
+  Sunrise,
+  Sunset,
   X,
   Zap,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { extractGradeNumber, formatGradeLabel } from '../../lib/clioSession';
+import { extractGradeNumber } from '../../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../../lib/grading';
 import { getBuiltinLessonsForGrade } from '../../data/builtinLessons';
 import { WARMUPS_REGISTRY } from '../../data/warmupsRegistry';
 import { ASSESSMENT_STATUS_META } from '../../utils/assessmentPool';
 import {
   getDailyInsight,
-  getTimeGreeting,
   getTodayDateKey,
   MOOD_META,
   saveStudentCheckin,
   UNDERSTANDING_META,
 } from '../../utils/studentCheckins';
 import AssessmentPlayer from './AssessmentPlayer';
+import StudentAvatar from './StudentAvatar';
+
+function getTimeSlot(date = new Date()) {
+  const h = date.getHours();
+  if (h >= 5 && h < 12) return { Icon: Sunrise, label: 'Доброго ранку' };
+  if (h >= 12 && h < 18) return { Icon: Sun, label: 'Добрий день' };
+  if (h >= 18 && h < 22) return { Icon: Sunset, label: 'Добрий вечір' };
+  return { Icon: Moon, label: 'Добрий вечір' };
+}
 
 export default function StudentHomeTab({
   studentSession,
   onOpenLearn,
   onOpenProgress,
+  onOpenProfile,
   onOpenLesson,
 }) {
   // Усі хуки суворо на початку компонента
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [elevationM, setElevationM] = useState(Number(studentSession?.elevationM || 0));
+  const [avatarId, setAvatarId] = useState(
+    studentSession?.avatarId || studentSession?.avatar_id || null
+  );
   const [assessments, setAssessments] = useState([]);
   const [attemptsByAssessment, setAttemptsByAssessment] = useState({});
   const [topics, setTopics] = useState([]);
@@ -69,11 +84,10 @@ export default function StudentHomeTab({
   const [savingUnderstanding, setSavingUnderstanding] = useState(false);
 
   const todayKey = useMemo(() => getTodayDateKey(), []);
-  const greetingText = useMemo(() => getTimeGreeting(), []);
+  const timeSlot = useMemo(() => getTimeSlot(), []);
   const dailyInsight = useMemo(() => getDailyInsight(todayKey), [todayKey]);
 
   const studentGrade = extractGradeNumber(studentSession?.grade || studentSession?.className);
-  const gradeLabel = formatGradeLabel(studentGrade);
 
   const loadHomeData = useCallback(async () => {
     if (!studentSession?.classId || !studentSession?.studentId) {
@@ -99,7 +113,7 @@ export default function StudentHomeTab({
       const [stRes, assRes, tRes, pRes, prRes, liveRes, chkRes] = await Promise.all([
         supabase
           .from('clio_students')
-          .select('elevation_m')
+          .select('elevation_m, avatar_id')
           .eq('id', studentSession.studentId)
           .maybeSingle(),
         supabase
@@ -137,6 +151,9 @@ export default function StudentHomeTab({
 
       if (typeof stRes?.data?.elevation_m === 'number') {
         setElevationM(stRes.data.elevation_m);
+      }
+      if (stRes?.data?.avatar_id) {
+        setAvatarId(stRes.data.avatar_id);
       }
 
       const assRows = Array.isArray(assRes?.data) ? assRes.data : [];
@@ -454,37 +471,47 @@ export default function StudentHomeTab({
   const moodInLabel = moodIn ? MOOD_META[moodIn.level]?.label || '' : '';
   const moodOutLabel = moodOut ? MOOD_META[moodOut.level]?.label || '' : '';
   const understandingMeta = understanding ? UNDERSTANDING_META[understanding.level] || null : null;
+  const TimeIcon = timeSlot.Icon;
 
   return (
     <div className="max-w-lg mx-auto space-y-3 pb-4">
-      {/* 1. Тепле доросле привітання + думка дня */}
-      <div className="space-y-1 pt-0.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex items-center gap-2">
-            <h1 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-slate-50 truncate">
-              {greetingText}, {firstName}
-            </h1>
-            {gradeLabel && (
-              <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                {gradeLabel}
-              </span>
-            )}
-          </div>
+      {/* 1. Оновлена картка привітання з аватаром учня та думкою дня */}
+      <section className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-emerald-50/80 via-white to-amber-50/40 border border-emerald-200/70 shadow-sm dark:from-emerald-950/35 dark:via-slate-800/90 dark:to-slate-800/75 dark:border-emerald-500/20">
+        <div className="flex items-center gap-3.5 sm:gap-4">
+          <StudentAvatar
+            avatarId={avatarId}
+            displayName={firstName}
+            onClick={() => onOpenProfile?.()}
+            ariaLabel="Відкрити профіль"
+          />
 
-          <button
-            type="button"
-            onClick={() => onOpenProgress?.()}
-            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-xs font-mono font-bold text-amber-700 dark:text-amber-300"
-          >
-            <Mountain size={13} strokeWidth={1.75} />
-            <span>{elevationM} м</span>
-          </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                <TimeIcon className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" strokeWidth={1.75} />
+                <span>{timeSlot.label}</span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() => onOpenProgress?.()}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-xs font-mono font-bold text-amber-700 dark:text-amber-300"
+              >
+                <Mountain size={12} strokeWidth={1.75} />
+                <span>{elevationM} м</span>
+              </button>
+            </div>
+
+            <h1 className="mt-0.5 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-tight break-words">
+              {firstName}
+            </h1>
+          </div>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
+        <p className="mt-3 pt-3 border-t border-emerald-100/80 dark:border-slate-700/70 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
           {dailyInsight}
         </p>
-      </div>
+      </section>
 
       {/* 2. Картка «Мій стан сьогодні» (вхідний → вихідний чек-ін) */}
       {!loading && (

@@ -413,6 +413,7 @@ function AppContent() {
               studentSession={studentSession}
               onOpenLearn={(sub) => navigateTo(`/learn?sub=${encodeURIComponent(sub || 'lessons')}`)}
               onOpenProgress={() => navigateTo('/world')}
+              onOpenProfile={() => navigateTo('/world/tent')}
               onOpenLesson={openLessonRoute}
             />
           )}
