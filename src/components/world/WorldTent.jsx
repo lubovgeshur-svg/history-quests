@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Mountain, X } from 'lucide-react';
+import { Check, Mountain, Sparkles, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { formatGradeLabel } from '../../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../../lib/grading';
@@ -9,7 +9,13 @@ import {
   CLIO_CHARACTERS,
   getCharacterById,
 } from '../../data/clioCharacters';
+import {
+  ENABLE_WINTER_2027,
+  getWinterBadgeById,
+  getWinterBadgeId,
+} from '../../config/winterTheme';
 import CharacterPin from './CharacterPin';
+import WinterWelcomeModal from '../WinterWelcomeModal';
 
 function resolveElevationLogTitle(log, topicMap, questTitleMap) {
   if (log?.source_title) return log.source_title;
@@ -39,9 +45,18 @@ export default function WorldTent({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [savingId, setSavingId] = useState(null);
   const [error, setError] = useState('');
+  const [winterBadgeId, setWinterBadgeId] = useState(() =>
+    getWinterBadgeId(currentStudent?.id)
+  );
+  const [winterModalOpen, setWinterModalOpen] = useState(false);
 
   const activeChar = getCharacterById(currentStudent?.avatar_id);
   const gradeLabel = formatGradeLabel(currentStudent?.grade);
+  const winterBadge = ENABLE_WINTER_2027 ? getWinterBadgeById(winterBadgeId) : null;
+
+  useEffect(() => {
+    setWinterBadgeId(getWinterBadgeId(currentStudent?.id));
+  }, [currentStudent?.id]);
 
   const topicMap = {};
   topics.forEach((t) => {
@@ -123,6 +138,48 @@ export default function WorldTent({
           Змінити фігурку
         </button>
       </section>
+
+      {/* Сезонна картка «Зимова нашивка» */}
+      {ENABLE_WINTER_2027 && winterBadge && (
+        <section className="clio-surface p-4 flex items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <img
+              src={winterBadge.src}
+              alt={winterBadge.label}
+              className="w-16 h-16 object-contain shrink-0 select-none"
+            />
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Зимова нашивка
+              </div>
+              <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 truncate">
+                {winterBadge.label}
+              </div>
+              <div className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+                <Sparkles size={13} strokeWidth={1.75} className="shrink-0" />
+                <span>Першопроходець зими 2027</span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setWinterModalOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-900 dark:text-slate-50 text-xs sm:text-sm font-semibold transition shrink-0"
+          >
+            Змінити
+          </button>
+
+          <WinterWelcomeModal
+            open={winterModalOpen}
+            studentId={currentStudent?.id}
+            studentName={currentStudent?.display_name || ''}
+            initialBadgeId={winterBadgeId}
+            onSaved={(nextId) => setWinterBadgeId(nextId)}
+            onClose={() => setWinterModalOpen(false)}
+          />
+        </section>
+      )}
 
       {error && (
         <div

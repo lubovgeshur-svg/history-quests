@@ -36,6 +36,8 @@ import {
 } from '../../utils/studentCheckins';
 import AssessmentPlayer from './AssessmentPlayer';
 import StudentAvatar from './StudentAvatar';
+import WinterWelcomeModal from '../WinterWelcomeModal';
+import { ENABLE_WINTER_2027, hasSeenWinterWelcome } from '../../config/winterTheme';
 
 function getTimeSlot(date = new Date()) {
   const h = date.getHours();
@@ -71,6 +73,7 @@ export default function StudentHomeTab({
   const [codeError, setCodeError] = useState('');
   const [starting, setStarting] = useState(false);
   const [activeExam, setActiveExam] = useState(null); // { assessment, attempt }
+  const [winterModalOpen, setWinterModalOpen] = useState(false);
 
   // Стан щоденного чек-іну та формувального «Світлофора розуміння»
   const [moodIn, setMoodIn] = useState(null);
@@ -223,6 +226,15 @@ export default function StudentHomeTab({
   useEffect(() => {
     loadHomeData();
   }, [loadHomeData]);
+
+  // Показ сезонного екрана «Зима 2027» лише один раз на Головній учня
+  useEffect(() => {
+    if (!ENABLE_WINTER_2027) return;
+    if (!studentSession?.studentId || activeExam || codeModalItem) return;
+    if (!hasSeenWinterWelcome(studentSession.studentId)) {
+      setWinterModalOpen(true);
+    }
+  }, [studentSession?.studentId, activeExam, codeModalItem]);
 
   // Пріоритет 1: відкрита або поставлена на паузу контрольна, яку учень ще не здав
   const urgentAssessment = useMemo(() => {
@@ -1009,6 +1021,15 @@ export default function StudentHomeTab({
             </button>
           </div>
         </div>
+      )}
+      {/* Сезонне вікно першого знайомства «Зима 2027» */}
+      {ENABLE_WINTER_2027 && (
+        <WinterWelcomeModal
+          open={winterModalOpen && !activeExam && !codeModalItem}
+          studentId={studentSession?.studentId}
+          studentName={firstName}
+          onClose={() => setWinterModalOpen(false)}
+        />
       )}
     </div>
   );
