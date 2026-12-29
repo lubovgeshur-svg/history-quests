@@ -5,7 +5,7 @@ export const TEACHER_NAV_STORAGE_KEY = 'clio_teacher_nav_v1';
 export const TEACHER_TAB_KEYS = ['lessons', 'journal', 'projector'];
 
 export const SUB_TABS_BY_TAB = {
-  lessons: ['topics', 'quests', 'warmups', 'games'],
+  lessons: ['topics', 'assessments', 'quests', 'warmups', 'games'],
   journal: [],
   projector: ['map', 'wheel', 'presentations'],
 };

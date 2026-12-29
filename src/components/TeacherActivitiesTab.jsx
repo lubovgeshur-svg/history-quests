@@ -10,6 +10,7 @@ import {
   Dices,
   ExternalLink,
   Eye,
+  FileCheck2,
   Gamepad2,
   ImagePlus,
   Lock,
@@ -41,11 +42,13 @@ import TopicAccessModal from './TopicAccessModal';
 import LessonMediaModal from './LessonMediaModal';
 import LessonCoverBanner from './LessonCoverBanner';
 import WarmupsSection from './WarmupsSection';
+import AssessmentsTab from './teacher/AssessmentsTab';
 
 const TRACK_LABELS = { basic: 'Базовий', standard: 'Стандарт', pro: 'Профі' };
 
 const SUB_TABS = [
   { key: 'topics', label: 'Уроки', Icon: BookOpen },
+  { key: 'assessments', label: 'Контрольні', Icon: FileCheck2 },
   { key: 'quests', label: 'Квести', Icon: Compass },
   { key: 'warmups', label: 'Розминки', Icon: Zap },
   { key: 'games', label: 'Живі ігри', Icon: Gamepad2 },
@@ -1372,7 +1375,12 @@ export default function TeacherActivitiesTab({
         </div>
       )}
 
-      {/* ПІДВКЛАДКА 2: КВЕСТИ */}
+      {/* ПІДВКЛАДКА 2: КОНТРОЛЬНІ ТОЧКИ */}
+      {subTab === 'assessments' && (
+        <AssessmentsTab teacherId={teacherId} activeClass={activeClass} />
+      )}
+
+      {/* ПІДВКЛАДКА 3: КВЕСТИ */}
       {subTab === 'quests' && (
           <section className="clio-surface p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
