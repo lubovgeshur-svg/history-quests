@@ -4,12 +4,15 @@ import {
   AlertTriangle,
   Award,
   BarChart3,
+  CheckCheck,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Circle,
   Clock,
   Download,
-  FileCheck2,
+  ExternalLink,
+  Filter,
   Gamepad2,
   KeyRound,
   Lock,
@@ -37,7 +40,6 @@ import {
 } from '../lib/grading';
 import { extractLiveQuestions, TEAM_META } from '../lib/liveGame';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
-import { ASSESSMENT_STATUS_META } from '../utils/assessmentPool';
 import ProjectorQrModal from './ProjectorQrModal';
 import BulkImportStudentsModal from './BulkImportStudentsModal';
 import AssessmentMonitorView from './teacher/AssessmentMonitorView';
@@ -62,10 +64,12 @@ const REFLECTION_META = {
 };
 
 const WORK_FILTER_OPTIONS = [
-  { key: 'all', label: 'Усе' },
+  { key: 'grading', label: 'Оцінювання' },
+  { key: 'assessment', label: 'Контрольні' },
   { key: 'lesson', label: 'Уроки' },
   { key: 'warmup', label: 'Розминки' },
   { key: 'game', label: 'Ігри' },
+  { key: 'all', label: 'Усе' },
 ];
 
 function loadSavedGrade() {
@@ -95,6 +99,9 @@ function gradeCellClass(grade12) {
 }
 
 function workTypeBadgeClass(type) {
+  if (type === 'assessment') {
+    return 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/35';
+  }
   if (type === 'warmup') {
     return 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-500/30';
   }
@@ -105,9 +112,14 @@ function workTypeBadgeClass(type) {
 }
 
 function workTypeLabel(type) {
+  if (type === 'assessment') return 'КР';
   if (type === 'warmup') return 'Розминка';
   if (type === 'game') return 'Гра';
   return 'Урок';
+}
+
+function isSyncableWork(work) {
+  return work?.type === 'assessment' || work?.type === 'lesson' || work?.type === 'warmup';
 }
 
 function csvEscape(value) {
@@ -143,7 +155,7 @@ export default function TeacherJournalTab({
     globalClass?.grade ? Number(globalClass.grade) : (loadSavedGrade() ?? 6)
   );
   const [selectedClassId, setSelectedClassId] = useState(() => globalClass?.id || 'ALL');
-  const [workFilter, setWorkFilter] = useState('all'); // 'all' | 'lesson' | 'warmup' | 'game'
+  const [workFilter, setWorkFilter] = useState('grading'); // 'grading' | 'assessment' | 'lesson' | 'warmup' | 'game' | 'all'
   const [searchQuery, setSearchQuery] = useState('');
 
   const [students, setStudents] = useState([]);
@@ -178,10 +190,12 @@ export default function TeacherJournalTab({
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [qrClass, setQrClass] = useState(null);
 
-  // Режим Журналу: звичайні уроки vs контрольні роботи
-  const [journalMode, setJournalMode] = useState('lessons'); // 'lessons' | 'assessments'
+  // Контрольні роботи та позначки «В Мрії» у загальній матриці Журналу
   const [classAssessments, setClassAssessments] = useState([]);
-  const [loadingClassAssessments, setLoadingClassAssessments] = useState(false);
+  const [assessmentAttemptsMap, setAssessmentAttemptsMap] = useState({});
+  const [syncedSet, setSyncedSet] = useState(() => new Set());
+  const [syncingKey, setSyncingKey] = useState('');
+  const [onlyUnsynced, setOnlyUnsynced] = useState(false);
   const [monitorAssessment, setMonitorAssessment] = useState(null);
 
   function flashNotice(text) {
@@ -285,39 +299,10 @@ export default function TeacherJournalTab({
 
   const activeClassIdsKey = activeClasses.map((c) => c.id).join(',');
 
-  // Завантаження контрольних обраного класу для режиму Журнал → Контрольні
+  // Скидаємо відкритий моніторинг КР при зміні класу
   useEffect(() => {
     setMonitorAssessment(null);
-    if (journalMode !== 'assessments') return undefined;
-    const ids = activeClassIdsKey ? activeClassIdsKey.split(',').filter(Boolean) : [];
-    if (ids.length === 0) {
-      setClassAssessments([]);
-      setLoadingClassAssessments(false);
-      return undefined;
-    }
-    let active = true;
-    setLoadingClassAssessments(true);
-    async function loadAssessments() {
-      try {
-        const { data, error: err } = await supabase
-          .from('clio_assessments')
-          .select('*')
-          .in('class_id', ids)
-          .order('created_at', { ascending: false });
-        if (!active) return;
-        setClassAssessments(!err && Array.isArray(data) ? data : []);
-      } catch {
-        if (!active) return;
-        setClassAssessments([]);
-      } finally {
-        if (active) setLoadingClassAssessments(false);
-      }
-    }
-    loadAssessments();
-    return () => {
-      active = false;
-    };
-  }, [journalMode, activeClassIdsKey]);
+  }, [activeClassIdsKey]);
 
   async function loadGradeData() {
     setLoadingData(true);
@@ -343,12 +328,24 @@ export default function TeacherJournalTab({
         setGaps([]);
         setLiveSessions([]);
         setLivePlayersBySession({});
+        setClassAssessments([]);
+        setAssessmentAttemptsMap({});
+        setSyncedSet(new Set());
         setAttempts(aRes.data || []);
         setLoadingData(false);
         return;
       }
 
-      const [sRes, tRes, gRes, lRes, aRes] = await Promise.all([
+      const syncedPromise = teacherId
+        ? supabase
+            .from('clio_journal_synced')
+            .select('class_id, column_key, synced_at')
+            .eq('teacher_id', teacherId)
+            .in('class_id', classIds)
+            .then((res) => (res.error ? { data: [] } : res))
+        : Promise.resolve({ data: [] });
+
+      const [sRes, tRes, gRes, lRes, aRes, caRes, synRes] = await Promise.all([
         supabase
           .from('clio_students')
           .select('id, class_id, display_name, pin_set, pin_locked_until, session_version, elevation_m')
@@ -370,6 +367,13 @@ export default function TeacherJournalTab({
           .order('created_at', { ascending: false })
           .limit(20),
         attemptsPromise,
+        supabase
+          .from('clio_assessments')
+          .select('*')
+          .in('class_id', classIds)
+          .order('created_at', { ascending: false })
+          .then((res) => (res.error ? { data: [] } : res)),
+        syncedPromise,
       ]);
 
       if (sRes.error) throw sRes.error;
@@ -379,11 +383,21 @@ export default function TeacherJournalTab({
       const stList = sRes.data || [];
       const tpList = tRes.data || [];
       const sessionList = lRes.data || [];
+      const assList = Array.isArray(caRes?.data) ? caRes.data : [];
 
       setStudents(stList);
       setTopics(tpList);
       setLiveSessions(sessionList);
+      setClassAssessments(assList);
       setAttempts(aRes.data || []);
+
+      const nextSynced = new Set();
+      (synRes?.data || []).forEach((row) => {
+        if (row?.class_id && row?.column_key) {
+          nextSynced.add(`${row.class_id}::${row.column_key}`);
+        }
+      });
+      setSyncedSet(nextSynced);
 
       // Топ-3 прогалини за часткою/кількістю помилок
       const sortedGaps = (gRes.data || [])
@@ -439,7 +453,23 @@ export default function TeacherJournalTab({
         extraPromises.push(Promise.resolve({ data: [], error: null }));
       }
 
-      const [pRes, lpRes] = await Promise.all(extraPromises);
+      if (assList.length > 0) {
+        const assIds = assList.map((a) => a.id);
+        extraPromises.push(
+          supabase
+            .from('clio_assessment_attempts')
+            .select(
+              'id, assessment_id, student_id, status, score_raw, score_max, score_12, gr1_pct, gr2_pct, gr3_pct, anticheat_flags, submitted_at'
+            )
+            .in('assessment_id', assIds)
+            .in('status', ['submitted', 'in_progress'])
+            .then((res) => (res.error ? { data: [] } : res))
+        );
+      } else {
+        extraPromises.push(Promise.resolve({ data: [], error: null }));
+      }
+
+      const [pRes, lpRes, aaRes] = await Promise.all(extraPromises);
       if (pRes.error) throw pRes.error;
 
       const pMap = {};
@@ -454,6 +484,14 @@ export default function TeacherJournalTab({
         lpMap[row.session_id].push(row);
       });
       setLivePlayersBySession(lpMap);
+
+      const aaMap = {};
+      (aaRes?.data || []).forEach((row) => {
+        if (row?.student_id && row?.assessment_id) {
+          aaMap[`${row.student_id}::${row.assessment_id}`] = row;
+        }
+      });
+      setAssessmentAttemptsMap(aaMap);
     } catch (e) {
       setError(e.message || 'Не вдалося завантажити дані журналу.');
     } finally {
@@ -486,6 +524,23 @@ export default function TeacherJournalTab({
   const allWorks = useMemo(() => {
     const list = [];
     const seenTopicIds = new Set();
+
+    // 0. Контрольні роботи (clio_assessments)
+    classAssessments.forEach((a) => {
+      list.push({
+        key: `assessment:${a.id}`,
+        kind: 'assessment',
+        type: 'assessment',
+        assessmentId: a.id,
+        assessment: a,
+        classId: a.class_id,
+        title: a.title,
+        shortTitle: a.title,
+        dateLabel: shortDate(a.created_at),
+        sortOrder: 0,
+        createdAt: a.created_at || null,
+      });
+    });
 
     // 1. Теми з clio_topic_access (JSON-уроки), зберігаємо найновіші спочатку (за sort_order DESC)
     topics.forEach((t) => {
@@ -537,6 +592,7 @@ export default function TeacherJournalTab({
           kind: 'quest',
           type: 'lesson',
           questId: a.quest_id,
+          classId: activeClasses[0]?.id || null,
           title: a.quests?.title || qObj?.title || 'Квест',
           shortTitle: a.quests?.title || qObj?.title || 'Квест',
           sortOrder: 0,
@@ -581,12 +637,94 @@ export default function TeacherJournalTab({
     });
 
     return list;
-  }, [topics, progressMap, gradeAttempts, quests, liveSessions, livePlayersBySession, packTitleByTopic]);
+  }, [classAssessments, topics, progressMap, gradeAttempts, quests, activeClasses, liveSessions, livePlayersBySession, packTitleByTopic]);
 
-  const visibleWorks = useMemo(() => {
+  function resolveSyncClassId(work) {
+    return work?.classId || activeClasses[0]?.id || null;
+  }
+
+  function isWorkSynced(work) {
+    if (!isSyncableWork(work)) return false;
+    const cid = resolveSyncClassId(work);
+    return Boolean(cid && syncedSet.has(`${cid}::${work.key}`));
+  }
+
+  async function toggleWorkSynced(work) {
+    const cid = resolveSyncClassId(work);
+    if (!teacherId || !cid || !isSyncableWork(work)) return;
+    const syncId = `${cid}::${work.key}`;
+    if (syncingKey === syncId) return;
+
+    const currentlySynced = syncedSet.has(syncId);
+    setSyncingKey(syncId);
+    setError('');
+
+    // Оптимістичне оновлення UI
+    setSyncedSet((prev) => {
+      const next = new Set(prev);
+      if (currentlySynced) next.delete(syncId);
+      else next.add(syncId);
+      return next;
+    });
+
+    try {
+      if (currentlySynced) {
+        const { error: delErr } = await supabase
+          .from('clio_journal_synced')
+          .delete()
+          .eq('teacher_id', teacherId)
+          .eq('class_id', cid)
+          .eq('column_key', work.key);
+        if (delErr) throw delErr;
+        flashNotice('Позначку «В Мрії» знято.');
+      } else {
+        const payload = {
+          teacher_id: teacherId,
+          class_id: cid,
+          column_key: work.key,
+          synced_at: new Date().toISOString(),
+        };
+        const { error: upsErr } = await supabase
+          .from('clio_journal_synced')
+          .upsert(payload, { onConflict: 'teacher_id,class_id,column_key' });
+        if (upsErr) {
+          const { error: insErr } = await supabase
+            .from('clio_journal_synced')
+            .insert(payload);
+          if (insErr) throw insErr;
+        }
+        flashNotice('Позначено «В Мрії».');
+      }
+    } catch (e) {
+      // Відкат при помилці
+      setSyncedSet((prev) => {
+        const next = new Set(prev);
+        if (currentlySynced) next.add(syncId);
+        else next.delete(syncId);
+        return next;
+      });
+      setError(e?.message || 'Не вдалося оновити статус «В Мрії».');
+    } finally {
+      setSyncingKey('');
+    }
+  }
+
+  const baseFilteredWorks = useMemo(() => {
+    if (workFilter === 'grading') {
+      return allWorks.filter((w) => w.type === 'assessment' || w.type === 'lesson');
+    }
     if (workFilter === 'all') return allWorks;
     return allWorks.filter((w) => w.type === workFilter);
   }, [allWorks, workFilter]);
+
+  const unsyncedCount = useMemo(() => {
+    return baseFilteredWorks.filter((w) => isSyncableWork(w) && !isWorkSynced(w)).length;
+  }, [baseFilteredWorks, syncedSet, activeClasses]);
+
+  const visibleWorks = useMemo(() => {
+    if (!onlyUnsynced) return baseFilteredWorks;
+    return baseFilteredWorks.filter((w) => !isWorkSynced(w));
+  }, [baseFilteredWorks, onlyUnsynced, syncedSet, activeClasses]);
 
   // Мапа найкращих спроб квестів по імені учня або id
   const questAttemptLookup = useMemo(() => {
@@ -664,6 +802,39 @@ export default function TeacherJournalTab({
   }, [allRows, searchQuery]);
 
   function getCellData(row, work) {
+    if (work.kind === 'assessment') {
+      if (!row.student) return null;
+      const att = assessmentAttemptsMap[`${row.student.id}::${work.assessmentId}`];
+      if (!att) return null;
+      const flags =
+        att.anticheat_flags && typeof att.anticheat_flags === 'object' ? att.anticheat_flags : {};
+      const tabSwitches = Number(flags.tab_switches || 0);
+      const awaySeconds = Number(flags.away_seconds || 0);
+      const splitScreen = Boolean(flags.split_screen);
+      const isRisk = tabSwitches >= 3 || splitScreen;
+      const isWarning = !isRisk && tabSwitches >= 1;
+      const isSubmitted = att.status === 'submitted';
+      const numScore = Number(att.score_12);
+      const grade12 = isSubmitted && Number.isFinite(numScore) && numScore > 0 ? numScore : null;
+      return {
+        kind: 'assessment',
+        status: att.status,
+        grade12,
+        scoreRaw: att.score_raw,
+        scoreMax: att.score_max,
+        gr1Pct: att.gr1_pct,
+        gr2Pct: att.gr2_pct,
+        gr3Pct: att.gr3_pct,
+        tabSwitches,
+        awaySeconds,
+        splitScreen,
+        isRisk,
+        isWarning,
+        attempt: att,
+        displayValue: grade12 !== null ? String(grade12) : att.status === 'in_progress' ? '…' : '—',
+      };
+    }
+
     if (work.kind === 'topic') {
       if (!row.student) return null;
       const prog = progressMap[`${row.student.id}::${work.topicId}`];
@@ -733,10 +904,11 @@ export default function TeacherJournalTab({
   function getStudentAverage(row) {
     const grades = [];
     allWorks.forEach((w) => {
-      if (w.type !== 'lesson' && w.type !== 'warmup') return;
+      if (w.type !== 'assessment' && w.type !== 'lesson') return;
       const cell = getCellData(row, w);
-      if (cell && cell.grade12 !== null && cell.grade12 !== undefined) {
-        grades.push(cell.grade12);
+      const val = Number(cell?.grade12);
+      if (cell && cell.grade12 !== null && cell.grade12 !== undefined && Number.isFinite(val) && val > 0) {
+        grades.push(val);
       }
     });
     if (grades.length === 0) return null;
@@ -745,19 +917,19 @@ export default function TeacherJournalTab({
 
   // 3 аналітичні метрики класу
   const analytics = useMemo(() => {
-    const lessonWorks = allWorks.filter((w) => w.type === 'lesson');
-    const topicWorks = lessonWorks.filter((w) => w.kind === 'topic');
+    const gradingWorks = allWorks.filter((w) => w.type === 'assessment' || w.type === 'lesson');
+    const topicWorks = gradingWorks.filter((w) => w.kind === 'topic');
     const latestTopic =
       topicWorks.length > 0
         ? topicWorks.reduce((best, cur) => (cur.sortOrder > best.sortOrder ? cur : best), topicWorks[0])
-        : lessonWorks[0] || null;
+        : gradingWorks[0] || null;
 
     let doneLatest = 0;
     const totalStudents = allRows.length;
     if (latestTopic && totalStudents > 0) {
       allRows.forEach((r) => {
         const cell = getCellData(r, latestTopic);
-        if (cell && (cell.grade12 !== null || cell.prog)) {
+        if (cell && (cell.grade12 !== null || cell.prog || cell.status === 'submitted')) {
           doneLatest += 1;
         }
       });
@@ -765,13 +937,14 @@ export default function TeacherJournalTab({
 
     const allGrades = [];
     const topicAvgs = [];
-    lessonWorks.forEach((w) => {
+    gradingWorks.forEach((w) => {
       const wGrades = [];
       allRows.forEach((r) => {
         const cell = getCellData(r, w);
-        if (cell && cell.grade12 !== null && cell.grade12 !== undefined) {
-          allGrades.push(cell.grade12);
-          wGrades.push(cell.grade12);
+        const val = Number(cell?.grade12);
+        if (cell && cell.grade12 !== null && cell.grade12 !== undefined && Number.isFinite(val) && val > 0) {
+          allGrades.push(val);
+          wGrades.push(val);
         }
       });
       if (wGrades.length > 0) {
@@ -799,7 +972,7 @@ export default function TeacherJournalTab({
       classAvg,
       lowestTopic,
     };
-  }, [allWorks, allRows, progressMap, questAttemptLookup]);
+  }, [allWorks, allRows, progressMap, questAttemptLookup, assessmentAttemptsMap]);
 
   function handleSelectGrade(g) {
     setSelectedGrade(g);
@@ -1022,115 +1195,27 @@ export default function TeacherJournalTab({
 
   const singleSelectedClass = activeClasses.length === 1 ? activeClasses[0] : null;
 
+  if (monitorAssessment) {
+    return (
+      <AssessmentMonitorView
+        assessment={monitorAssessment}
+        activeClass={
+          activeClasses.find((c) => c.id === monitorAssessment.class_id) || singleSelectedClass
+        }
+        onBack={() => {
+          setMonitorAssessment(null);
+          loadGradeData();
+        }}
+        onAssessmentUpdated={(updated) => {
+          setClassAssessments((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+          setMonitorAssessment(updated);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
-      {/* Перемикач сегментів: Уроки | Контрольні */}
-      <div
-        role="tablist"
-        aria-label="Розділи журналу"
-        className="inline-grid grid-cols-2 p-1 rounded-2xl bg-slate-200/75 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={journalMode === 'lessons'}
-          onClick={() => {
-            setJournalMode('lessons');
-            setMonitorAssessment(null);
-          }}
-          className={`px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition ${
-            journalMode === 'lessons'
-              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          Уроки
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={journalMode === 'assessments'}
-          onClick={() => setJournalMode('assessments')}
-          className={`px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition ${
-            journalMode === 'assessments'
-              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          Контрольні
-        </button>
-      </div>
-
-      {journalMode === 'assessments' && (
-        monitorAssessment ? (
-          <AssessmentMonitorView
-            assessment={monitorAssessment}
-            activeClass={activeClasses.find((c) => c.id === monitorAssessment.class_id) || singleSelectedClass}
-            onBack={() => setMonitorAssessment(null)}
-            onAssessmentUpdated={(updated) => {
-              setClassAssessments((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
-              setMonitorAssessment(updated);
-            }}
-          />
-        ) : (
-          <div className="space-y-3">
-            {loadingClassAssessments ? (
-              <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
-                Завантажуємо контрольні роботи…
-              </div>
-            ) : classAssessments.length === 0 ? (
-              <div className="clio-surface p-8 text-center space-y-2.5">
-                <div className="mx-auto w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center">
-                  <FileCheck2 size={20} strokeWidth={1.75} />
-                </div>
-                <p className="text-sm text-slate-600 dark:text-slate-300">
-                  Для обраного класу поки немає контрольних робіт.
-                </p>
-              </div>
-            ) : (
-              classAssessments.map((a) => {
-                const stMeta = ASSESSMENT_STATUS_META[a.status] || ASSESSMENT_STATUS_META.draft;
-                const timeMin = Number(a.config?.time_limit_min) || 15;
-                return (
-                  <div
-                    key={a.id}
-                    className="clio-surface p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-                  >
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${stMeta.badgeCls}`}>
-                          {stMeta.label}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                          <Clock size={12} strokeWidth={1.75} />
-                          <span>{timeMin} хв</span>
-                        </span>
-                        <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                          Код: {a.access_code}
-                        </span>
-                      </div>
-                      <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-slate-50 leading-snug break-words">
-                        {a.title}
-                      </h3>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setMonitorAssessment(a)}
-                      className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition"
-                    >
-                      <BarChart3 size={15} strokeWidth={1.75} />
-                      <span>Моніторинг і оцінки</span>
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        )
-      )}
-
-      {journalMode === 'lessons' && (<>
       {/* Повідомлення про помилку / успіх */}
       {error && (
         <div
@@ -1348,25 +1433,53 @@ export default function TeacherJournalTab({
       )}
 
       {/* Панель фільтрів і дій */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1 overflow-x-auto max-w-full">
-          {WORK_FILTER_OPTIONS.map((opt) => {
-            const active = workFilter === opt.key;
-            return (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => setWorkFilter(opt.key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition shrink-0 ${
-                  active
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1 overflow-x-auto whitespace-nowrap max-w-full">
+            {WORK_FILTER_OPTIONS.map((opt) => {
+              const active = workFilter === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setWorkFilter(opt.key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition shrink-0 whitespace-nowrap ${
+                    active
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setOnlyUnsynced((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+              onlyUnsynced
+                ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white shadow-sm'
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600'
+            }`}
+          >
+            {onlyUnsynced ? (
+              <CheckCheck size={14} strokeWidth={1.75} />
+            ) : (
+              <Filter size={14} strokeWidth={1.75} />
+            )}
+            <span>Лише не перенесені в Мрію</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full font-mono text-[10px] font-bold leading-none ${
+                onlyUnsynced
+                  ? 'bg-white/25 text-white'
+                  : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              {unsyncedCount}
+            </span>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1474,10 +1587,30 @@ export default function TeacherJournalTab({
             </p>
           )}
         </div>
+      ) : onlyUnsynced && baseFilteredWorks.length > 0 && visibleWorks.length === 0 ? (
+        <div className="clio-surface p-8 text-center space-y-3">
+          <div className="mx-auto w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <CheckCheck size={22} strokeWidth={1.75} />
+          </div>
+          <p className="text-sm font-bold text-slate-900 dark:text-slate-50">
+            Усі оцінки вже перенесено в Мрію
+          </p>
+          <button
+            type="button"
+            onClick={() => setOnlyUnsynced(false)}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-xs font-semibold transition"
+          >
+            Показати всі колонки
+          </button>
+        </div>
       ) : (
         <>
           {/* Легенда типів робіт */}
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300 px-1">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+              КР (1–12)
+            </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
               Урок (1–12)
@@ -1501,38 +1634,100 @@ export default function TeacherJournalTab({
                     <th className="py-2.5 px-3 sticky left-0 z-20 bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 w-[185px] min-w-[185px] max-w-[185px] font-semibold">
                       Учень ({filteredRows.length})
                     </th>
-                    <th className="py-2.5 px-1.5 sticky left-[185px] z-20 bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] text-center font-semibold w-[72px] min-w-[72px] max-w-[72px]">
+                    <th className="py-2.5 px-1.5 sticky left-[185px] z-20 bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.16)] text-center font-semibold w-[72px] min-w-[72px] max-w-[72px]">
                       Середній
                     </th>
                     {visibleWorks.map((w) => {
-                      const dotCls =
-                        w.type === 'warmup'
-                          ? 'bg-amber-500'
-                          : w.type === 'game'
-                          ? 'bg-violet-500'
-                          : 'bg-emerald-500';
-                      const textCls =
-                        w.type === 'warmup'
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : w.type === 'game'
-                          ? 'text-violet-600 dark:text-violet-400'
-                          : 'text-emerald-600 dark:text-emerald-400';
+                      const isAss = w.kind === 'assessment';
+                      const syncable = isSyncableWork(w);
+                      const isSynced = syncable && isWorkSynced(w);
+                      const dotCls = isAss
+                        ? 'bg-indigo-500'
+                        : w.type === 'warmup'
+                        ? 'bg-amber-500'
+                        : w.type === 'game'
+                        ? 'bg-violet-500'
+                        : 'bg-emerald-500';
+                      const textCls = isAss
+                        ? 'text-indigo-700 dark:text-indigo-300'
+                        : w.type === 'warmup'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : w.type === 'game'
+                        ? 'text-violet-600 dark:text-violet-400'
+                        : 'text-emerald-600 dark:text-emerald-400';
                       return (
                         <th
                           key={w.key}
-                          className="w-[78px] min-w-[78px] max-w-[84px] px-1.5 py-2 text-center align-top font-semibold"
-                          title={w.title}
+                          className={`w-[98px] min-w-[98px] max-w-[108px] px-1.5 py-2 text-center align-top font-semibold transition-opacity ${
+                            isAss ? 'bg-indigo-50/45 dark:bg-indigo-500/10' : ''
+                          } ${isSynced ? 'opacity-55' : ''}`}
+                          title={isAss ? 'Відкрити детальну аналітику КР' : w.title}
                         >
-                          <div className="flex flex-col items-center gap-1">
-                            <span
-                              className={`inline-flex items-center gap-1 text-[10px] leading-none font-bold ${textCls}`}
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
-                              <span>{workTypeLabel(w.type)}</span>
-                            </span>
-                            <span className="text-[11px] leading-tight line-clamp-2 whitespace-normal break-words text-slate-800 dark:text-slate-100">
-                              {w.shortTitle}
-                            </span>
+                          <div className="flex flex-col items-center gap-1.5">
+                            {isAss ? (
+                              <button
+                                type="button"
+                                onClick={() => setMonitorAssessment(w.assessment)}
+                                title="Відкрити детальну аналітику КР"
+                                className="group flex flex-col items-center gap-1 w-full rounded-lg p-0.5 hover:bg-indigo-100/70 dark:hover:bg-indigo-500/20 transition"
+                              >
+                                <span
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold border bg-indigo-50 dark:bg-indigo-500/20 border-indigo-200 dark:border-indigo-500/40 ${textCls}`}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
+                                  <span>КР</span>
+                                  <ExternalLink size={9} strokeWidth={2} className="shrink-0 opacity-75 group-hover:opacity-100" />
+                                </span>
+                                <span className="text-[11px] leading-tight line-clamp-2 whitespace-normal break-words text-slate-800 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300">
+                                  {w.shortTitle}
+                                </span>
+                                {w.dateLabel && (
+                                  <span className="text-[10px] font-mono font-normal text-slate-500 dark:text-slate-400">
+                                    {w.dateLabel}
+                                  </span>
+                                )}
+                              </button>
+                            ) : (
+                              <div className="flex flex-col items-center gap-1">
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[10px] leading-none font-bold ${textCls}`}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
+                                  <span>{workTypeLabel(w.type)}</span>
+                                </span>
+                                <span className="text-[11px] leading-tight line-clamp-2 whitespace-normal break-words text-slate-800 dark:text-slate-100">
+                                  {w.shortTitle}
+                                </span>
+                              </div>
+                            )}
+
+                            {syncable && (
+                              <button
+                                type="button"
+                                disabled={syncingKey === `${resolveSyncClassId(w)}::${w.key}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleWorkSynced(w);
+                                }}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold transition whitespace-nowrap disabled:opacity-50 ${
+                                  isSynced
+                                    ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:border-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300'
+                                }`}
+                              >
+                                {isSynced ? (
+                                  <>
+                                    <CheckCheck size={10} strokeWidth={2} />
+                                    <span>В Мрії</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Circle size={9} strokeWidth={2} />
+                                    <span>В Мрію</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
                           </div>
                         </th>
                       );
@@ -1551,9 +1746,9 @@ export default function TeacherJournalTab({
                     return (
                       <tr
                         key={row.rowKey}
-                        className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition"
+                        className="group hover:bg-emerald-50/50 dark:hover:bg-slate-800/60 transition"
                       >
-                        <td className="py-2 px-3 sticky left-0 z-10 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 w-[185px] min-w-[185px] max-w-[185px]">
+                        <td className="py-2 px-3 sticky left-0 z-10 bg-white dark:bg-slate-900 group-hover:bg-emerald-50 dark:group-hover:bg-slate-800 border-r border-slate-200 dark:border-slate-700 w-[185px] min-w-[185px] max-w-[185px] transition">
                           <div className="flex items-center justify-between gap-1.5">
                             <div className="min-w-0">
                               <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-50 truncate">
@@ -1610,7 +1805,7 @@ export default function TeacherJournalTab({
                           </div>
                         </td>
 
-                        <td className="py-1.5 px-1.5 sticky left-[185px] z-10 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] text-center w-[72px] min-w-[72px] max-w-[72px]">
+                        <td className="py-1.5 px-1.5 sticky left-[185px] z-10 bg-white dark:bg-slate-900 group-hover:bg-emerald-50 dark:group-hover:bg-slate-800 border-r border-slate-200 dark:border-slate-700 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.16)] text-center w-[72px] min-w-[72px] max-w-[72px] transition">
                           {avg !== null ? (
                             <span
                               className={`w-12 h-8 mx-auto flex items-center justify-center rounded-lg border font-mono text-sm font-semibold ${
@@ -1626,9 +1821,16 @@ export default function TeacherJournalTab({
 
                         {visibleWorks.map((w) => {
                           const cell = getCellData(row, w);
+                          const isSynced = isSyncableWork(w) && isWorkSynced(w);
+                          const isAss = w.kind === 'assessment';
                           if (!cell) {
                             return (
-                              <td key={w.key} className="w-[78px] min-w-[78px] max-w-[84px] px-1.5 py-1.5 text-center">
+                              <td
+                                key={w.key}
+                                className={`w-[98px] min-w-[98px] max-w-[108px] px-1.5 py-1.5 text-center transition-opacity ${
+                                  isAss ? 'bg-indigo-50/25 dark:bg-indigo-500/5' : ''
+                                } ${isSynced ? 'opacity-55' : ''}`}
+                              >
                                 {w.kind === 'topic' && row.student ? (
                                   <button
                                     type="button"
@@ -1653,7 +1855,12 @@ export default function TeacherJournalTab({
                           const honestyTooltip = honesty ? ` · ${honesty.label}` : '';
 
                           return (
-                            <td key={w.key} className="w-[78px] min-w-[78px] max-w-[84px] px-1.5 py-1.5 text-center">
+                            <td
+                              key={w.key}
+                              className={`w-[98px] min-w-[98px] max-w-[108px] px-1.5 py-1.5 text-center transition-opacity ${
+                                isAss ? 'bg-indigo-50/25 dark:bg-indigo-500/5' : ''
+                              } ${isSynced ? 'opacity-55' : ''}`}
+                            >
                               <button
                                 type="button"
                                 title={`${w.title}: ${cell.displayValue}${honestyTooltip}`}
@@ -1665,6 +1872,22 @@ export default function TeacherJournalTab({
                                 }`}
                               >
                                 <span>{cell.displayValue}</span>
+                                {cell.kind === 'assessment' && cell.isRisk && (
+                                  <ShieldAlert
+                                    size={11}
+                                    strokeWidth={2}
+                                    aria-label="Ризик списування"
+                                    className="absolute -top-1 -right-1 text-rose-600 dark:text-rose-400 bg-white dark:bg-slate-900 rounded-full"
+                                  />
+                                )}
+                                {cell.kind === 'assessment' && cell.isWarning && (
+                                  <AlertTriangle
+                                    size={11}
+                                    strokeWidth={2}
+                                    aria-label="Увага: перемикання вкладки"
+                                    className="absolute -top-1 -right-1 text-amber-600 dark:text-amber-400 bg-white dark:bg-slate-900 rounded-full"
+                                  />
+                                )}
                                 {honesty?.status === 'flagged' && (
                                   <span
                                     className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"
@@ -1789,6 +2012,7 @@ export default function TeacherJournalTab({
                       ) : (
                         visibleWorks.map((w) => {
                           const cell = getCellData(row, w);
+                          const isSynced = isSyncableWork(w) && isWorkSynced(w);
                           return (
                             <button
                               key={w.key}
@@ -1796,9 +2020,13 @@ export default function TeacherJournalTab({
                               onClick={() => {
                                 if (cell || (w.kind === 'topic' && row.student)) {
                                   setActiveCell({ row, work: w, cell });
+                                } else if (w.kind === 'assessment') {
+                                  setMonitorAssessment(w.assessment);
                                 }
                               }}
-                              className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-left"
+                              className={`w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-left ${
+                                isSynced ? 'opacity-60' : ''
+                              }`}
                             >
                               <div className="min-w-0 flex items-center gap-2">
                                 <span
@@ -1811,9 +2039,12 @@ export default function TeacherJournalTab({
                                 <span className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">
                                   {w.title}
                                 </span>
+                                {isSynced && (
+                                  <CheckCheck size={12} strokeWidth={2} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                )}
                               </div>
                               <span
-                                className={`px-2 py-0.5 rounded-lg border font-mono text-xs font-bold shrink-0 ${
+                                className={`relative px-2 py-0.5 rounded-lg border font-mono text-xs font-bold shrink-0 ${
                                   cell?.kind === 'game'
                                     ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-500/30'
                                     : gradeCellClass(cell?.grade12)
@@ -1968,6 +2199,57 @@ export default function TeacherJournalTab({
             </div>
 
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5 text-slate-700 dark:text-slate-200">
+              {activeCell.work.kind === 'assessment' && activeCell.cell && (
+                <>
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Оцінка (1–12):</strong>{' '}
+                    <span className="font-mono font-bold">
+                      {activeCell.cell.grade12 !== null ? `${activeCell.cell.grade12} / 12` : 'у процесі'}
+                    </span>
+                  </div>
+                  {activeCell.cell.scoreMax > 0 && (
+                    <div>
+                      <strong className="text-slate-500 dark:text-slate-400">Бали:</strong>{' '}
+                      <span className="font-mono font-bold">
+                        {activeCell.cell.scoreRaw ?? 0} / {activeCell.cell.scoreMax}
+                      </span>
+                    </div>
+                  )}
+                  {activeCell.cell.status === 'submitted' && (
+                    <div>
+                      <strong className="text-slate-500 dark:text-slate-400">ГР1 / ГР2 / ГР3:</strong>{' '}
+                      <span className="font-mono font-semibold">
+                        {activeCell.cell.gr1Pct !== null && activeCell.cell.gr1Pct !== undefined ? `${activeCell.cell.gr1Pct}%` : '—'} /{' '}
+                        {activeCell.cell.gr2Pct !== null && activeCell.cell.gr2Pct !== undefined ? `${activeCell.cell.gr2Pct}%` : '—'} /{' '}
+                        {activeCell.cell.gr3Pct !== null && activeCell.cell.gr3Pct !== undefined ? `${activeCell.cell.gr3Pct}%` : '—'}
+                      </span>
+                    </div>
+                  )}
+                  <div>
+                    <strong className="text-slate-500 dark:text-slate-400">Чесність:</strong>{' '}
+                    <span className={activeCell.cell.isRisk ? 'text-rose-600 dark:text-rose-400 font-semibold' : activeCell.cell.isWarning ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-emerald-600 dark:text-emerald-400 font-semibold'}>
+                      {activeCell.cell.isRisk
+                        ? `Ризик (${activeCell.cell.tabSwitches} вих. · ${activeCell.cell.awaySeconds}с${activeCell.cell.splitScreen ? ' · split-screen' : ''})`
+                        : activeCell.cell.isWarning
+                        ? `Увага (${activeCell.cell.tabSwitches} вих. · ${activeCell.cell.awaySeconds}с)`
+                        : 'Чисто'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ass = activeCell.work.assessment;
+                      setActiveCell(null);
+                      setMonitorAssessment(ass);
+                    }}
+                    className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+                  >
+                    <BarChart3 size={14} strokeWidth={1.75} />
+                    <span>Відкрити моніторинг КР</span>
+                  </button>
+                </>
+              )}
+
               {activeCell.work.kind === 'topic' && (
                 <>
                   <div>
@@ -2350,7 +2632,6 @@ export default function TeacherJournalTab({
       />
 
       {qrClass && <ProjectorQrModal cls={qrClass} onClose={() => setQrClass(null)} />}
-      </>)}
     </div>
   );
 }
