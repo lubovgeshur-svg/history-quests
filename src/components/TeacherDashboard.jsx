@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ClipboardList,
   Disc3,
+  Home,
   Map,
   Monitor,
   Plus,
@@ -18,6 +19,7 @@ import {
   readTeacherNavFromUrl,
 } from '../lib/teacherNav';
 import { BUILTIN_LESSON_PACKS } from '../data/builtinLessons';
+import TeacherHomeTab from './teacher/TeacherHomeTab';
 import TeacherJournalTab from './TeacherJournalTab';
 import TeacherActivitiesTab from './TeacherActivitiesTab';
 import TeacherWorldProjectorTab from './world/TeacherWorldProjectorTab';
@@ -29,6 +31,7 @@ import ChronoFlightGame from './ChronoFlightGame';
 import LessonCoverBanner from './LessonCoverBanner';
 
 const TEACHER_TABS = [
+  { key: 'home', label: 'Головна', shortLabel: 'Головна', Icon: Home },
   { key: 'lessons', label: 'Уроки та ігри', shortLabel: 'Уроки', Icon: BookOpen },
   { key: 'journal', label: 'Журнал', shortLabel: 'Журнал', Icon: ClipboardList },
   { key: 'projector', label: 'Проєктор', shortLabel: 'Проєктор', Icon: Monitor },
@@ -57,6 +60,8 @@ export default function TeacherDashboard({
   const [loadingClasses, setLoadingClasses] = useState(true);
   const [classesRefreshKey, setClassesRefreshKey] = useState(0);
   const [classMenuOpen, setClassMenuOpen] = useState(false);
+  const [journalUnsyncedNonce, setJournalUnsyncedNonce] = useState(0);
+  const [newAssessmentNonce, setNewAssessmentNonce] = useState(0);
 
   // Глобальна модалка створення нового класу
   const [createClassOpen, setCreateClassOpen] = useState(false);
@@ -373,12 +378,34 @@ export default function TeacherDashboard({
       </div>
 
       {/* Вміст обраної вкладки */}
-      {nav.tab === 'journal' ? (
+      {nav.tab === 'home' ? (
+        <TeacherHomeTab
+          teacherId={teacherId}
+          activeClass={activeClass}
+          onOpenLessons={() => applyNav({ tab: 'lessons', sub: 'topics', game: '' })}
+          onNewAssessment={() => {
+            setNewAssessmentNonce((n) => n + 1);
+            applyNav({ tab: 'lessons', sub: 'assessments', game: '' });
+          }}
+          onLaunchLiveGame={() => applyNav({ tab: 'lessons', sub: 'games', game: '' })}
+          onOpenJournalUnsynced={() => {
+            setJournalUnsyncedNonce((n) => n + 1);
+            applyNav({ tab: 'journal', sub: '', game: '' });
+          }}
+          onOpenJournal={() => applyNav({ tab: 'journal', sub: '', game: '' })}
+          onRequestCreateClass={() => {
+            setCreateClassError('');
+            setNewClass({ name: '6 клас', grade: 6, subject: CLIO_SUBJECTS[0] });
+            setCreateClassOpen(true);
+          }}
+        />
+      ) : nav.tab === 'journal' ? (
         <TeacherJournalTab
           teacherId={teacherId}
           quests={quests}
           globalClass={activeClass}
           classesRefreshKey={classesRefreshKey}
+          openUnsyncedNonce={journalUnsyncedNonce}
         />
       ) : nav.tab === 'lessons' ? (
         <TeacherActivitiesTab
@@ -390,6 +417,7 @@ export default function TeacherDashboard({
           selectedClassId={activeClassId}
           onSelectClassId={selectClass}
           onClassesUpdated={handleClassesUpdated}
+          openNewAssessmentNonce={newAssessmentNonce}
           onRequestCreateClass={() => {
             setCreateClassError('');
             setNewClass({ name: '6 клас', grade: 6, subject: CLIO_SUBJECTS[0] });
@@ -610,10 +638,10 @@ export default function TeacherDashboard({
         </div>
       )}
 
-      {/* Мобільна нижня панель: 3 вкладки */}
+      {/* Мобільна нижня панель: 4 вкладки */}
       <nav
         aria-label="Навігація кабінету учителя"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 grid grid-cols-3"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 grid grid-cols-4"
       >
         {TEACHER_TABS.map(({ key, label, shortLabel, Icon }) => {
           const active = nav.tab === key;

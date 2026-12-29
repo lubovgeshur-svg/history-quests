@@ -24,7 +24,7 @@ import {
 import AssessmentBuilderModal from './AssessmentBuilderModal';
 import AssessmentMonitorView from './AssessmentMonitorView';
 
-export default function AssessmentsTab({ teacherId, activeClass }) {
+export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonce = 0 }) {
   const [assessments, setAssessments] = useState([]);
   const [availablePacks, setAvailablePacks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -120,6 +120,15 @@ export default function AssessmentsTab({ teacherId, activeClass }) {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Перехід із вкладки «Головна → Нова контрольна»
+  useEffect(() => {
+    if (openBuilderNonce > 0) {
+      setMonitorAssessment(null);
+      setEditingAssessment(null);
+      setBuilderOpen(true);
+    }
+  }, [openBuilderNonce]);
 
   // Закриття модалки проєктора або видалення клавішею Esc
   useEffect(() => {

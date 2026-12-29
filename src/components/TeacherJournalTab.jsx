@@ -148,6 +148,7 @@ export default function TeacherJournalTab({
   quests = [],
   globalClass = null,
   classesRefreshKey = 0,
+  openUnsyncedNonce = 0,
 }) {
   const isGloballyControlled = Boolean(globalClass?.id);
   const [classes, setClasses] = useState([]);
@@ -303,6 +304,15 @@ export default function TeacherJournalTab({
   useEffect(() => {
     setMonitorAssessment(null);
   }, [activeClassIdsKey]);
+
+  // Перехід із вкладки «Головна → Черга в Мрію»
+  useEffect(() => {
+    if (openUnsyncedNonce > 0) {
+      setWorkFilter('grading');
+      setOnlyUnsynced(true);
+      setMonitorAssessment(null);
+    }
+  }, [openUnsyncedNonce]);
 
   async function loadGradeData() {
     setLoadingData(true);

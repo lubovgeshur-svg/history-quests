@@ -90,6 +90,7 @@ export default function TeacherActivitiesTab({
   selectedClassId: controlledClassId,
   onSelectClassId,
   onClassesUpdated,
+  openNewAssessmentNonce = 0,
   onRequestCreateClass,
   onLaunchArcade,
   onToggleQuest,
@@ -1377,7 +1378,11 @@ export default function TeacherActivitiesTab({
 
       {/* ПІДВКЛАДКА 2: КОНТРОЛЬНІ ТОЧКИ */}
       {subTab === 'assessments' && (
-        <AssessmentsTab teacherId={teacherId} activeClass={activeClass} />
+        <AssessmentsTab
+          teacherId={teacherId}
+          activeClass={activeClass}
+          openBuilderNonce={openNewAssessmentNonce}
+        />
       )}
 
       {/* ПІДВКЛАДКА 3: КВЕСТИ */}

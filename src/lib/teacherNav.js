@@ -2,9 +2,10 @@
 
 export const TEACHER_NAV_STORAGE_KEY = 'clio_teacher_nav_v1';
 
-export const TEACHER_TAB_KEYS = ['lessons', 'journal', 'projector'];
+export const TEACHER_TAB_KEYS = ['home', 'lessons', 'journal', 'projector'];
 
 export const SUB_TABS_BY_TAB = {
+  home: [],
   lessons: ['topics', 'assessments', 'quests', 'warmups', 'games'],
   journal: [],
   projector: ['map', 'wheel', 'presentations'],
@@ -13,15 +14,15 @@ export const SUB_TABS_BY_TAB = {
 export const ARCADE_GAME_KEYS = ['flight', 'duel', 'storm', 'expedition'];
 
 export const DEFAULT_TEACHER_NAV = {
-  tab: 'lessons',
-  sub: 'topics',
+  tab: 'home',
+  sub: '',
   classId: '',
   game: '',
 };
 
 /** Повертає валідний стан навігації вчителя */
 export function normalizeTeacherNav(raw = {}) {
-  const tab = TEACHER_TAB_KEYS.includes(raw?.tab) ? raw.tab : 'lessons';
+  const tab = TEACHER_TAB_KEYS.includes(raw?.tab) ? raw.tab : 'home';
   const allowedSubs = SUB_TABS_BY_TAB[tab] || [];
   let sub = '';
   if (allowedSubs.length > 0) {
@@ -60,24 +61,20 @@ export function saveTeacherNav({ tab, sub, classId }) {
   }
 }
 
-/** Читає стан з URL query-параметрів (fallback — localStorage, якщо параметрів немає) */
+/** Читає стан з URL query-параметрів (за замовчуванням tab='home', якщо ?tab= не передано) */
 export function readTeacherNavFromUrl() {
   try {
     const params = new URLSearchParams(window.location.search);
-    const hasAnyParam =
-      params.has('tab') || params.has('sub') || params.has('classId') || params.has('game');
-    if (!hasAnyParam) {
-      return loadSavedTeacherNav();
-    }
     const saved = loadSavedTeacherNav();
+    const hasTab = params.has('tab');
     return normalizeTeacherNav({
-      tab: params.get('tab') || saved.tab,
-      sub: params.get('sub') || '',
+      tab: hasTab ? params.get('tab') : 'home',
+      sub: hasTab ? params.get('sub') || '' : '',
       classId: params.has('classId') ? params.get('classId') || '' : saved.classId,
       game: params.get('game') || '',
     });
   } catch {
-    return loadSavedTeacherNav();
+    return { ...DEFAULT_TEACHER_NAV };
   }
 }
 
