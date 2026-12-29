@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Mountain, Sparkles, X } from 'lucide-react';
+import { Check, Mountain, Pencil, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { formatGradeLabel } from '../../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../../lib/grading';
@@ -13,6 +13,7 @@ import {
   ENABLE_WINTER_2027,
   getWinterBadgeById,
   getWinterBadgeId,
+  WINTER_BADGES,
 } from '../../config/winterTheme';
 import CharacterPin from './CharacterPin';
 import WinterWelcomeModal from '../WinterWelcomeModal';
@@ -52,7 +53,9 @@ export default function WorldTent({
 
   const activeChar = getCharacterById(currentStudent?.avatar_id);
   const gradeLabel = formatGradeLabel(currentStudent?.grade);
-  const winterBadge = ENABLE_WINTER_2027 ? getWinterBadgeById(winterBadgeId) : null;
+  const winterBadge = ENABLE_WINTER_2027
+    ? getWinterBadgeById(winterBadgeId) || WINTER_BADGES[0]
+    : null;
 
   useEffect(() => {
     setWinterBadgeId(getWinterBadgeId(currentStudent?.id));
@@ -104,81 +107,67 @@ export default function WorldTent({
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto">
-      {/* Блок 1: Персонаж (без фонового фото під текстом — 100% читабельність) */}
-      <section className="clio-surface p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center shrink-0">
-            <CharacterPin
-              avatarId={activeChar.id}
-              displayName={currentStudent?.display_name || 'Учень'}
-              grade={null}
-              isCurrentUser={false}
-              size="md"
-              hideLabel
-            />
-          </div>
-          <div className="min-w-0 space-y-0.5">
-            <h1 className="font-editorial text-xl font-bold text-slate-900 dark:text-slate-50 truncate">
-              {currentStudent?.display_name}
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-300 truncate">
-              {gradeLabel ? `${gradeLabel} · ` : ''}{activeChar.name}
-            </p>
-          </div>
-        </div>
-
+      {/* Блок 1: Компактна горизонтальна картка профілю */}
+      <section className="clio-surface p-4 flex items-center justify-between gap-3">
         <button
           type="button"
+          aria-label="Змінити фігурку"
           onClick={() => {
             setError('');
             setPickerOpen(true);
           }}
-          className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-900 dark:text-slate-50 text-sm font-semibold transition shrink-0"
+          className="relative shrink-0 w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:ring-2 hover:ring-emerald-500/40 transition focus:outline-none focus:ring-2 focus:ring-emerald-500"
         >
-          Змінити фігурку
+          <CharacterPin
+            avatarId={activeChar.id}
+            displayName={currentStudent?.display_name || 'Учень'}
+            grade={null}
+            isCurrentUser={false}
+            size="md"
+            hideLabel
+          />
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 shadow-sm flex items-center justify-center text-slate-700 dark:text-slate-200"
+          >
+            <Pencil size={12} strokeWidth={1.75} />
+          </span>
         </button>
-      </section>
 
-      {/* Сезонна картка «Зимова нашивка» */}
-      {ENABLE_WINTER_2027 && winterBadge && (
-        <section className="clio-surface p-4 flex items-center justify-between gap-3.5">
-          <div className="flex items-center gap-3.5 min-w-0">
+        <div className="flex-1 min-w-0">
+          <h1 className="font-editorial text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50 truncate leading-tight">
+            {currentStudent?.display_name}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 truncate mt-0.5">
+            {gradeLabel ? `${gradeLabel} · ` : ''}{activeChar.name}
+          </p>
+        </div>
+
+        {ENABLE_WINTER_2027 && winterBadge && (
+          <button
+            type="button"
+            aria-label="Змінити зимову нашивку"
+            onClick={() => setWinterModalOpen(true)}
+            className="shrink-0 w-12 h-12 rounded-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform focus:outline-none focus:ring-2 focus:ring-amber-400"
+          >
             <img
               src={winterBadge.src}
               alt={winterBadge.label}
-              className="w-16 h-16 object-contain shrink-0 select-none"
+              className="w-12 h-12 object-contain select-none"
             />
-            <div className="min-w-0 space-y-0.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Зимова нашивка
-              </div>
-              <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 truncate">
-                {winterBadge.label}
-              </div>
-              <div className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
-                <Sparkles size={13} strokeWidth={1.75} className="shrink-0" />
-                <span>Першопроходець зими 2027</span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setWinterModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-900 dark:text-slate-50 text-xs sm:text-sm font-semibold transition shrink-0"
-          >
-            Змінити
           </button>
+        )}
+      </section>
 
-          <WinterWelcomeModal
-            open={winterModalOpen}
-            studentId={currentStudent?.id}
-            studentName={currentStudent?.display_name || ''}
-            initialBadgeId={winterBadgeId}
-            onSaved={(nextId) => setWinterBadgeId(nextId)}
-            onClose={() => setWinterModalOpen(false)}
-          />
-        </section>
+      {ENABLE_WINTER_2027 && (
+        <WinterWelcomeModal
+          open={winterModalOpen}
+          studentId={currentStudent?.id}
+          studentName={currentStudent?.display_name || ''}
+          initialBadgeId={winterBadgeId || winterBadge?.id || 'owl'}
+          onSaved={(nextId) => setWinterBadgeId(nextId)}
+          onClose={() => setWinterModalOpen(false)}
+        />
       )}
 
       {error && (
@@ -190,32 +179,32 @@ export default function WorldTent({
         </div>
       )}
 
-      {/* Блок 2: Мої показники (Висота, Серія, Середній бал) */}
-      <section className="grid grid-cols-3 gap-2.5 sm:gap-3">
-        <div className="clio-surface p-3.5 sm:p-5 space-y-1">
-          <div className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
+      {/* Блок 2: Мої показники (Висота, Серія, Середній) */}
+      <section className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="clio-surface p-3 sm:p-5 space-y-1 min-w-0">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300 truncate">
             Висота
           </div>
-          <div className="text-xl sm:text-3xl font-extrabold font-mono text-amber-600 dark:text-amber-400 leading-tight">
+          <div className="text-base min-[380px]:text-lg min-[420px]:text-xl sm:text-2xl font-bold font-mono tracking-tight whitespace-nowrap tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
             {Number(currentStudent?.elevation_m ?? 0).toLocaleString('uk-UA')} м
           </div>
         </div>
 
-        <div className="clio-surface p-3.5 sm:p-5 space-y-1">
-          <div className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
+        <div className="clio-surface p-3 sm:p-5 space-y-1 min-w-0">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300 truncate">
             Серія
           </div>
-          <div className="text-xl sm:text-3xl font-extrabold font-mono text-slate-900 dark:text-slate-50 leading-tight">
+          <div className="text-base min-[380px]:text-lg min-[420px]:text-xl sm:text-2xl font-bold font-mono tracking-tight whitespace-nowrap tabular-nums text-slate-900 dark:text-slate-50 leading-tight">
             {currentStudent?.streak_days ?? 0} дн.
           </div>
         </div>
 
-        <div className="clio-surface p-3.5 sm:p-5 space-y-1">
-          <div className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
-            Середній бал
+        <div className="clio-surface p-3 sm:p-5 space-y-1 min-w-0">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300 truncate">
+            Середній
           </div>
           <div
-            className={`text-xl sm:text-3xl font-extrabold font-mono leading-tight ${
+            className={`text-base min-[380px]:text-lg min-[420px]:text-xl sm:text-2xl font-bold font-mono tracking-tight whitespace-nowrap tabular-nums leading-tight ${
               avgGrade !== null ? avgTone.textCls : 'text-slate-400 dark:text-slate-500'
             }`}
           >

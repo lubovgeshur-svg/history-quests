@@ -37,7 +37,24 @@ import {
 import AssessmentPlayer from './AssessmentPlayer';
 import StudentAvatar from './StudentAvatar';
 import WinterWelcomeModal from '../WinterWelcomeModal';
-import { ENABLE_WINTER_2027, hasSeenWinterWelcome } from '../../config/winterTheme';
+import {
+  ENABLE_WINTER_2027,
+  getWinterBadgeById,
+  getWinterBadgeId,
+  hasSeenWinterWelcome,
+  WINTER_BADGES,
+  WINTER_HERO_SRC,
+} from '../../config/winterTheme';
+
+const WINTER_GOLD_CARD_STYLE = {
+  outline: '1.5px dashed rgba(23, 42, 62, 0.28)',
+  outlineOffset: '-7px',
+};
+
+const WINTER_CTA_STYLE = {
+  outline: '1px dashed rgba(255, 255, 255, 0.4)',
+  outlineOffset: '-4px',
+};
 
 function getTimeSlot(date = new Date()) {
   const h = date.getHours();
@@ -74,6 +91,9 @@ export default function StudentHomeTab({
   const [starting, setStarting] = useState(false);
   const [activeExam, setActiveExam] = useState(null); // { assessment, attempt }
   const [winterModalOpen, setWinterModalOpen] = useState(false);
+  const [winterBadgeId, setWinterBadgeId] = useState(() =>
+    getWinterBadgeId(studentSession?.studentId)
+  );
 
   // Стан щоденного чек-іну та формувального «Світлофора розуміння»
   const [moodIn, setMoodIn] = useState(null);
@@ -226,6 +246,10 @@ export default function StudentHomeTab({
   useEffect(() => {
     loadHomeData();
   }, [loadHomeData]);
+
+  useEffect(() => {
+    setWinterBadgeId(getWinterBadgeId(studentSession?.studentId));
+  }, [studentSession?.studentId]);
 
   // Показ сезонного екрана «Зима 2027» лише один раз на Головній учня
   useEffect(() => {
@@ -484,85 +508,166 @@ export default function StudentHomeTab({
   const moodOutLabel = moodOut ? MOOD_META[moodOut.level]?.label || '' : '';
   const understandingMeta = understanding ? UNDERSTANDING_META[understanding.level] || null : null;
   const TimeIcon = timeSlot.Icon;
+  const isWinter = Boolean(ENABLE_WINTER_2027);
+  const activeWinterBadge = isWinter
+    ? getWinterBadgeById(winterBadgeId) || WINTER_BADGES[0]
+    : null;
+  const winterCardCls =
+    'rounded-2xl bg-[#2B4663]/90 border border-[#F5F1E6]/12 text-[#F5F1E6] shadow-sm';
 
   return (
     <div className="max-w-lg mx-auto space-y-3 pb-4">
-      {/* 1. Оновлена картка привітання з аватаром учня та думкою дня */}
-      <section className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-emerald-50/80 via-white to-amber-50/40 border border-emerald-200/70 shadow-sm dark:from-emerald-950/35 dark:via-slate-800/90 dark:to-slate-800/75 dark:border-emerald-500/20">
-        <div className="flex items-center gap-3.5 sm:gap-4">
-          <StudentAvatar
-            avatarId={avatarId}
-            displayName={firstName}
-            onClick={() => onOpenProfile?.()}
-            ariaLabel="Відкрити профіль"
-          />
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                <TimeIcon className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" strokeWidth={1.75} />
+      {/* 1. Шапка привітання */}
+      {isWinter ? (
+        <section className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 pt-1">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#F4C569]">
+                <TimeIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                 <span>{timeSlot.label}</span>
               </span>
+
+              {activeWinterBadge && (
+                <button
+                  type="button"
+                  aria-label="Змінити зимову нашивку"
+                  onClick={() => setWinterModalOpen(true)}
+                  className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-transform focus:outline-none focus:ring-2 focus:ring-[#F4C569]"
+                >
+                  <img
+                    src={activeWinterBadge.src}
+                    alt={activeWinterBadge.label}
+                    className="w-8 h-8 object-contain select-none"
+                  />
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={() => onOpenProgress?.()}
-                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-xs font-mono font-bold text-amber-700 dark:text-amber-300"
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#1B2F44]/80 border border-[#F4C569]/30 text-xs font-mono font-bold text-[#F4C569]"
               >
                 <Mountain size={12} strokeWidth={1.75} />
                 <span>{elevationM} м</span>
               </button>
             </div>
 
-            <h1 className="mt-0.5 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-tight break-words">
-              {firstName}
+            <h1 className="text-xl sm:text-2xl font-bold text-[#F5F1E6] leading-tight break-words">
+              {timeSlot.label}, {firstName}
             </h1>
-          </div>
-        </div>
 
-        <p className="mt-3 pt-3 border-t border-emerald-100/80 dark:border-slate-700/70 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-          {dailyInsight}
-        </p>
-      </section>
+            <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
+              {dailyInsight}
+            </p>
+          </div>
+
+          <img
+            src={WINTER_HERO_SRC}
+            alt="Зимова фортеця Clio.UA"
+            className="mx-auto sm:mx-0 h-24 sm:h-28 sm:w-32 shrink-0 object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.35)] select-none"
+          />
+        </section>
+      ) : (
+        <section className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-emerald-50/80 via-white to-amber-50/40 border border-emerald-200/70 shadow-sm dark:from-emerald-950/35 dark:via-slate-800/90 dark:to-slate-800/75 dark:border-emerald-500/20">
+          <div className="flex items-center gap-3.5 sm:gap-4">
+            <StudentAvatar
+              avatarId={avatarId}
+              displayName={firstName}
+              onClick={() => onOpenProfile?.()}
+              ariaLabel="Відкрити профіль"
+            />
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  <TimeIcon className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" strokeWidth={1.75} />
+                  <span>{timeSlot.label}</span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenProgress?.()}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-xs font-mono font-bold text-amber-700 dark:text-amber-300"
+                >
+                  <Mountain size={12} strokeWidth={1.75} />
+                  <span>{elevationM} м</span>
+                </button>
+              </div>
+
+              <h1 className="mt-0.5 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-tight break-words">
+                {firstName}
+              </h1>
+            </div>
+          </div>
+
+          <p className="mt-3 pt-3 border-t border-emerald-100/80 dark:border-slate-700/70 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            {dailyInsight}
+          </p>
+        </section>
+      )}
 
       {/* 2. Картка «Мій стан сьогодні» (вхідний → вихідний чек-ін) */}
       {!loading && (
         moodIn && !moodUpdating ? (
-          <div className="clio-surface px-3.5 py-2.5 flex items-center justify-between gap-2">
-            <div className="min-w-0 text-xs text-slate-600 dark:text-slate-300 truncate">
+          <div
+            className={`px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+              isWinter ? winterCardCls : 'clio-surface'
+            }`}
+          >
+            <div
+              className={`min-w-0 text-xs truncate ${
+                isWinter ? 'text-[#CBD5E1]' : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
               {moodOut ? (
                 <>
                   <span>Стан: </span>
-                  <strong className="text-slate-900 dark:text-slate-50">{moodInLabel}</strong>
+                  <strong className={isWinter ? 'text-[#F5F1E6]' : 'text-slate-900 dark:text-slate-50'}>
+                    {moodInLabel}
+                  </strong>
                   <span> → </span>
-                  <strong className="text-emerald-700 dark:text-emerald-400">{moodOutLabel}</strong>
+                  <strong className={isWinter ? 'text-[#F4C569]' : 'text-emerald-700 dark:text-emerald-400'}>
+                    {moodOutLabel}
+                  </strong>
                 </>
               ) : (
                 <>
                   <span>Стан на початку: </span>
-                  <strong className="text-slate-900 dark:text-slate-50">{moodInLabel}</strong>
+                  <strong className={isWinter ? 'text-[#F5F1E6]' : 'text-slate-900 dark:text-slate-50'}>
+                    {moodInLabel}
+                  </strong>
                 </>
               )}
             </div>
             <button
               type="button"
               onClick={() => setMoodUpdating(true)}
-              className="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+              className={`shrink-0 text-xs font-semibold hover:underline ${
+                isWinter ? 'text-[#F4C569]' : 'text-emerald-700 dark:text-emerald-400'
+              }`}
             >
               Оновити стан
             </button>
           </div>
         ) : (
-          <section className="clio-surface p-3 space-y-2">
+          <section className={`p-3 space-y-2 ${isWinter ? winterCardCls : 'clio-surface'}`}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <span
+                className={`text-xs font-semibold ${
+                  isWinter ? 'text-[#F5F1E6]' : 'text-slate-700 dark:text-slate-200'
+                }`}
+              >
                 {moodUpdating ? 'Як ти зараз?' : 'Мій стан сьогодні'}
               </span>
               {moodUpdating && (
                 <button
                   type="button"
                   onClick={() => setMoodUpdating(false)}
-                  className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  className={`text-xs ${
+                    isWinter
+                      ? 'text-[#CBD5E1] hover:text-[#F5F1E6]'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
                 >
                   Скасувати
                 </button>
@@ -574,9 +679,13 @@ export default function StudentHomeTab({
                 type="button"
                 disabled={savingMood}
                 onClick={() => handleSelectMood('high')}
-                className="min-h-[40px] px-2 py-2 rounded-xl border border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/70 dark:bg-emerald-500/10 hover:bg-emerald-100/80 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1 transition disabled:opacity-50"
+                className={`min-h-[40px] px-2 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1 transition disabled:opacity-50 ${
+                  isWinter
+                    ? 'border-[#F5F1E6]/15 bg-[#1E354D]/80 hover:bg-[#335375] text-[#F5F1E6]'
+                    : 'border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/70 dark:bg-emerald-500/10 hover:bg-emerald-100/80 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                }`}
               >
-                <Zap size={14} strokeWidth={1.75} className="shrink-0" />
+                <Zap size={14} strokeWidth={1.75} className={`shrink-0 ${isWinter ? 'text-[#F4C569]' : ''}`} />
                 <span className="truncate">У тонусі</span>
               </button>
 
@@ -584,9 +693,13 @@ export default function StudentHomeTab({
                 type="button"
                 disabled={savingMood}
                 onClick={() => handleSelectMood('mid')}
-                className="min-h-[40px] px-2 py-2 rounded-xl border border-sky-200 dark:border-sky-500/35 bg-sky-50/70 dark:bg-sky-500/10 hover:bg-sky-100/80 dark:hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center justify-center gap-1 transition disabled:opacity-50"
+                className={`min-h-[40px] px-2 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1 transition disabled:opacity-50 ${
+                  isWinter
+                    ? 'border-[#F5F1E6]/15 bg-[#1E354D]/80 hover:bg-[#335375] text-[#F5F1E6]'
+                    : 'border-sky-200 dark:border-sky-500/35 bg-sky-50/70 dark:bg-sky-500/10 hover:bg-sky-100/80 dark:hover:bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                }`}
               >
-                <Sun size={14} strokeWidth={1.75} className="shrink-0" />
+                <Sun size={14} strokeWidth={1.75} className={`shrink-0 ${isWinter ? 'text-sky-300' : ''}`} />
                 <span className="truncate">Спокійно</span>
               </button>
 
@@ -594,14 +707,22 @@ export default function StudentHomeTab({
                 type="button"
                 disabled={savingMood}
                 onClick={() => handleSelectMood('low')}
-                className="min-h-[40px] px-2 py-2 rounded-xl border border-amber-200 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100/80 dark:hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-semibold inline-flex items-center justify-center gap-1 transition disabled:opacity-50"
+                className={`min-h-[40px] px-2 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1 transition disabled:opacity-50 ${
+                  isWinter
+                    ? 'border-[#F5F1E6]/15 bg-[#1E354D]/80 hover:bg-[#335375] text-[#F5F1E6]'
+                    : 'border-amber-200 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100/80 dark:hover:bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                }`}
               >
-                <BatteryLow size={14} strokeWidth={1.75} className="shrink-0" />
+                <BatteryLow size={14} strokeWidth={1.75} className={`shrink-0 ${isWinter ? 'text-[#CBD5E1]' : ''}`} />
                 <span className="truncate">Без сил</span>
               </button>
             </div>
 
-            <div className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
+            <div
+              className={`inline-flex items-center gap-1 text-[11px] ${
+                isWinter ? 'text-[#CBD5E1]/75' : 'text-slate-400 dark:text-slate-500'
+              }`}
+            >
               <Lock size={11} strokeWidth={1.75} />
               <span>Бачить лише вчитель</span>
             </div>
@@ -621,7 +742,11 @@ export default function StudentHomeTab({
 
       {/* 2. Головна картка «Прямо зараз» */}
       {loading ? (
-        <div className="clio-surface p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+        <div
+          className={`p-6 text-center text-sm ${
+            isWinter ? `${winterCardCls} text-[#CBD5E1]` : 'clio-surface text-slate-500 dark:text-slate-400'
+          }`}
+        >
           Завантажуємо завдання…
         </div>
       ) : urgentAssessment ? (() => {
@@ -632,33 +757,52 @@ export default function StudentHomeTab({
 
         return (
           <section
-            className={`rounded-3xl border-2 p-5 space-y-4 shadow-sm ${
-              isPaused
-                ? 'bg-amber-50/80 dark:bg-amber-500/10 border-amber-400 dark:border-amber-500/50'
-                : 'bg-emerald-50/80 dark:bg-emerald-500/10 border-emerald-500 dark:border-emerald-400/60'
-            }`}
+            style={isWinter ? WINTER_GOLD_CARD_STYLE : undefined}
+            className={
+              isWinter
+                ? 'rounded-2xl bg-[#F4C569] text-[#172A3E] p-5 space-y-3.5 shadow-lg'
+                : `rounded-3xl border-2 p-5 space-y-4 shadow-sm ${
+                    isPaused
+                      ? 'bg-amber-50/80 dark:bg-amber-500/10 border-amber-400 dark:border-amber-500/50'
+                      : 'bg-emerald-50/80 dark:bg-emerald-500/10 border-emerald-500 dark:border-emerald-400/60'
+                  }`
+            }
           >
             <div className="flex items-center justify-between gap-2">
               <span
                 className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${
-                  isPaused
-                    ? 'text-amber-800 dark:text-amber-300'
-                    : 'text-emerald-800 dark:text-emerald-300'
+                  isWinter
+                    ? 'text-[#172A3E]'
+                    : isPaused
+                      ? 'text-amber-800 dark:text-amber-300'
+                      : 'text-emerald-800 dark:text-emerald-300'
                 }`}
               >
                 <ShieldCheck size={16} strokeWidth={1.75} />
                 <span>Прямо зараз · Контрольна</span>
               </span>
-              <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${stMeta.badgeCls}`}>
+              <span
+                className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${
+                  isWinter ? 'bg-[#172A3E]/12 text-[#172A3E] border-[#172A3E]/20' : stMeta.badgeCls
+                }`}
+              >
                 {stMeta.label}
               </span>
             </div>
 
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-[#0F172A] dark:text-slate-50 leading-snug">
+              <h2
+                className={`text-lg font-bold leading-snug ${
+                  isWinter ? 'text-[#172A3E]' : 'text-[#0F172A] dark:text-slate-50'
+                }`}
+              >
                 {urgentAssessment.title}
               </h2>
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <div
+                className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                  isWinter ? 'text-[#172A3E]/80' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
                 <Clock size={13} strokeWidth={1.75} />
                 <span>Ліміт часу: {timeMin} хв</span>
               </div>
@@ -667,25 +811,39 @@ export default function StudentHomeTab({
             {isInProgress ? (
               <button
                 type="button"
+                style={isWinter ? WINTER_CTA_STYLE : undefined}
                 onClick={() => setActiveExam({ assessment: urgentAssessment, attempt: urgentAttempt })}
-                className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2 transition shadow-sm"
+                className={`w-full min-h-[48px] text-white text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2 transition shadow-md ${
+                  isWinter
+                    ? 'rounded-xl bg-[#A64432] hover:bg-[#8E3727]'
+                    : 'rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500'
+                }`}
               >
                 <Play size={17} strokeWidth={2} />
                 <span>Продовжити контрольну</span>
               </button>
             ) : isPaused ? (
-              <div className="text-xs font-semibold text-amber-800 dark:text-amber-200 text-center py-2">
+              <div
+                className={`text-xs font-semibold text-center py-2 ${
+                  isWinter ? 'text-[#172A3E]' : 'text-amber-800 dark:text-amber-200'
+                }`}
+              >
                 Роботу тимчасово поставлено на паузу вчителем.
               </div>
             ) : (
               <button
                 type="button"
+                style={isWinter ? WINTER_CTA_STYLE : undefined}
                 onClick={() => {
                   setCodeModalItem(urgentAssessment);
                   setCodeInput('');
                   setCodeError('');
                 }}
-                className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2 transition shadow-sm"
+                className={`w-full min-h-[48px] text-white text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2 transition shadow-md ${
+                  isWinter
+                    ? 'rounded-xl bg-[#A64432] hover:bg-[#8E3727]'
+                    : 'rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500'
+                }`}
               >
                 <KeyRound size={17} strokeWidth={1.75} />
                 <span>Ввести код і почати</span>
@@ -707,23 +865,43 @@ export default function StudentHomeTab({
               : 'Нова тема';
 
         return (
-          <section className="clio-surface p-5 space-y-4">
+          <section
+            style={isWinter ? WINTER_GOLD_CARD_STYLE : undefined}
+            className={
+              isWinter
+                ? 'rounded-2xl bg-[#F4C569] text-[#172A3E] p-5 space-y-3.5 shadow-lg'
+                : 'clio-surface p-5 space-y-4'
+            }
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${
+                  isWinter ? 'text-[#172A3E]' : 'text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
                 <BookOpen size={15} strokeWidth={1.75} />
                 <span>Прямо зараз · Урок</span>
               </span>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <span
+                className={`text-xs font-semibold ${
+                  isWinter ? 'text-[#172A3E]/80' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
                 {progressLabel}
               </span>
             </div>
 
-            <h2 className="text-lg font-bold text-[#0F172A] dark:text-slate-50 leading-snug">
+            <h2
+              className={`text-lg font-bold leading-snug ${
+                isWinter ? 'text-[#172A3E]' : 'text-[#0F172A] dark:text-slate-50'
+              }`}
+            >
               {currentLesson.title}
             </h2>
 
             <button
               type="button"
+              style={isWinter ? WINTER_CTA_STYLE : undefined}
               onClick={() => {
                 if (packIds.has(currentLesson.topic_id) && onOpenLesson) {
                   onOpenLesson(currentLesson.topic_id, currentLesson.track_level || 'standard');
@@ -731,7 +909,11 @@ export default function StudentHomeTab({
                   onOpenLearn?.('lessons');
                 }
               }}
-              className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2 transition shadow-sm"
+              className={`w-full min-h-[48px] text-white text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2 transition shadow-md ${
+                isWinter
+                  ? 'rounded-xl bg-[#A64432] hover:bg-[#8E3727]'
+                  : 'rounded-2xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500'
+              }`}
             >
               <Play size={17} strokeWidth={2} />
               <span>Продовжити урок</span>
@@ -739,11 +921,17 @@ export default function StudentHomeTab({
           </section>
         );
       })() : (
-        <section className="clio-surface p-5 text-center space-y-2">
-          <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+        <section
+          className={`p-5 text-center space-y-2 ${isWinter ? winterCardCls : 'clio-surface'}`}
+        >
+          <div
+            className={`text-sm font-semibold ${
+              isWinter ? 'text-[#F5F1E6]' : 'text-slate-700 dark:text-slate-200'
+            }`}
+          >
             Наразі нових завдань немає
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className={`text-xs ${isWinter ? 'text-[#CBD5E1]' : 'text-slate-500 dark:text-slate-400'}`}>
             Можна потренуватися в розминках або іграх нижче.
           </p>
         </section>
@@ -752,16 +940,26 @@ export default function StudentHomeTab({
       {/* 3. Формувальний «Світлофор розуміння» */}
       {!loading && (
         understanding && !understandingEditing ? (
-          <div className="clio-surface px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div
+            className={`px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+              isWinter ? winterCardCls : 'clio-surface'
+            }`}
+          >
             <div className="min-w-0 flex items-center gap-2">
               <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${understandingMeta?.dotCls || 'bg-slate-400'}`} />
-              <div className="min-w-0 text-xs text-slate-600 dark:text-slate-300 truncate">
+              <div
+                className={`min-w-0 text-xs truncate ${
+                  isWinter ? 'text-[#CBD5E1]' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
                 <span>Тема: </span>
-                <strong className="text-slate-900 dark:text-slate-50">
+                <strong className={isWinter ? 'text-[#F5F1E6]' : 'text-slate-900 dark:text-slate-50'}>
                   {understandingMeta?.label || '—'}
                 </strong>
                 {understanding.note && (
-                  <span className="text-slate-500 dark:text-slate-400"> · {understanding.note}</span>
+                  <span className={isWinter ? 'text-[#CBD5E1]/80' : 'text-slate-500 dark:text-slate-400'}>
+                    {' '}· {understanding.note}
+                  </span>
                 )}
               </div>
             </div>
@@ -776,15 +974,21 @@ export default function StudentHomeTab({
                 setUnderstandingNote(understanding.note || '');
                 setUnderstandingEditing(true);
               }}
-              className="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+              className={`shrink-0 text-xs font-semibold hover:underline ${
+                isWinter ? 'text-[#F4C569]' : 'text-emerald-700 dark:text-emerald-400'
+              }`}
             >
               Змінити
             </button>
           </div>
         ) : (
-          <section className="clio-surface p-3.5 space-y-2.5">
+          <section className={`p-3.5 space-y-2.5 ${isWinter ? winterCardCls : 'clio-surface'}`}>
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-slate-50">
+              <h3
+                className={`text-xs sm:text-sm font-bold ${
+                  isWinter ? 'text-[#F5F1E6]' : 'text-[#0F172A] dark:text-slate-50'
+                }`}
+              >
                 Як тобі поточна тема?
               </h3>
               {understandingEditing && (
@@ -794,7 +998,7 @@ export default function StudentHomeTab({
                     setUnderstandingEditing(false);
                     setDraftUnderstanding(null);
                   }}
-                  className="text-xs text-slate-500 dark:text-slate-400"
+                  className={`text-xs ${isWinter ? 'text-[#CBD5E1]' : 'text-slate-500 dark:text-slate-400'}`}
                 >
                   Скасувати
                 </button>
@@ -806,9 +1010,13 @@ export default function StudentHomeTab({
                 type="button"
                 disabled={savingUnderstanding}
                 onClick={() => handleSaveUnderstanding('green', null)}
-                className="min-h-[46px] px-1.5 py-2 rounded-xl border border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/70 dark:bg-emerald-500/10 hover:bg-emerald-100/80 text-emerald-700 dark:text-emerald-300 text-[11px] sm:text-xs font-semibold leading-tight text-center flex flex-col sm:flex-row items-center justify-center gap-1 transition disabled:opacity-50"
+                className={`min-h-[46px] px-1.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold leading-tight text-center flex flex-col sm:flex-row items-center justify-center gap-1 transition disabled:opacity-50 ${
+                  isWinter
+                    ? 'border-[#F5F1E6]/15 bg-[#1E354D]/80 hover:bg-[#335375] text-[#F5F1E6]'
+                    : 'border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/70 dark:bg-emerald-500/10 hover:bg-emerald-100/80 text-emerald-700 dark:text-emerald-300'
+                }`}
               >
-                <CheckCircle2 size={14} strokeWidth={1.75} className="shrink-0" />
+                <CheckCircle2 size={14} strokeWidth={1.75} className={`shrink-0 ${isWinter ? 'text-emerald-300' : ''}`} />
                 <span>Впевнено</span>
               </button>
 
@@ -817,12 +1025,22 @@ export default function StudentHomeTab({
                 disabled={savingUnderstanding}
                 onClick={() => setDraftUnderstanding('yellow')}
                 className={`min-h-[46px] px-1.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold leading-tight text-center flex flex-col sm:flex-row items-center justify-center gap-1 transition disabled:opacity-50 ${
-                  draftUnderstanding === 'yellow'
-                    ? 'bg-amber-500 border-amber-500 text-white'
-                    : 'border-amber-200 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100/80 text-amber-800 dark:text-amber-300'
+                  isWinter
+                    ? draftUnderstanding === 'yellow'
+                      ? 'bg-[#F4C569] border-[#F4C569] text-[#172A3E]'
+                      : 'border-[#F5F1E6]/15 bg-[#1E354D]/80 hover:bg-[#335375] text-[#F5F1E6]'
+                    : draftUnderstanding === 'yellow'
+                      ? 'bg-amber-500 border-amber-500 text-white'
+                      : 'border-amber-200 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100/80 text-amber-800 dark:text-amber-300'
                 }`}
               >
-                <HelpCircle size={14} strokeWidth={1.75} className="shrink-0" />
+                <HelpCircle
+                  size={14}
+                  strokeWidth={1.75}
+                  className={`shrink-0 ${
+                    isWinter ? (draftUnderstanding === 'yellow' ? 'text-[#172A3E]' : 'text-[#F4C569]') : ''
+                  }`}
+                />
                 <span>Є питання</span>
               </button>
 
@@ -831,12 +1049,22 @@ export default function StudentHomeTab({
                 disabled={savingUnderstanding}
                 onClick={() => setDraftUnderstanding('red')}
                 className={`min-h-[46px] px-1.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold leading-tight text-center flex flex-col sm:flex-row items-center justify-center gap-1 transition disabled:opacity-50 ${
-                  draftUnderstanding === 'red'
-                    ? 'bg-rose-600 border-rose-600 text-white'
-                    : 'border-rose-200 dark:border-rose-500/35 bg-rose-50/70 dark:bg-rose-500/10 hover:bg-rose-100/80 text-rose-700 dark:text-rose-300'
+                  isWinter
+                    ? draftUnderstanding === 'red'
+                      ? 'bg-[#F4C569] border-[#F4C569] text-[#172A3E]'
+                      : 'border-[#F5F1E6]/15 bg-[#1E354D]/80 hover:bg-[#335375] text-[#F5F1E6]'
+                    : draftUnderstanding === 'red'
+                      ? 'bg-rose-600 border-rose-600 text-white'
+                      : 'border-rose-200 dark:border-rose-500/35 bg-rose-50/70 dark:bg-rose-500/10 hover:bg-rose-100/80 text-rose-700 dark:text-rose-300'
                 }`}
               >
-                <AlertCircle size={14} strokeWidth={1.75} className="shrink-0" />
+                <AlertCircle
+                  size={14}
+                  strokeWidth={1.75}
+                  className={`shrink-0 ${
+                    isWinter ? (draftUnderstanding === 'red' ? 'text-[#172A3E]' : 'text-rose-300') : ''
+                  }`}
+                />
                 <span>Потрібна допомога</span>
               </button>
             </div>
@@ -849,13 +1077,21 @@ export default function StudentHomeTab({
                   value={understandingNote}
                   onChange={(e) => setUnderstandingNote(e.target.value)}
                   placeholder="Що саме варто пояснити ще раз? (необов’язково)"
-                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  className={`flex-1 min-w-0 px-3 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 ${
+                    isWinter
+                      ? 'border-[#F5F1E6]/20 bg-[#1B2F44]/85 text-[#F5F1E6] placeholder:text-[#CBD5E1]/60 focus:ring-[#F4C569]/40'
+                      : 'border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:ring-emerald-500/40'
+                  }`}
                 />
                 <button
                   type="button"
                   disabled={savingUnderstanding}
                   onClick={() => handleSaveUnderstanding(draftUnderstanding, understandingNote)}
-                  className="shrink-0 min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1 transition disabled:opacity-50"
+                  className={`shrink-0 min-h-[36px] px-3 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1 transition disabled:opacity-50 ${
+                    isWinter
+                      ? 'bg-[#A64432] hover:bg-[#8E3727]'
+                      : 'bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500'
+                  }`}
                 >
                   <Send size={13} strokeWidth={1.75} />
                   <span>Надіслати</span>
@@ -871,14 +1107,26 @@ export default function StudentHomeTab({
         <button
           type="button"
           onClick={() => onOpenLearn?.('lessons')}
-          className="clio-surface p-4 text-left space-y-2 hover:border-emerald-400 dark:hover:border-emerald-500/50 transition"
+          className={`p-4 text-left space-y-2 transition ${
+            isWinter
+              ? `${winterCardCls} hover:border-[#F4C569]/50`
+              : 'clio-surface hover:border-emerald-400 dark:hover:border-emerald-500/50'
+          }`}
         >
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              isWinter
+                ? 'bg-[#1B2F44]/80 text-[#F4C569]'
+                : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+            }`}
+          >
             <BookOpen size={18} strokeWidth={1.75} />
           </div>
           <div>
-            <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50">Уроки</div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
+            <div className={`text-sm font-bold ${isWinter ? 'text-[#F5F1E6]' : 'text-[#0F172A] dark:text-slate-50'}`}>
+              Уроки
+            </div>
+            <div className={`text-xs ${isWinter ? 'text-[#CBD5E1]' : 'text-slate-500 dark:text-slate-400'}`}>
               {loading ? '…' : `${unlockedTopics.length} тем`}
             </div>
           </div>
@@ -887,14 +1135,26 @@ export default function StudentHomeTab({
         <button
           type="button"
           onClick={() => onOpenLearn?.('warmups')}
-          className="clio-surface p-4 text-left space-y-2 hover:border-amber-400 dark:hover:border-amber-500/50 transition"
+          className={`p-4 text-left space-y-2 transition ${
+            isWinter
+              ? `${winterCardCls} hover:border-[#F4C569]/50`
+              : 'clio-surface hover:border-amber-400 dark:hover:border-amber-500/50'
+          }`}
         >
-          <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              isWinter
+                ? 'bg-[#1B2F44]/80 text-[#F4C569]'
+                : 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400'
+            }`}
+          >
             <Zap size={18} strokeWidth={1.75} />
           </div>
           <div>
-            <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50">Розминки</div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
+            <div className={`text-sm font-bold ${isWinter ? 'text-[#F5F1E6]' : 'text-[#0F172A] dark:text-slate-50'}`}>
+              Розминки
+            </div>
+            <div className={`text-xs ${isWinter ? 'text-[#CBD5E1]' : 'text-slate-500 dark:text-slate-400'}`}>
               {`${warmupsCount} вправ`}
             </div>
           </div>
@@ -903,14 +1163,26 @@ export default function StudentHomeTab({
         <button
           type="button"
           onClick={() => onOpenLearn?.('games')}
-          className="clio-surface p-4 text-left space-y-2 hover:border-violet-400 dark:hover:border-violet-500/50 transition"
+          className={`p-4 text-left space-y-2 transition ${
+            isWinter
+              ? `${winterCardCls} hover:border-[#F4C569]/50`
+              : 'clio-surface hover:border-violet-400 dark:hover:border-violet-500/50'
+          }`}
         >
-          <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              isWinter
+                ? 'bg-[#1B2F44]/80 text-[#F4C569]'
+                : 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400'
+            }`}
+          >
             <Gamepad2 size={18} strokeWidth={1.75} />
           </div>
           <div>
-            <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50">Ігри</div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
+            <div className={`text-sm font-bold ${isWinter ? 'text-[#F5F1E6]' : 'text-[#0F172A] dark:text-slate-50'}`}>
+              Ігри
+            </div>
+            <div className={`text-xs ${isWinter ? 'text-[#CBD5E1]' : 'text-slate-500 dark:text-slate-400'}`}>
               {activeLiveCount > 0 ? `${activeLiveCount} живих` : '3 аркади'}
             </div>
           </div>
@@ -919,42 +1191,72 @@ export default function StudentHomeTab({
         <button
           type="button"
           onClick={() => onOpenLearn?.('assessments')}
-          className="clio-surface p-4 text-left space-y-2 hover:border-indigo-400 dark:hover:border-indigo-500/50 transition"
+          className={`p-4 text-left space-y-2 transition ${
+            isWinter
+              ? `${winterCardCls} hover:border-[#F4C569]/50`
+              : 'clio-surface hover:border-indigo-400 dark:hover:border-indigo-500/50'
+          }`}
         >
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              isWinter
+                ? 'bg-[#1B2F44]/80 text-[#F4C569]'
+                : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+            }`}
+          >
             <ShieldCheck size={18} strokeWidth={1.75} />
           </div>
           <div>
-            <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50">Контрольні</div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
+            <div className={`text-sm font-bold ${isWinter ? 'text-[#F5F1E6]' : 'text-[#0F172A] dark:text-slate-50'}`}>
+              Контрольні
+            </div>
+            <div className={`text-xs ${isWinter ? 'text-[#CBD5E1]' : 'text-slate-500 dark:text-slate-400'}`}>
               {loading ? '…' : `${visibleAssessmentsCount} робіт`}
             </div>
           </div>
         </button>
       </div>
 
-      {/* 4. Компактний рядок «Останній результат» */}
+      {/* 5. Компактний рядок «Останній результат» */}
       {latestResult && (() => {
         const tone = getGradeTone(latestResult.grade12);
         return (
           <button
             type="button"
             onClick={() => onOpenProgress?.()}
-            className="w-full clio-surface px-4 py-3 flex items-center justify-between gap-3 text-left hover:border-emerald-400 dark:hover:border-emerald-500/50 transition"
+            className={`w-full px-4 py-3 flex items-center justify-between gap-3 text-left transition ${
+              isWinter
+                ? `${winterCardCls} hover:border-[#F4C569]/50`
+                : 'clio-surface hover:border-emerald-400 dark:hover:border-emerald-500/50'
+            }`}
           >
             <div className="min-w-0 space-y-0.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <div
+                className={`text-[11px] font-semibold uppercase tracking-wide ${
+                  isWinter ? 'text-[#CBD5E1]' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
                 Останній результат · {latestResult.kindLabel}
               </div>
-              <div className="text-sm font-bold text-[#0F172A] dark:text-slate-50 truncate">
+              <div
+                className={`text-sm font-bold truncate ${
+                  isWinter ? 'text-[#F5F1E6]' : 'text-[#0F172A] dark:text-slate-50'
+                }`}
+              >
                 {latestResult.title}
               </div>
             </div>
             <div className="shrink-0 flex items-center gap-2">
-              <span className={`px-2.5 py-1 rounded-xl border font-mono text-sm font-bold ${tone.badgeCls}`}>
+              <span
+                className={`px-2.5 py-1 rounded-xl border font-mono text-sm font-bold whitespace-nowrap ${
+                  isWinter
+                    ? 'bg-[#1B2F44]/85 border-[#F4C569]/40 text-[#F4C569]'
+                    : tone.badgeCls
+                }`}
+              >
                 {latestResult.grade12} / 12
               </span>
-              <ChevronRight size={16} strokeWidth={1.75} className="text-slate-400" />
+              <ChevronRight size={16} strokeWidth={1.75} className={isWinter ? 'text-[#CBD5E1]' : 'text-slate-400'} />
             </div>
           </button>
         );
@@ -1028,6 +1330,8 @@ export default function StudentHomeTab({
           open={winterModalOpen && !activeExam && !codeModalItem}
           studentId={studentSession?.studentId}
           studentName={firstName}
+          initialBadgeId={winterBadgeId || activeWinterBadge?.id || 'owl'}
+          onSaved={(nextId) => setWinterBadgeId(nextId)}
           onClose={() => setWinterModalOpen(false)}
         />
       )}
