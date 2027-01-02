@@ -4,6 +4,7 @@ import {
   BarChart3,
   CheckCircle2,
   Clock,
+  Eye,
   FileCheck2,
   Lock,
   Monitor,
@@ -23,6 +24,7 @@ import {
 } from '../../utils/assessmentPool';
 import AssessmentBuilderModal from './AssessmentBuilderModal';
 import AssessmentMonitorView from './AssessmentMonitorView';
+import AssessmentPreviewModal from './AssessmentPreviewModal';
 
 export default function AssessmentsTab({
   teacherId,
@@ -43,6 +45,7 @@ export default function AssessmentsTab({
   const [editingAssessment, setEditingAssessment] = useState(null);
   const [projectorAssessment, setProjectorAssessment] = useState(null);
   const [monitorAssessment, setMonitorAssessment] = useState(null);
+  const [previewAssessment, setPreviewAssessment] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [busyId, setBusyId] = useState('');
 
@@ -170,6 +173,7 @@ export default function AssessmentsTab({
 
   useEffect(() => {
     setMonitorAssessment(null);
+    setPreviewAssessment(null);
     setProjectorAssessment(null);
     setDeleteTarget(null);
     setBuilderOpen(false);
@@ -184,6 +188,7 @@ export default function AssessmentsTab({
   useEffect(() => {
     if (openBuilderNonce > 0) {
       setMonitorAssessment(null);
+      setPreviewAssessment(null);
       setEditingAssessment(null);
       setBuilderOpen(true);
     }
@@ -516,6 +521,15 @@ export default function AssessmentsTab({
 
                   <button
                     type="button"
+                    onClick={() => setPreviewAssessment(a)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition"
+                  >
+                    <Eye size={14} strokeWidth={1.75} />
+                    <span>Перегляд</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setProjectorAssessment(a)}
                     className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 hover:opacity-90 text-white dark:text-slate-900 text-xs font-semibold transition"
                   >
@@ -575,6 +589,12 @@ export default function AssessmentsTab({
               : 'Чернетку контрольної збережено.'
           );
         }}
+      />
+
+      {/* Модалка перегляду завдань і ключів (read-only) */}
+      <AssessmentPreviewModal
+        assessment={previewAssessment}
+        onClose={() => setPreviewAssessment(null)}
       />
 
       {/* Повноекранна модалка «Код на проєктор» (16:9, Soft-Slate #1E2430–#333D52) */}
