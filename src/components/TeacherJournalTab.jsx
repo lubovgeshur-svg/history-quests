@@ -143,6 +143,47 @@ function shortDate(iso) {
   }
 }
 
+function normalizeSubject(subject) {
+  return String(subject || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function canonicalSubject(subject) {
+  const norm = normalizeSubject(subject);
+  if (!norm) return '';
+  if (norm === 'діс' || norm === 'досліджуємо історію і суспільство') return 'діс';
+  if (norm === 'іст. укр.' || norm === 'історія україни') return 'історія україни';
+  if (norm === 'всесв.' || norm === 'всесвітня історія') return 'всесвітня історія';
+  if (norm === 'гром. осв.' || norm === 'громадянська освіта') return 'громадянська освіта';
+  if (norm === 'правозн.' || norm === 'правознавство') return 'правознавство';
+  if (norm === 'історія') return 'історія';
+  return norm;
+}
+
+function isHistorySubject(subject) {
+  const canon = canonicalSubject(subject);
+  if (!canon) return false;
+  return canon.includes('істор') || canon === 'діс';
+}
+
+function matchesClassSubject(itemSubject, classSubject) {
+  const cls = canonicalSubject(classSubject);
+  const item = canonicalSubject(itemSubject);
+  if (!cls) return true;
+  if (!item) return isHistorySubject(cls);
+  if (item === cls) return true;
+  if (cls === 'історія') return isHistorySubject(item);
+  if (item === 'історія') return isHistorySubject(cls);
+  return false;
+}
+
+function formatClassFullLabel(cls, fallbackGrade) {
+  const gradePart =
+    formatGradeLabel(cls?.grade) || cls?.name || (fallbackGrade ? `${fallbackGrade} клас` : '');
+  const subjPart = String(cls?.subject || '').trim();
+  if (gradePart && subjPart) return `${gradePart} · ${subjPart}`;
+  return gradePart || subjPart || '';
+}
+
 export default function TeacherJournalTab({
   teacherId,
   quests = [],
@@ -158,7 +199,7 @@ export default function TeacherJournalTab({
   const [selectedGrade, setSelectedGrade] = useState(() =>
     globalClass?.grade ? Number(globalClass.grade) : (loadSavedGrade() ?? 6)
   );
-  const [selectedClassId, setSelectedClassId] = useState(() => globalClass?.id || 'ALL');
+  const [selectedClassId, setSelectedClassId] = useState(() => globalClass?.id || '');
   const effectiveGrade = isGloballyControlled
     ? (Number(globalClass.grade) || extractGradeNumber(globalClass.name) || selectedGrade)
     : selectedGrade;
@@ -285,32 +326,39 @@ export default function TeacherJournalTab({
     return map;
   }, [classes]);
 
+  const gradeClassesKey = gradeClasses.map((c) => c.id).join(',');
+
   // Скидаємо вибір предмета при зміні паралелі (лише якщо немає глобального класу)
   useEffect(() => {
     if (globalClass?.id) {
       setSelectedClassId(globalClass.id);
       return;
     }
-    if (gradeClasses.length === 1) {
-      setSelectedClassId(gradeClasses[0].id);
+    if (gradeClasses.length > 0) {
+      setSelectedClassId((prev) =>
+        gradeClasses.some((c) => c.id === prev) ? prev : gradeClasses[0].id
+      );
     } else {
-      setSelectedClassId('ALL');
+      setSelectedClassId('');
     }
     setExpandedStudentId(null);
     setGapsOpen(false);
-  }, [selectedGrade, gradeClasses.length]);
+  }, [selectedGrade, globalClass?.id, gradeClassesKey]);
 
-  const activeClasses = useMemo(() => {
+  const activeClass = useMemo(() => {
     if (isGloballyControlled) {
-      const found = classes.find((c) => c.id === globalClass.id);
-      return [found || globalClass];
+      return classes.find((c) => c.id === globalClass.id) || globalClass;
     }
-    if (selectedClassId === 'ALL') return gradeClasses;
-    const match = gradeClasses.filter((c) => c.id === selectedClassId);
-    return match.length > 0 ? match : gradeClasses;
+    if (gradeClasses.length === 0) return null;
+    return gradeClasses.find((c) => c.id === selectedClassId) || gradeClasses[0];
   }, [isGloballyControlled, globalClass, classes, gradeClasses, selectedClassId]);
 
-  const activeClassIdsKey = activeClasses.map((c) => c.id).join(',');
+  const activeClasses = useMemo(() => (activeClass ? [activeClass] : []), [activeClass]);
+  const activeClassId = activeClass?.id || '';
+  const activeClassLabel = useMemo(
+    () => formatClassFullLabel(activeClass, effectiveGrade),
+    [activeClass, effectiveGrade]
+  );
 
   // Скидаємо відкритий моніторинг КР, модалки та розгорнуті картки при зміні класу
   useEffect(() => {
@@ -319,7 +367,7 @@ export default function TeacherJournalTab({
     setActiveLiveModalSession(null);
     setExpandedStudentId(null);
     setGapsOpen(false);
-  }, [activeClassIdsKey]);
+  }, [activeClassId]);
 
   // Перехід із вкладки «Головна → Черга в Мрію»
   useEffect(() => {
@@ -343,33 +391,28 @@ export default function TeacherJournalTab({
     setLivePlayersBySession({});
     setClassAssessments([]);
     setAssessmentAttemptsMap({});
+    setAttempts([]);
     setSyncedSet(new Set());
     try {
-      const classIds = activeClasses.map((c) => c.id);
+      if (!activeClassId) {
+        return;
+      }
 
-      // Паралельно завантажуємо спроби квестів (вони можуть існувати навіть без clio_classes)
+      // Паралельно завантажуємо спроби квестів (фільтруємо далі строго за class_id / предметом)
       const attemptsPromise = supabase
         .from('attempts')
         .select(
-          'id, student_id, quest_id, score_gr1, score_gr2, score_gr3, grade12, duration_sec, tab_switches, details, created_at, profiles(full_name, class_name), quests(title, grade)'
+          'id, student_id, quest_id, score_gr1, score_gr2, score_gr3, grade12, duration_sec, tab_switches, details, created_at, profiles(full_name, class_name), quests(title, grade, subject)'
         )
         .order('created_at', { ascending: false })
         .limit(250);
-
-      if (classIds.length === 0) {
-        const aRes = await attemptsPromise;
-        if (seq !== loadSeqRef.current) return;
-        if (aRes.error) throw aRes.error;
-        setAttempts(aRes.data || []);
-        return;
-      }
 
       const syncedPromise = teacherId
         ? supabase
             .from('clio_journal_synced')
             .select('class_id, column_key, synced_at')
             .eq('teacher_id', teacherId)
-            .in('class_id', classIds)
+            .eq('class_id', activeClassId)
             .then((res) => (res.error ? { data: [] } : res))
         : Promise.resolve({ data: [] });
 
@@ -377,28 +420,28 @@ export default function TeacherJournalTab({
         supabase
           .from('clio_students')
           .select('id, class_id, display_name, pin_set, pin_locked_until, session_version, elevation_m')
-          .in('class_id', classIds)
+          .eq('class_id', activeClassId)
           .order('display_name', { ascending: true }),
         supabase
           .from('clio_topic_access')
           .select('id, class_id, topic_id, title, sort_order')
-          .in('class_id', classIds)
+          .eq('class_id', activeClassId)
           .order('sort_order', { ascending: true }),
         supabase
           .from('clio_question_stats')
           .select('id, class_id, topic_id, station, question_id, question_text, attempts, mistakes')
-          .in('class_id', classIds),
+          .eq('class_id', activeClassId),
         supabase
           .from('clio_live_sessions')
           .select('id, class_id, topic_id, mode, pin_code, status, created_at')
-          .in('class_id', classIds)
+          .eq('class_id', activeClassId)
           .order('created_at', { ascending: false })
           .limit(20),
         attemptsPromise,
         supabase
           .from('clio_assessments')
           .select('*')
-          .in('class_id', classIds)
+          .eq('class_id', activeClassId)
           .order('created_at', { ascending: false })
           .then((res) => (res.error ? { data: [] } : res)),
         syncedPromise,
@@ -504,6 +547,7 @@ export default function TeacherJournalTab({
 
       const pMap = {};
       (pRes.data || []).forEach((row) => {
+        if (row?.class_id && row.class_id !== activeClassId) return;
         pMap[`${row.student_id}::${row.topic_id}`] = row;
       });
       setProgressMap(pMap);
@@ -535,21 +579,32 @@ export default function TeacherJournalTab({
 
   useEffect(() => {
     if (!loadingClasses) loadGradeData();
-  }, [loadingClasses, effectiveGrade, activeClassIdsKey]);
+  }, [loadingClasses, effectiveGrade, activeClassId]);
 
-  // Спроби класичних квестів для обраного класу
-  const gradeAttempts = useMemo(
-    () =>
-      attempts.filter((a) =>
-        matchesGrade(a.quests, effectiveGrade) || matchesGrade(a.profiles, effectiveGrade)
-      ),
-    [attempts, effectiveGrade]
-  );
+  // Спроби класичних квестів строго для обраного класу та предмета
+  const gradeAttempts = useMemo(() => {
+    if (!activeClass) return [];
+    return attempts.filter((a) => {
+      const explicitClassId = a.class_id || a.details?.class_id || null;
+      if (explicitClassId) {
+        return explicitClassId === activeClass.id;
+      }
+      const gradeOk =
+        matchesGrade(a.quests, effectiveGrade) || matchesGrade(a.profiles, effectiveGrade);
+      if (!gradeOk) return false;
+      const qObj = quests.find((q) => q.id === a.quest_id);
+      const questSubject = a.quests?.subject ?? qObj?.subject ?? '';
+      return matchesClassSubject(questSubject, activeClass.subject);
+    });
+  }, [attempts, activeClass, effectiveGrade, quests]);
 
-  // Доступні розминки для обраного класу
+  // Доступні розминки строго для обраного класу та предмета
   const gradeWarmups = useMemo(
-    () => WARMUPS_REGISTRY.filter((w) => matchesGrade(w, effectiveGrade)),
-    [effectiveGrade]
+    () =>
+      WARMUPS_REGISTRY.filter(
+        (w) => matchesGrade(w, effectiveGrade) && matchesClassSubject(w.subject, activeClass?.subject)
+      ),
+    [effectiveGrade, activeClass?.subject]
   );
 
   // Уніфікований список колонок робіт (Уроки + Квести + Ігри)
@@ -1031,7 +1086,7 @@ export default function TeacherJournalTab({
           : 'Очікує';
       const vals = [
         row.displayName,
-        `${effectiveGrade} клас`,
+        activeClassLabel || `${effectiveGrade} клас`,
         pinLabel,
         avg !== null ? avg.toFixed(1).replace('.', ',') : '',
         ...visibleWorks.map((w) => {
@@ -1055,7 +1110,7 @@ export default function TeacherJournalTab({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    flashNotice(`CSV для ${effectiveGrade} класу завантажено.`);
+    flashNotice(`CSV для ${activeClassLabel || `${effectiveGrade} класу`} завантажено.`);
   }
 
   async function confirmResetPin() {
@@ -1151,9 +1206,7 @@ export default function TeacherJournalTab({
   function handleBulkImported({ addedStudents, targetGrade, targetClassId }) {
     const count = addedStudents.length;
     if (Number(targetGrade) === Number(effectiveGrade)) {
-      const includesClass =
-        selectedClassId === 'ALL' || selectedClassId === targetClassId;
-      if (includesClass && count > 0) {
+      if (activeClassId === targetClassId && count > 0) {
         setStudents((prev) =>
           [...prev, ...addedStudents].sort((a, b) =>
             a.display_name.localeCompare(b.display_name, 'uk-UA')
@@ -1340,19 +1393,8 @@ export default function TeacherJournalTab({
       {/* Якщо у класу кілька предметів (тільки без глобального вибору класу) */}
       {!isGloballyControlled && gradeClasses.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedClassId('ALL')}
-            className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
-              selectedClassId === 'ALL'
-                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            Усі предмети
-          </button>
           {gradeClasses.map((c) => {
-            const active = selectedClassId === c.id;
+            const active = activeClassId === c.id;
             const isLaw = c.subject === 'Правознавство';
             return (
               <button
@@ -1384,20 +1426,20 @@ export default function TeacherJournalTab({
           <div className="text-2xl font-extrabold font-mono text-slate-900 dark:text-slate-50">
             {analytics.totalStudents > 0
               ? `${analytics.doneLatest} / ${analytics.totalStudents}`
-              : '—'}
+              : '0 / 0'}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 truncate" title={analytics.latestTopicTitle}>
-            {analytics.latestTopicTitle || 'Остання тема'}
+            {analytics.latestTopicTitle || 'Ще немає робіт'}
           </div>
         </div>
 
         <div className="clio-surface p-4 space-y-1">
           <div className="text-xs font-medium text-slate-600 dark:text-slate-300">Середній бал класу</div>
           <div className="text-2xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
-            {analytics.classAvg ? `${analytics.classAvg} / 12` : '—'}
+            {analytics.classAvg ? `${analytics.classAvg} / 12` : '— / 12'}
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            {effectiveGrade} клас
+          <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+            {activeClassLabel || `${effectiveGrade} клас`}
           </div>
         </div>
 
@@ -1571,7 +1613,7 @@ export default function TeacherJournalTab({
       {/* Стан завантаження або фільтр "Розминки" */}
       {loadingClasses || loadingData ? (
         <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
-          Завантажуємо журнал {effectiveGrade} класу…
+          Завантажуємо журнал {activeClassLabel || `${effectiveGrade} класу`}…
         </div>
       ) : workFilter === 'warmup' && visibleWorks.length === 0 ? (
         <div className="clio-surface p-6 space-y-3">
@@ -1607,18 +1649,69 @@ export default function TeacherJournalTab({
           )}
         </div>
       ) : filteredRows.length === 0 ? (
-        <div className="clio-surface p-8 text-center space-y-2">
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-            {searchQuery.trim()
-              ? 'Учнів за цим запитом не знайдено.'
-              : `У ${effectiveGrade} класі поки що немає учнів або збережених робіт.`}
-          </p>
-          {!searchQuery.trim() && gradeClasses.length === 0 && (
+        searchQuery.trim() ? (
+          <div className="clio-surface p-8 text-center space-y-2">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Учнів за цим запитом не знайдено.
+            </p>
+          </div>
+        ) : activeClass ? (
+          <div className="clio-surface p-8 text-center space-y-4">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-600 text-slate-500 dark:text-slate-300 flex items-center justify-center">
+              <Users size={22} strokeWidth={1.75} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                У журналі «{activeClassLabel}» ще немає учнів
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                Додайте учнів вручну або поділіться кодом класу
+                {activeClass.join_code ? ` (${activeClass.join_code})` : ''}, щоб вони приєдналися.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNewStudentClassId(activeClass.id);
+                  setNewStudentName('');
+                  setAddStudentOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition"
+              >
+                <UserPlus size={14} strokeWidth={1.75} />
+                <span>Додати учня</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBulkImportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+              >
+                <Users size={14} strokeWidth={1.75} />
+                <span>Додати списком</span>
+              </button>
+              {activeClass.join_code && (
+                <button
+                  type="button"
+                  onClick={() => setQrClass(activeClass)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+                >
+                  <QrCode size={14} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
+                  <span>Код класу</span>
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="clio-surface p-8 text-center space-y-2">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              У {effectiveGrade} класі поки що немає учнів або збережених робіт.
+            </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Створіть {effectiveGrade} клас у вкладці «Уроки та активності».
             </p>
-          )}
-        </div>
+          </div>
+        )
       ) : onlyUnsynced && baseFilteredWorks.length > 0 && visibleWorks.length === 0 ? (
         <div className="clio-surface p-8 text-center space-y-3">
           <div className="mx-auto w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
