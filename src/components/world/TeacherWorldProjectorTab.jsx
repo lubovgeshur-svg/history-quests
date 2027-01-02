@@ -45,7 +45,9 @@ export default function TeacherWorldProjectorTab({ teacherId, globalClassId = ''
   const [error, setError] = useState('');
 
   const [scope, setScope] = useState('class'); // 'class' | 'school'
-  const [selectedClassId, setSelectedClassId] = useState('');
+  const globalClassIdRef = useRef(globalClassId || '');
+  globalClassIdRef.current = globalClassId || '';
+  const [selectedClassId, setSelectedClassId] = useState(() => globalClassId || '');
   const [gradeFilter, setGradeFilter] = useState('ALL');
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -94,9 +96,12 @@ export default function TeacherWorldProjectorTab({ teacherId, globalClassId = ''
       setTeacherClasses(tClasses);
       setAllClasses(aClasses);
       setAllStudents(enrichedStudents);
-      setSelectedClassId((prev) =>
-        prev && tClasses.some((c) => c.id === prev) ? prev : tClasses[0]?.id || ''
-      );
+      setSelectedClassId((prev) => {
+        const preferred = globalClassIdRef.current || prev;
+        return preferred && tClasses.some((c) => c.id === preferred)
+          ? preferred
+          : tClasses[0]?.id || '';
+      });
       if (tClasses.length === 0) setScope('school');
     } catch (e) {
       setError(e.message || 'Не вдалося завантажити карту сходження.');

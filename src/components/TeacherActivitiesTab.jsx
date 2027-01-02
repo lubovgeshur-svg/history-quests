@@ -5,6 +5,7 @@ import {
   Castle,
   Check,
   CheckCircle2,
+  ChevronDown,
   CircleDot,
   Compass,
   Dices,
@@ -13,6 +14,7 @@ import {
   FileCheck2,
   Gamepad2,
   ImagePlus,
+  Layers,
   Lock,
   Monitor,
   MoreHorizontal,
@@ -31,11 +33,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { CLIO_SUBJECTS, formatGradeLabel, generateJoinCode, shortSubjectTag } from '../lib/clioSession';
+import { CLIO_SUBJECTS, formatGradeLabel, generateJoinCode, matchesGrade, shortSubjectTag } from '../lib/clioSession';
 import { parseAndValidateLessonPack } from '../lib/lessonPack';
 import { extractLiveQuestions, generateLivePin } from '../lib/liveGame';
-import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
-import { fetchDynamicMarkerWarmups } from '../data/markerDetectorPacks';
 import { BUILTIN_LESSON_BY_ID, getBuiltinLessonsForGrade } from '../data/builtinLessons';
 import ProjectorQrModal from './ProjectorQrModal';
 import TopicAccessModal from './TopicAccessModal';
@@ -126,10 +126,9 @@ export default function TeacherActivitiesTab({
     else setInternalSelectedClassId(nextId);
   };
   const isGloballyControlled = controlledClassId !== undefined;
-  const [questFilterScope, setQuestFilterScope] = useState('ALL'); // 'ALL' | 'CLASS'
-  const [warmupGradeFilter, setWarmupGradeFilter] = useState('ALL');
+  const [showAllClasses, setShowAllClasses] = useState(false);
+  const [otherRoomsOpen, setOtherRoomsOpen] = useState(false);
   const [warmupsRefreshKey, setWarmupsRefreshKey] = useState(0);
-  const [dynamicWarmupGrades, setDynamicWarmupGrades] = useState([]);
   const [jsonModalMode, setJsonModalMode] = useState('lesson'); // 'lesson' | 'warmup'
 
   const [loading, setLoading] = useState(true);
@@ -311,29 +310,40 @@ export default function TeacherActivitiesTab({
     [classes, selectedClassId]
   );
 
-  const filteredQuests = useMemo(() => {
-    if (questFilterScope === 'ALL' || !activeClass) return quests;
-    return quests.filter((q) => Number(q.grade) === Number(activeClass.grade));
-  }, [quests, questFilterScope, activeClass]);
-
-  const warmupGrades = useMemo(() => {
-    const s = new Set([
-      ...WARMUPS_REGISTRY.map((w) => Number(w.grade)),
-      ...dynamicWarmupGrades,
-    ]);
-    return [...s].filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
-  }, [dynamicWarmupGrades]);
-
+  // При зміні активного класу в шапці автоматично скидаємо «Усі класи» та згортаємо «Інші класи»
   useEffect(() => {
-    let active = true;
-    fetchDynamicMarkerWarmups(null).then((list) => {
-      if (!active) return;
-      setDynamicWarmupGrades(list.map((w) => Number(w.grade)).filter((n) => Number.isFinite(n)));
+    setShowAllClasses(false);
+    setOtherRoomsOpen(false);
+  }, [activeClass?.id]);
+
+  const classById = useMemo(() => {
+    const map = {};
+    classes.forEach((c) => {
+      if (c?.id) map[c.id] = c;
     });
-    return () => {
-      active = false;
-    };
-  }, [warmupsRefreshKey]);
+    return map;
+  }, [classes]);
+
+  const filteredQuests = useMemo(() => {
+    if (showAllClasses || !activeClass) return quests;
+    return quests.filter((q) => matchesGrade(q, activeClass.grade));
+  }, [quests, showAllClasses, activeClass]);
+
+  const { currentClassSessions, otherClassSessions } = useMemo(() => {
+    if (!activeClass) {
+      return { currentClassSessions: activeSessions, otherClassSessions: [] };
+    }
+    const cur = [];
+    const oth = [];
+    activeSessions.forEach((s) => {
+      const isCurrent =
+        s.class_id === activeClass.id ||
+        (!s.class_id && matchesGrade(packMetaByTopic[s.topic_id] || s, activeClass.grade));
+      if (isCurrent) cur.push(s);
+      else oth.push(s);
+    });
+    return { currentClassSessions: cur, otherClassSessions: oth };
+  }, [activeSessions, activeClass, packMetaByTopic]);
 
   async function generateUniqueCode(grade) {
     for (let i = 0; i < 10; i++) {
@@ -830,33 +840,51 @@ export default function TeacherActivitiesTab({
         </div>
       )}
 
-      {/* 4 спокійні підвкладки: Уроки | Квести | Розминки | Живі ігри */}
-      <div className="inline-flex flex-wrap p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
-        {SUB_TABS.map(({ key, label, Icon }) => {
-          const active = subTab === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                setSubTab(key);
-                setOpenMenuTopicId(null);
-              }}
-              className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
-                active
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
-              }`}
-            >
-              <Icon
-                size={15}
-                strokeWidth={1.75}
-                className={active ? 'text-emerald-600 dark:text-emerald-400' : ''}
-              />
-              <span>{label}</span>
-            </button>
-          );
-        })}
+      {/* 5 спокійних підвкладок + компактний перемикач «Усі класи» для Контрольних / Квестів / Розминок */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex flex-wrap p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
+          {SUB_TABS.map(({ key, label, Icon }) => {
+            const active = subTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setSubTab(key);
+                  setOpenMenuTopicId(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+                  active
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+                }`}
+              >
+                <Icon
+                  size={15}
+                  strokeWidth={1.75}
+                  className={active ? 'text-emerald-600 dark:text-emerald-400' : ''}
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {(subTab === 'assessments' || subTab === 'quests' || subTab === 'warmups') && activeClass && (
+          <button
+            type="button"
+            aria-pressed={showAllClasses}
+            onClick={() => setShowAllClasses((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+              showAllClasses
+                ? 'bg-slate-900 dark:bg-slate-100 border-slate-900 dark:border-slate-100 text-white dark:text-slate-900 shadow-sm'
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+            }`}
+          >
+            <Layers size={14} strokeWidth={1.75} />
+            <span>Усі класи</span>
+          </button>
+        )}
       </div>
 
       {/* ПІДВКЛАДКА 1: УРОКИ (теми обраного в шапці класу) */}
@@ -1382,6 +1410,9 @@ export default function TeacherActivitiesTab({
           teacherId={teacherId}
           activeClass={activeClass}
           openBuilderNonce={openNewAssessmentNonce}
+          showAllClasses={showAllClasses}
+          allClasses={classes}
+          onShowAllClasses={() => setShowAllClasses(true)}
         />
       )}
 
@@ -1391,34 +1422,12 @@ export default function TeacherActivitiesTab({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
-                  Квести ({filteredQuests.length})
+                  Квести ·{' '}
+                  {showAllClasses || !activeClass
+                    ? 'Усі класи'
+                    : formatGradeLabel(activeClass.grade) || activeClass.name}{' '}
+                  ({filteredQuests.length})
                 </h2>
-                {activeClass && (
-                  <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setQuestFilterScope('ALL')}
-                      className={`px-2 py-0.5 rounded-md font-semibold ${
-                        questFilterScope === 'ALL'
-                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      Усі
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQuestFilterScope('CLASS')}
-                      className={`px-2 py-0.5 rounded-md font-semibold ${
-                        questFilterScope === 'CLASS'
-                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {activeClass.grade} клас
-                    </button>
-                  </div>
-                )}
               </div>
               <button
                 type="button"
@@ -1431,9 +1440,22 @@ export default function TeacherActivitiesTab({
             </div>
 
             {filteredQuests.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
-                Немає квестів для обраного фільтра.
-              </p>
+              <div className="py-6 text-center space-y-3">
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  {!showAllClasses && activeClass
+                    ? `Для ${formatGradeLabel(activeClass.grade) || activeClass.name} ще немає квестів.`
+                    : 'Поки що немає створених квестів.'}
+                </p>
+                {!showAllClasses && activeClass && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllClasses(true)}
+                    className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition"
+                  >
+                    Показати всі класи
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="divide-y divide-slate-200 dark:divide-slate-700">
                 {filteredQuests.map((q) => (
@@ -1486,41 +1508,16 @@ export default function TeacherActivitiesTab({
           </section>
       )}
 
-      {/* ПІДВКЛАДКА 3: РОЗМИНКИ */}
+      {/* ПІДВКЛАДКА 4: РОЗМИНКИ */}
       {subTab === 'warmups' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {warmupGrades.length > 1 ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setWarmupGradeFilter('ALL')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                    warmupGradeFilter === 'ALL'
-                      ? 'bg-amber-600 dark:bg-amber-500 border-amber-600 dark:border-amber-500 text-white'
-                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  Усі класи
-                </button>
-                {warmupGrades.map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => setWarmupGradeFilter(g)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                      warmupGradeFilter === g
-                        ? 'bg-amber-600 dark:bg-amber-500 border-amber-600 dark:border-amber-500 text-white'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    {g} клас
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div />
-            )}
+            <div className="text-sm font-bold text-slate-900 dark:text-slate-50">
+              Розминки ·{' '}
+              {showAllClasses || !activeClass
+                ? 'Усі класи'
+                : formatGradeLabel(activeClass.grade) || activeClass.name}
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -1532,14 +1529,21 @@ export default function TeacherActivitiesTab({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-400 text-white text-xs font-semibold transition"
             >
               <Upload size={14} strokeWidth={1.75} />
-              <span>+ Завантажити JSON-розминку</span>
+              <span>Завантажити JSON-розминку</span>
             </button>
           </div>
           <WarmupsSection
-            grade={warmupGradeFilter === 'ALL' ? null : warmupGradeFilter}
+            grade={showAllClasses || !activeClass ? null : activeClass.grade}
             refreshKey={warmupsRefreshKey}
             onOpenWarmup={onOpenWarmup}
             onOpenWarmupProjector={onOpenWarmupProjector}
+            emptyText={
+              !showAllClasses && activeClass
+                ? `Для ${formatGradeLabel(activeClass.grade) || activeClass.name} ще немає розминок.`
+                : 'Поки що немає доступних розминок.'
+            }
+            emptyActionLabel={!showAllClasses && activeClass ? 'Показати всі класи' : null}
+            onEmptyAction={!showAllClasses && activeClass ? () => setShowAllClasses(true) : null}
           />
         </div>
       )}
@@ -1583,42 +1587,109 @@ export default function TeacherActivitiesTab({
             </div>
           </section>
 
-          {/* Активні кімнати */}
-          {activeSessions.length > 0 && (
+          {/* Активні кімнати: спочатку тільки поточний клас, інші — у згорнутому спойлері */}
+          {(currentClassSessions.length > 0 || otherClassSessions.length > 0) && (
             <section className="clio-surface p-5 space-y-3 border-violet-200 dark:border-violet-500/30">
-              <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-50">
-                <Gamepad2 size={18} strokeWidth={1.75} className="text-violet-600 dark:text-violet-400" />
-                <span>Активні кімнати ({activeSessions.length})</span>
-              </h2>
-              <div className="space-y-2">
-                {activeSessions.map((s) => (
-                  <div
-                    key={s.id}
-                    className="p-3.5 rounded-xl bg-violet-50 dark:bg-violet-500/10 border border-violet-200 dark:border-violet-500/30 flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-slate-50">
-                        {packTitleByTopic[s.topic_id] || s.topic_id}
+              {currentClassSessions.length > 0 && (
+                <>
+                  <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-50">
+                    <Gamepad2 size={18} strokeWidth={1.75} className="text-violet-600 dark:text-violet-400" />
+                    <span>Активні кімнати ({currentClassSessions.length})</span>
+                  </h2>
+                  <div className="space-y-2">
+                    {currentClassSessions.map((s) => (
+                      <div
+                        key={s.id}
+                        className="p-3.5 rounded-xl bg-violet-50 dark:bg-violet-500/10 border border-violet-200 dark:border-violet-500/30 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div>
+                          <div className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                            {packTitleByTopic[s.topic_id] || s.topic_id}
+                          </div>
+                          <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                            {s.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'} · PIN:{' '}
+                            <span className="font-mono font-bold text-violet-700 dark:text-violet-400">
+                              {s.pin_code}
+                            </span>{' '}
+                            · {s.status === 'playing' ? 'Йде гра' : 'Лобі'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onStartLive?.(s.id)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition"
+                        >
+                          <ExternalLink size={14} strokeWidth={1.75} />
+                          <span>Відкрити екран гри</span>
+                        </button>
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                        {s.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'} · PIN:{' '}
-                        <span className="font-mono font-bold text-violet-700 dark:text-violet-400">
-                          {s.pin_code}
-                        </span>{' '}
-                        · {s.status === 'playing' ? 'Йде гра' : 'Лобі'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onStartLive?.(s.id)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition"
-                    >
-                      <ExternalLink size={14} strokeWidth={1.75} />
-                      <span>Відкрити екран гри</span>
-                    </button>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </>
+              )}
+
+              {otherClassSessions.length > 0 && (
+                <div className={currentClassSessions.length > 0 ? 'pt-1 border-t border-slate-200 dark:border-slate-700' : ''}>
+                  <button
+                    type="button"
+                    aria-expanded={otherRoomsOpen}
+                    onClick={() => setOtherRoomsOpen((v) => !v)}
+                    className="w-full py-2 flex items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50 transition"
+                  >
+                    <span>Інші класи ({otherClassSessions.length} активних)</span>
+                    <ChevronDown
+                      size={15}
+                      strokeWidth={1.75}
+                      className={`transition-transform ${otherRoomsOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  {otherRoomsOpen && (
+                    <div className="space-y-2 pt-2">
+                      {otherClassSessions.map((s) => {
+                        const roomCls = classById[s.class_id];
+                        const roomClassLabel = roomCls
+                          ? `${formatGradeLabel(roomCls.grade) || roomCls.name}${shortSubjectTag(roomCls.subject) ? ` · ${shortSubjectTag(roomCls.subject)}` : ''}`
+                          : null;
+                        return (
+                          <div
+                            key={s.id}
+                            className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3"
+                          >
+                            <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                                  {packTitleByTopic[s.topic_id] || s.topic_id}
+                                </span>
+                                {roomClassLabel && (
+                                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                                    {roomClassLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-600 dark:text-slate-300">
+                                {s.mode === 'boss' ? 'Спільний Бос теми' : 'Командна вежа'} · PIN:{' '}
+                                <span className="font-mono font-bold text-violet-700 dark:text-violet-400">
+                                  {s.pin_code}
+                                </span>{' '}
+                                · {s.status === 'playing' ? 'Йде гра' : 'Лобі'}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onStartLive?.(s.id)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 hover:opacity-90 text-white dark:text-slate-900 text-xs font-semibold transition"
+                            >
+                              <ExternalLink size={14} strokeWidth={1.75} />
+                              <span>Відкрити екран гри</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
           )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -31,7 +31,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { extractGradeNumber, formatGradeLabel, shortSubjectTag } from '../lib/clioSession';
+import { extractGradeNumber, formatGradeLabel, matchesGrade, shortSubjectTag } from '../lib/clioSession';
 import {
   formatDurationUk,
   getGradeTone,
@@ -151,11 +151,17 @@ export default function TeacherJournalTab({
   openUnsyncedNonce = 0,
 }) {
   const isGloballyControlled = Boolean(globalClass?.id);
+  const globalClassIdRef = useRef(globalClass?.id || '');
+  globalClassIdRef.current = globalClass?.id || '';
+  const loadSeqRef = useRef(0);
   const [classes, setClasses] = useState([]);
   const [selectedGrade, setSelectedGrade] = useState(() =>
     globalClass?.grade ? Number(globalClass.grade) : (loadSavedGrade() ?? 6)
   );
   const [selectedClassId, setSelectedClassId] = useState(() => globalClass?.id || 'ALL');
+  const effectiveGrade = isGloballyControlled
+    ? (Number(globalClass.grade) || extractGradeNumber(globalClass.name) || selectedGrade)
+    : selectedGrade;
   const [workFilter, setWorkFilter] = useState('grading'); // 'grading' | 'assessment' | 'lesson' | 'warmup' | 'game' | 'all'
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -237,11 +243,13 @@ export default function TeacherJournalTab({
         setPackTitleByTopic(pMap);
         setPackQuestionCountByTopic(qCountMap);
 
-        const saved = loadSavedGrade();
-        if (saved) {
-          setSelectedGrade(saved);
-        } else if (list.length > 0 && GRADES.includes(Number(list[0].grade))) {
-          setSelectedGrade(Number(list[0].grade));
+        if (!globalClassIdRef.current) {
+          const saved = loadSavedGrade();
+          if (saved) {
+            setSelectedGrade(saved);
+          } else if (list.length > 0 && GRADES.includes(Number(list[0].grade))) {
+            setSelectedGrade(Number(list[0].grade));
+          }
         }
       } catch (e) {
         if (active) setError(e.message || 'Не вдалося завантажити класи.');
@@ -293,16 +301,24 @@ export default function TeacherJournalTab({
   }, [selectedGrade, gradeClasses.length]);
 
   const activeClasses = useMemo(() => {
+    if (isGloballyControlled) {
+      const found = classes.find((c) => c.id === globalClass.id);
+      return [found || globalClass];
+    }
     if (selectedClassId === 'ALL') return gradeClasses;
     const match = gradeClasses.filter((c) => c.id === selectedClassId);
     return match.length > 0 ? match : gradeClasses;
-  }, [gradeClasses, selectedClassId]);
+  }, [isGloballyControlled, globalClass, classes, gradeClasses, selectedClassId]);
 
   const activeClassIdsKey = activeClasses.map((c) => c.id).join(',');
 
-  // Скидаємо відкритий моніторинг КР при зміні класу
+  // Скидаємо відкритий моніторинг КР, модалки та розгорнуті картки при зміні класу
   useEffect(() => {
     setMonitorAssessment(null);
+    setActiveCell(null);
+    setActiveLiveModalSession(null);
+    setExpandedStudentId(null);
+    setGapsOpen(false);
   }, [activeClassIdsKey]);
 
   // Перехід із вкладки «Головна → Черга в Мрію»
@@ -315,8 +331,19 @@ export default function TeacherJournalTab({
   }, [openUnsyncedNonce]);
 
   async function loadGradeData() {
+    const seq = ++loadSeqRef.current;
     setLoadingData(true);
     setError('');
+    // Одразу очищаємо дані попереднього класу, щоб не було миготіння
+    setStudents([]);
+    setTopics([]);
+    setProgressMap({});
+    setGaps([]);
+    setLiveSessions([]);
+    setLivePlayersBySession({});
+    setClassAssessments([]);
+    setAssessmentAttemptsMap({});
+    setSyncedSet(new Set());
     try {
       const classIds = activeClasses.map((c) => c.id);
 
@@ -331,18 +358,9 @@ export default function TeacherJournalTab({
 
       if (classIds.length === 0) {
         const aRes = await attemptsPromise;
+        if (seq !== loadSeqRef.current) return;
         if (aRes.error) throw aRes.error;
-        setStudents([]);
-        setTopics([]);
-        setProgressMap({});
-        setGaps([]);
-        setLiveSessions([]);
-        setLivePlayersBySession({});
-        setClassAssessments([]);
-        setAssessmentAttemptsMap({});
-        setSyncedSet(new Set());
         setAttempts(aRes.data || []);
-        setLoadingData(false);
         return;
       }
 
@@ -386,6 +404,7 @@ export default function TeacherJournalTab({
         syncedPromise,
       ]);
 
+      if (seq !== loadSeqRef.current) return;
       if (sRes.error) throw sRes.error;
       if (tRes.error) throw tRes.error;
       if (aRes.error) throw aRes.error;
@@ -480,6 +499,7 @@ export default function TeacherJournalTab({
       }
 
       const [pRes, lpRes, aaRes] = await Promise.all(extraPromises);
+      if (seq !== loadSeqRef.current) return;
       if (pRes.error) throw pRes.error;
 
       const pMap = {};
@@ -503,31 +523,33 @@ export default function TeacherJournalTab({
       });
       setAssessmentAttemptsMap(aaMap);
     } catch (e) {
-      setError(e.message || 'Не вдалося завантажити дані журналу.');
+      if (seq === loadSeqRef.current) {
+        setError(e.message || 'Не вдалося завантажити дані журналу.');
+      }
     } finally {
-      setLoadingData(false);
+      if (seq === loadSeqRef.current) {
+        setLoadingData(false);
+      }
     }
   }
 
   useEffect(() => {
     if (!loadingClasses) loadGradeData();
-  }, [loadingClasses, selectedGrade, activeClassIdsKey]);
+  }, [loadingClasses, effectiveGrade, activeClassIdsKey]);
 
   // Спроби класичних квестів для обраного класу
   const gradeAttempts = useMemo(
     () =>
-      attempts.filter((a) => {
-        const qGrade = Number(a.quests?.grade);
-        const pGrade = extractGradeNumber(a.profiles?.class_name);
-        return qGrade === Number(selectedGrade) || pGrade === Number(selectedGrade);
-      }),
-    [attempts, selectedGrade]
+      attempts.filter((a) =>
+        matchesGrade(a.quests, effectiveGrade) || matchesGrade(a.profiles, effectiveGrade)
+      ),
+    [attempts, effectiveGrade]
   );
 
   // Доступні розминки для обраного класу
   const gradeWarmups = useMemo(
-    () => WARMUPS_REGISTRY.filter((w) => Number(w.grade) === Number(selectedGrade)),
-    [selectedGrade]
+    () => WARMUPS_REGISTRY.filter((w) => matchesGrade(w, effectiveGrade)),
+    [effectiveGrade]
   );
 
   // Уніфікований список колонок робіт (Уроки + Квести + Ігри)
@@ -1009,7 +1031,7 @@ export default function TeacherJournalTab({
           : 'Очікує';
       const vals = [
         row.displayName,
-        `${selectedGrade} клас`,
+        `${effectiveGrade} клас`,
         pinLabel,
         avg !== null ? avg.toFixed(1).replace('.', ',') : '',
         ...visibleWorks.map((w) => {
@@ -1028,12 +1050,12 @@ export default function TeacherJournalTab({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `clio-journal-${selectedGrade}-klas.csv`;
+    link.download = `clio-journal-${effectiveGrade}-klas.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    flashNotice(`CSV для ${selectedGrade} класу завантажено.`);
+    flashNotice(`CSV для ${effectiveGrade} класу завантажено.`);
   }
 
   async function confirmResetPin() {
@@ -1128,7 +1150,7 @@ export default function TeacherJournalTab({
 
   function handleBulkImported({ addedStudents, targetGrade, targetClassId }) {
     const count = addedStudents.length;
-    if (Number(targetGrade) === Number(selectedGrade)) {
+    if (Number(targetGrade) === Number(effectiveGrade)) {
       const includesClass =
         selectedClassId === 'ALL' || selectedClassId === targetClassId;
       if (includesClass && count > 0) {
@@ -1375,7 +1397,7 @@ export default function TeacherJournalTab({
             {analytics.classAvg ? `${analytics.classAvg} / 12` : '—'}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400">
-            {selectedGrade} клас
+            {effectiveGrade} клас
           </div>
         </div>
 
@@ -1549,17 +1571,17 @@ export default function TeacherJournalTab({
       {/* Стан завантаження або фільтр "Розминки" */}
       {loadingClasses || loadingData ? (
         <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
-          Завантажуємо журнал {selectedGrade} класу…
+          Завантажуємо журнал {effectiveGrade} класу…
         </div>
       ) : workFilter === 'warmup' && visibleWorks.length === 0 ? (
         <div className="clio-surface p-6 space-y-3">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50">
             <Zap size={17} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />
-            <span>Розминки для {selectedGrade} класу</span>
+            <span>Розминки для {effectiveGrade} класу</span>
           </div>
           {gradeWarmups.length === 0 ? (
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Для {selectedGrade} класу ще немає розминок або оцінок за розминки.
+              Для {effectiveGrade} класу ще немає розминок або оцінок за розминки.
             </p>
           ) : (
             <div className="space-y-2">
@@ -1589,11 +1611,11 @@ export default function TeacherJournalTab({
           <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
             {searchQuery.trim()
               ? 'Учнів за цим запитом не знайдено.'
-              : `У ${selectedGrade} класі поки що немає учнів або збережених робіт.`}
+              : `У ${effectiveGrade} класі поки що немає учнів або збережених робіт.`}
           </p>
           {!searchQuery.trim() && gradeClasses.length === 0 && (
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Створіть {selectedGrade} клас у вкладці «Уроки та активності».
+              Створіть {effectiveGrade} клас у вкладці «Уроки та активності».
             </p>
           )}
         </div>
@@ -2634,7 +2656,7 @@ export default function TeacherJournalTab({
       <BulkImportStudentsModal
         open={bulkImportOpen}
         onClose={() => setBulkImportOpen(false)}
-        initialGrade={selectedGrade}
+        initialGrade={effectiveGrade}
         initialClassId={activeClasses[0]?.id || ''}
         classes={classes}
         currentStudents={students}

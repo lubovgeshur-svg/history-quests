@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { formatGradeLabel } from '../../lib/clioSession';
+import { formatGradeLabel, shortSubjectTag } from '../../lib/clioSession';
 import { BUILTIN_LESSON_BY_ID, getBuiltinLessonsForGrade } from '../../data/builtinLessons';
 import {
   ASSESSMENT_STATUS_META,
@@ -24,7 +24,15 @@ import {
 import AssessmentBuilderModal from './AssessmentBuilderModal';
 import AssessmentMonitorView from './AssessmentMonitorView';
 
-export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonce = 0 }) {
+export default function AssessmentsTab({
+  teacherId,
+  activeClass,
+  openBuilderNonce = 0,
+  showAllClasses = false,
+  allClasses = [],
+  onShowAllClasses = null,
+}) {
+  const loadSeqRef = useRef(0);
   const [assessments, setAssessments] = useState([]);
   const [availablePacks, setAvailablePacks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -43,8 +51,18 @@ export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonc
     window.setTimeout(() => setNotice((prev) => (prev === text ? '' : prev)), 3200);
   }
 
+  const classById = useMemo(() => {
+    const map = {};
+    (Array.isArray(allClasses) ? allClasses : []).forEach((c) => {
+      if (c?.id) map[c.id] = c;
+    });
+    if (activeClass?.id) map[activeClass.id] = activeClass;
+    return map;
+  }, [allClasses, activeClass]);
+
   const loadData = useCallback(async () => {
-    if (!activeClass?.id) {
+    const seq = ++loadSeqRef.current;
+    if (!activeClass?.id && !showAllClasses) {
       setAssessments([]);
       setAvailablePacks([]);
       setLoading(false);
@@ -52,40 +70,69 @@ export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonc
     }
     setLoading(true);
     setError('');
+    setAssessments([]);
     try {
+      const classIdsForAll = (Array.isArray(allClasses) ? allClasses : [])
+        .map((c) => c.id)
+        .filter(Boolean);
+      if (activeClass?.id && !classIdsForAll.includes(activeClass.id)) {
+        classIdsForAll.push(activeClass.id);
+      }
+
+      const assessmentsQuery = showAllClasses
+        ? classIdsForAll.length > 0
+          ? supabase
+              .from('clio_assessments')
+              .select('*')
+              .in('class_id', classIdsForAll)
+              .order('created_at', { ascending: false })
+          : supabase
+              .from('clio_assessments')
+              .select('*')
+              .eq('teacher_id', teacherId)
+              .order('created_at', { ascending: false })
+        : supabase
+            .from('clio_assessments')
+            .select('*')
+            .eq('class_id', activeClass.id)
+            .order('created_at', { ascending: false });
+
+      const topicsQuery = activeClass?.id
+        ? supabase
+            .from('clio_topic_access')
+            .select('topic_id, title')
+            .eq('class_id', activeClass.id)
+        : Promise.resolve({ data: [], error: null });
+
       const [aRes, tRes, pRes] = await Promise.all([
-        supabase
-          .from('clio_assessments')
-          .select('*')
-          .eq('class_id', activeClass.id)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('clio_topic_access')
-          .select('topic_id, title')
-          .eq('class_id', activeClass.id),
+        assessmentsQuery,
+        topicsQuery,
         supabase
           .from('clio_lesson_packs')
           .select('topic_id, title, grade, subject, pack_json'),
       ]);
 
+      if (seq !== loadSeqRef.current) return;
       if (aRes.error) throw aRes.error;
       setAssessments(aRes.data || []);
 
       const classTopicIds = new Set((tRes.data || []).map((t) => t.topic_id));
-      const classGrade = Number(activeClass.grade);
+      const classGrade = Number(activeClass?.grade);
       const packMap = new Map();
 
       // 1. Вбудовані уроки для цього класу
-      getBuiltinLessonsForGrade(classGrade).forEach((bp) => {
-        if (!isStandardLessonPack(bp)) return;
-        packMap.set(bp.meta.id, {
-          topicId: bp.meta.id,
-          title: bp.meta.title,
-          paragraph: bp.meta.paragraph || '',
-          grade: Number(bp.meta.grade) || classGrade,
-          pack: bp,
+      if (Number.isFinite(classGrade) && classGrade > 0) {
+        getBuiltinLessonsForGrade(classGrade).forEach((bp) => {
+          if (!isStandardLessonPack(bp)) return;
+          packMap.set(bp.meta.id, {
+            topicId: bp.meta.id,
+            title: bp.meta.title,
+            paragraph: bp.meta.paragraph || '',
+            grade: Number(bp.meta.grade) || classGrade,
+            pack: bp,
+          });
         });
-      });
+      }
 
       // 2. Уроки з Supabase clio_lesson_packs (прив'язані до класу або відповідної паралелі)
       (pRes.data || []).forEach((row) => {
@@ -94,7 +141,7 @@ export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonc
         const rowGrade = Number(pack?.meta?.grade ?? row.grade);
         const belongsToClass =
           classTopicIds.has(row.topic_id) ||
-          (Number.isFinite(rowGrade) && rowGrade === classGrade);
+          (Number.isFinite(rowGrade) && Number.isFinite(classGrade) && rowGrade === classGrade);
         if (!belongsToClass) return;
         const bp = BUILTIN_LESSON_BY_ID[row.topic_id];
         packMap.set(row.topic_id, {
@@ -111,11 +158,23 @@ export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonc
       );
       setAvailablePacks(list);
     } catch (e) {
-      setError(e?.message || 'Не вдалося завантажити контрольні роботи.');
+      if (seq === loadSeqRef.current) {
+        setError(e?.message || 'Не вдалося завантажити контрольні роботи.');
+      }
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [activeClass?.id, activeClass?.grade]);
+  }, [activeClass?.id, activeClass?.grade, showAllClasses, allClasses, teacherId]);
+
+  useEffect(() => {
+    setMonitorAssessment(null);
+    setProjectorAssessment(null);
+    setDeleteTarget(null);
+    setBuilderOpen(false);
+    setEditingAssessment(null);
+  }, [activeClass?.id]);
 
   useEffect(() => {
     loadData();
@@ -238,7 +297,7 @@ export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonc
     return (
       <AssessmentMonitorView
         assessment={monitorAssessment}
-        activeClass={activeClass}
+        activeClass={classById[monitorAssessment.class_id] || activeClass}
         onBack={() => {
           setMonitorAssessment(null);
           loadData();
@@ -279,7 +338,9 @@ export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonc
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-slate-50">
-            Контрольні точки · {formatGradeLabel(activeClass.grade) || activeClass.name}
+            {showAllClasses
+              ? 'Контрольні точки · Усі класи'
+              : `Контрольні точки · ${formatGradeLabel(activeClass.grade) || activeClass.name}`}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Підсумкові та рубіжні роботи з автоматичним керуванням доступом
@@ -309,8 +370,19 @@ export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonc
             <FileCheck2 size={22} strokeWidth={1.75} />
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Для цього класу ще немає контрольних точок. Зберіть першу за 30 секунд із наявних уроків.
+            {showAllClasses
+              ? 'Поки що немає контрольних точок. Зберіть першу за 30 секунд із наявних уроків.'
+              : 'Для цього класу ще немає контрольних точок. Зберіть першу за 30 секунд із наявних уроків.'}
           </p>
+          {!showAllClasses && typeof onShowAllClasses === 'function' && (
+            <button
+              type="button"
+              onClick={onShowAllClasses}
+              className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition"
+            >
+              Показати всі класи
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -331,6 +403,14 @@ export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonc
                       >
                         {stMeta.label}
                       </span>
+                      {showAllClasses && classById[a.class_id] && (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-600">
+                          {formatGradeLabel(classById[a.class_id].grade) || classById[a.class_id].name}
+                          {shortSubjectTag(classById[a.class_id].subject)
+                            ? ` · ${shortSubjectTag(classById[a.class_id].subject)}`
+                            : ''}
+                        </span>
+                      )}
                       <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                         <Clock size={13} strokeWidth={1.75} />
                         <span>{timeMin} хв</span>
@@ -554,8 +634,10 @@ export default function AssessmentsTab({ teacherId, activeClass, openBuilderNonc
             </div>
 
             <div className="text-center text-xs sm:text-sm text-slate-400">
-              {formatGradeLabel(activeClass.grade) || activeClass.name}
-              {activeClass.subject ? ` · ${activeClass.subject}` : ''}
+              {(() => {
+                const pCls = classById[projectorAssessment.class_id] || activeClass;
+                return `${formatGradeLabel(pCls?.grade) || pCls?.name || ''}${pCls?.subject ? ` · ${pCls.subject}` : ''}`;
+              })()}
             </div>
           </div>
         );

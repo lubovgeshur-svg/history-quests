@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { matchesGrade } from '../lib/clioSession';
 import { calculateGrade12, resolveGrade12 } from '../lib/grading';
 import { awardStudentElevation } from '../lib/elevationEngine';
 import OlympicCeremony from './OlympicCeremony';
@@ -180,6 +181,8 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 
 export default function ChronoStormGame({
   mode = 'projector',
+  activeClassId = '',
+  activeClass = null,
   initialPack = null,
   studentSession = null,
   onElevationAwarded,
@@ -190,7 +193,9 @@ export default function ChronoStormGame({
   const [phase, setPhase] = useState('lobby'); // 'lobby' | 'playing' | 'ceremony'
   const [packs, setPacks] = useState([]);
   const [loadingPacks, setLoadingPacks] = useState(!isSolo && !initialPack);
-  const [gradeFilter, setGradeFilter] = useState('ALL');
+  const [gradeFilter, setGradeFilter] = useState(() =>
+    activeClass?.grade ? Number(activeClass.grade) : 'ALL'
+  );
   const [selectedTopicId, setSelectedTopicId] = useState(
     () => initialPack?.meta?.id || ''
   );
@@ -297,7 +302,11 @@ export default function ChronoStormGame({
       if (!active) return;
       setPacks(list);
       if (list.length > 0) {
-        setSelectedTopicId((prev) => prev || list[0].topicId);
+        const preferred =
+          gradeFilter !== 'ALL'
+            ? list.find((p) => matchesGrade(p, gradeFilter)) || list[0]
+            : list[0];
+        setSelectedTopicId((prev) => prev || preferred.topicId);
       }
       setLoadingPacks(false);
     });
@@ -308,7 +317,7 @@ export default function ChronoStormGame({
 
   const filteredPacks = useMemo(() => {
     if (gradeFilter === 'ALL') return packs;
-    return packs.filter((p) => Number(p.grade) === Number(gradeFilter));
+    return packs.filter((p) => matchesGrade(p, gradeFilter));
   }, [packs, gradeFilter]);
 
   const activePack = useMemo(() => {

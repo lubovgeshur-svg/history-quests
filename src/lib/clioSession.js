@@ -12,6 +12,28 @@ export function extractGradeNumber(val) {
   return fallback ? Number(fallback[1]) : null;
 }
 
+/** Нормалізує перевірку відповідності елемента (число, рядок, масив, об'єкт) цільовому класу */
+export function matchesGrade(item, targetGrade) {
+  const target = extractGradeNumber(targetGrade);
+  if (!target) return true;
+  if (item === null || item === undefined) return false;
+  if (typeof item !== 'object') {
+    return extractGradeNumber(item) === target;
+  }
+
+  const candidates = [];
+  if (Array.isArray(item.grades)) candidates.push(...item.grades);
+  if (Array.isArray(item.meta?.grades)) candidates.push(...item.meta.grades);
+  candidates.push(
+    item.grade,
+    item.meta?.grade,
+    item.class_grade,
+    item.class_name
+  );
+
+  return candidates.some((c) => extractGradeNumber(c) === target);
+}
+
 /** Повертає чисту назву класу без паралелі А/Б: «6 клас», «10 клас» тощо */
 export function formatGradeLabel(val) {
   const n = extractGradeNumber(val);

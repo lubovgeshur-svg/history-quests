@@ -129,8 +129,16 @@ export default function ClassWheelOfChoice({ teacherId, globalGrade = null, glob
   const [error, setError] = useState('');
 
   const [mode, setMode] = useState('class'); // 'class' | 'custom'
-  const [selectedGrade, setSelectedGrade] = useState(() => loadSavedGrade() ?? 6);
-  const [selectedClassId, setSelectedClassId] = useState('');
+  const globalClassIdRef = useRef(globalClassId || '');
+  globalClassIdRef.current = globalClassId || '';
+  const globalGradeRef = useRef(globalGrade);
+  globalGradeRef.current = globalGrade;
+  const [selectedGrade, setSelectedGrade] = useState(() =>
+    globalGrade !== null && globalGrade !== undefined && GRADES.includes(Number(globalGrade))
+      ? Number(globalGrade)
+      : (loadSavedGrade() ?? 6)
+  );
+  const [selectedClassId, setSelectedClassId] = useState(() => globalClassId || '');
   const [excludedIds, setExcludedIds] = useState(() => new Set());
   const [customText, setCustomText] = useState('Питання 1\nПитання 2\nПитання 3\nПитання 4\nПитання 5\nПитання 6');
   const [excludedCustom, setExcludedCustom] = useState(() => new Set());
@@ -182,12 +190,23 @@ export default function ClassWheelOfChoice({ teacherId, globalGrade = null, glob
         if (!active) return;
         setStudentsByClass(stMap);
 
-        const saved = loadSavedGrade();
-        if (saved && clsList.some((c) => Number(c.grade) === saved)) {
-          setSelectedGrade(saved);
-        } else if (clsList.length > 0) {
-          const withStudents = clsList.find((c) => (stMap[c.id] || []).length > 0);
-          setSelectedGrade(Number((withStudents || clsList[0]).grade));
+        if (globalClassIdRef.current) {
+          const matchedGlobal = clsList.find((c) => c.id === globalClassIdRef.current);
+          if (matchedGlobal) {
+            setSelectedClassId(matchedGlobal.id);
+            setSelectedGrade(Number(matchedGlobal.grade));
+          }
+        } else if (
+          globalGradeRef.current === null ||
+          globalGradeRef.current === undefined
+        ) {
+          const saved = loadSavedGrade();
+          if (saved && clsList.some((c) => Number(c.grade) === saved)) {
+            setSelectedGrade(saved);
+          } else if (clsList.length > 0) {
+            const withStudents = clsList.find((c) => (stMap[c.id] || []).length > 0);
+            setSelectedGrade(Number((withStudents || clsList[0]).grade));
+          }
         }
       } catch (e) {
         if (active) setError(e.message || 'Не вдалося завантажити списки учнів.');
@@ -215,8 +234,15 @@ export default function ClassWheelOfChoice({ teacherId, globalGrade = null, glob
     [classes, selectedGrade]
   );
 
-  // Обираємо клас із учнями за замовчуванням при зміні паралелі
+  // Обираємо клас із учнями за замовчуванням при зміні паралелі (не перебиваємо глобальний classId)
   useEffect(() => {
+    if (globalClassId && classes.some((c) => c.id === globalClassId)) {
+      if (selectedClassId !== globalClassId) {
+        setSelectedClassId(globalClassId);
+        setExcludedIds(new Set());
+      }
+      return;
+    }
     if (gradeClasses.length === 0) {
       setSelectedClassId('');
       return;
@@ -226,7 +252,7 @@ export default function ClassWheelOfChoice({ teacherId, globalGrade = null, glob
       setSelectedClassId((withStudents || gradeClasses[0]).id);
     }
     setExcludedIds(new Set());
-  }, [selectedGrade, gradeClasses, selectedClassId, studentsByClass]);
+  }, [selectedGrade, gradeClasses, selectedClassId, studentsByClass, globalClassId, classes]);
 
   // Повний та активний списки секторів
   const classStudents = useMemo(

@@ -22,6 +22,7 @@ import {
 import ArenaBackdrop, { ARENA_THEMES } from './ArenaBackdrop';
 import LessonMedia from './LessonMedia';
 import OlympicCeremony from './OlympicCeremony';
+import { matchesGrade } from '../lib/clioSession';
 import {
   buildExpeditionCeremonyData,
   buildExpeditionPools,
@@ -129,14 +130,16 @@ function routeCardStyles(routeId) {
   };
 }
 
-export default function ChronoExpeditionGame({ onClose }) {
+export default function ChronoExpeditionGame({ activeClassId = '', activeClass = null, onClose }) {
   const [phase, setPhase] = useState('lobby'); // 'lobby' | 'playing' | 'ceremony'
   const [packs, setPacks] = useState([]);
   const [loadingPacks, setLoadingPacks] = useState(true);
   const [savedGame, setSavedGame] = useState(() => loadSavedExpedition());
 
   // Налаштування Лобі
-  const [gradeFilter, setGradeFilter] = useState('ALL');
+  const [gradeFilter, setGradeFilter] = useState(() =>
+    activeClass?.grade ? Number(activeClass.grade) : 'ALL'
+  );
   const [selectedTopicId, setSelectedTopicId] = useState('');
   const [teamCount, setTeamCount] = useState(4);
   const [teamNames, setTeamNames] = useState(() => [...TEAM_PRESETS]);
@@ -175,7 +178,11 @@ export default function ChronoExpeditionGame({ onClose }) {
       if (!active) return;
       setPacks(list);
       if (list.length > 0) {
-        setSelectedTopicId((prev) => prev || list[0].topicId);
+        const preferred =
+          gradeFilter !== 'ALL'
+            ? list.find((p) => matchesGrade(p, gradeFilter)) || list[0]
+            : list[0];
+        setSelectedTopicId((prev) => prev || preferred.topicId);
       }
       setLoadingPacks(false);
     });
@@ -186,7 +193,7 @@ export default function ChronoExpeditionGame({ onClose }) {
 
   const filteredPacks = useMemo(() => {
     if (gradeFilter === 'ALL') return packs;
-    return packs.filter((p) => Number(p.grade) === Number(gradeFilter));
+    return packs.filter((p) => matchesGrade(p, gradeFilter));
   }, [packs, gradeFilter]);
 
   const selectedPackEntry = useMemo(
@@ -592,8 +599,10 @@ export default function ChronoExpeditionGame({ onClose }) {
       {phase === 'lobby' && (
         <main className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 flex flex-col items-center">
           <div className="my-auto w-full max-w-6xl space-y-4">
-            {/* Банер відновлення перерваної гри */}
-            {savedGame && packs.some((p) => p.topicId === savedGame.packTopicId) && (
+            {/* Банер відновлення перерваної гри (лише для поточного класу, якщо активний клас задано) */}
+            {savedGame &&
+              packs.some((p) => p.topicId === savedGame.packTopicId) &&
+              (!activeClass?.grade || matchesGrade(savedGame.packGrade, activeClass.grade)) && (
               <div className={`rounded-2xl p-3.5 border-amber-400/45 flex flex-wrap items-center justify-between gap-3 ${GLASS_CARD}`}>
                 <div className="flex items-center gap-2.5 min-w-0">
                   <RotateCcw size={18} strokeWidth={1.75} className="text-amber-300 shrink-0" />

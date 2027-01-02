@@ -521,16 +521,36 @@ export default function TeacherDashboard({
 
       {/* Аркадні ігри (стан ?game= у URL, тож браузерна кнопка «Назад» повертає на попередній екран) */}
       {nav.game === 'flight' && (
-        <ChronoFlightGame mode="projector" onClose={closeArcadeGame} />
+        <ChronoFlightGame
+          mode="projector"
+          activeClassId={activeClassId}
+          activeClass={activeClass}
+          onClose={closeArcadeGame}
+        />
       )}
       {nav.game === 'duel' && (
-        <BastionDuelGame mode="projector" teacherId={teacherId} onClose={closeArcadeGame} />
+        <BastionDuelGame
+          mode="projector"
+          teacherId={teacherId}
+          activeClassId={activeClassId}
+          activeClass={activeClass}
+          onClose={closeArcadeGame}
+        />
       )}
       {nav.game === 'storm' && (
-        <ChronoStormGame mode="projector" onClose={closeArcadeGame} />
+        <ChronoStormGame
+          mode="projector"
+          activeClassId={activeClassId}
+          activeClass={activeClass}
+          onClose={closeArcadeGame}
+        />
       )}
       {nav.game === 'expedition' && (
-        <ChronoExpeditionGame onClose={closeArcadeGame} />
+        <ChronoExpeditionGame
+          activeClassId={activeClassId}
+          activeClass={activeClass}
+          onClose={closeArcadeGame}
+        />
       )}
 
       {/* Модалка створення нового класу з глобального меню */}

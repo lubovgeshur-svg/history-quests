@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { matchesGrade } from '../lib/clioSession';
 import { calculateGrade12, resolveGrade12 } from '../lib/grading';
 import { awardStudentElevation } from '../lib/elevationEngine';
 import OlympicCeremony from './OlympicCeremony';
@@ -333,6 +334,8 @@ function drawAmbientBackground(ctx, g, tSec) {
 
 export default function ChronoFlightGame({
   mode = 'projector', // 'projector' | 'solo'
+  activeClassId = '',
+  activeClass = null,
   initialPack = null,
   onElevationAwarded,
   studentSession = null,
@@ -344,7 +347,9 @@ export default function ChronoFlightGame({
   const [phase, setPhase] = useState('lobby'); // 'lobby' | 'playing' | 'ceremony'
   const [packs, setPacks] = useState([]);
   const [packsLoading, setPacksLoading] = useState(!initialPack);
-  const [gradeFilter, setGradeFilter] = useState('ALL');
+  const [gradeFilter, setGradeFilter] = useState(() =>
+    activeClass?.grade ? Number(activeClass.grade) : 'ALL'
+  );
   const [selectedTopicId, setSelectedTopicId] = useState(initialPack?.meta?.id || '');
   const [worldId, setWorldId] = useState('plane');
   const [tempoId, setTempoId] = useState('comfort');
@@ -464,7 +469,13 @@ export default function ChronoFlightGame({
       .then((list) => {
         if (!active) return;
         setPacks(list);
-        if (list.length > 0) setSelectedTopicId((prev) => prev || list[0].topicId);
+        if (list.length > 0) {
+          const preferred =
+            gradeFilter !== 'ALL'
+              ? list.find((p) => matchesGrade(p, gradeFilter)) || list[0]
+              : list[0];
+          setSelectedTopicId((prev) => prev || preferred.topicId);
+        }
       })
       .finally(() => {
         if (active) setPacksLoading(false);
@@ -476,7 +487,7 @@ export default function ChronoFlightGame({
 
   const filteredPacks = useMemo(() => {
     if (gradeFilter === 'ALL') return packs;
-    return packs.filter((p) => Number(p.grade) === Number(gradeFilter));
+    return packs.filter((p) => matchesGrade(p, gradeFilter));
   }, [packs, gradeFilter]);
 
   useEffect(() => {

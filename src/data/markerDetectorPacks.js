@@ -1,5 +1,6 @@
 // Вбудовані та динамічні набори НМТ-розминки «Детектор маркерних слів» (type: "marker_detector")
 import { supabase } from '../lib/supabase';
+import { matchesGrade } from '../lib/clioSession';
 
 export const VIDLYHA_MARKER_PACK = {
   meta: {
@@ -196,7 +197,7 @@ export async function fetchDynamicMarkerWarmups(grade = null) {
         }
         return markerPackToWarmupEntry(normalizedPack);
       })
-      .filter((entry) => entry.id && (targetGrade === null || Number(entry.grade) === targetGrade));
+      .filter((entry) => entry.id && (targetGrade === null || matchesGrade(entry, targetGrade)));
   } catch {
     return [];
   }

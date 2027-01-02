@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Clock, Crosshair, FileSearch, Link2, Monitor, Zap } from 'lucide-react';
 import { WARMUPS_REGISTRY } from '../data/warmupsRegistry';
 import { fetchDynamicMarkerWarmups } from '../data/markerDetectorPacks';
-import { extractGradeNumber } from '../lib/clioSession';
+import { extractGradeNumber, matchesGrade } from '../lib/clioSession';
 import { getGradeTone, resolveGrade12 } from '../lib/grading';
 
 export default function WarmupsSection({
@@ -14,6 +14,8 @@ export default function WarmupsSection({
   compact = false,
   studentClean = false,
   emptyText = null,
+  emptyActionLabel = null,
+  onEmptyAction = null,
 }) {
   const [dynamicItems, setDynamicItems] = useState([]);
 
@@ -31,7 +33,7 @@ export default function WarmupsSection({
 
   const items = useMemo(() => {
     const base = targetGrade
-      ? WARMUPS_REGISTRY.filter((w) => Number(w.grade) === targetGrade)
+      ? WARMUPS_REGISTRY.filter((w) => matchesGrade(w, targetGrade))
       : WARMUPS_REGISTRY;
     const byId = new Map();
     base.forEach((w) => byId.set(w.id, w));
@@ -44,8 +46,17 @@ export default function WarmupsSection({
   if (items.length === 0) {
     if (!emptyText) return null;
     return (
-      <div className="clio-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
-        {emptyText}
+      <div className="clio-surface p-8 text-center space-y-3">
+        <p className="text-sm text-slate-600 dark:text-slate-300">{emptyText}</p>
+        {emptyActionLabel && typeof onEmptyAction === 'function' && (
+          <button
+            type="button"
+            onClick={onEmptyAction}
+            className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition"
+          >
+            {emptyActionLabel}
+          </button>
+        )}
       </div>
     );
   }

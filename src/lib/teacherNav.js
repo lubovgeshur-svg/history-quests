@@ -1,6 +1,7 @@
 // Єдина система URL-навігації Кабінету учителя Clio.UA
 
 export const TEACHER_NAV_STORAGE_KEY = 'clio_teacher_nav_v1';
+export const TEACHER_ACTIVE_CLASS_KEY = 'clio_teacher_active_class_id';
 
 export const TEACHER_TAB_KEYS = ['home', 'lessons', 'journal', 'projector'];
 
@@ -49,6 +50,29 @@ export function loadSavedTeacherNav() {
   }
 }
 
+export function loadSavedActiveClassId() {
+  try {
+    const direct = window.localStorage.getItem(TEACHER_ACTIVE_CLASS_KEY);
+    if (direct && direct.trim()) return direct.trim();
+    const raw = window.localStorage.getItem(TEACHER_NAV_STORAGE_KEY);
+    if (!raw) return '';
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.classId === 'string' ? parsed.classId.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveActiveClassId(classId) {
+  try {
+    const clean = typeof classId === 'string' ? classId.trim() : '';
+    if (!clean) return;
+    window.localStorage.setItem(TEACHER_ACTIVE_CLASS_KEY, clean);
+  } catch {
+    // Ігноруємо обмеження localStorage
+  }
+}
+
 export function saveTeacherNav({ tab, sub, classId }) {
   try {
     const clean = normalizeTeacherNav({ tab, sub, classId, game: '' });
@@ -56,6 +80,9 @@ export function saveTeacherNav({ tab, sub, classId }) {
       TEACHER_NAV_STORAGE_KEY,
       JSON.stringify({ tab: clean.tab, sub: clean.sub, classId: clean.classId })
     );
+    if (clean.classId) {
+      saveActiveClassId(clean.classId);
+    }
   } catch {
     // Ігноруємо обмеження localStorage
   }
@@ -65,12 +92,16 @@ export function saveTeacherNav({ tab, sub, classId }) {
 export function readTeacherNavFromUrl() {
   try {
     const params = new URLSearchParams(window.location.search);
-    const saved = loadSavedTeacherNav();
     const hasTab = params.has('tab');
+    const urlClassId = (params.get('classId') || '').trim();
+    if (urlClassId) {
+      saveActiveClassId(urlClassId);
+    }
+    const classId = urlClassId || loadSavedActiveClassId();
     return normalizeTeacherNav({
       tab: hasTab ? params.get('tab') : 'home',
       sub: hasTab ? params.get('sub') || '' : '',
-      classId: params.has('classId') ? params.get('classId') || '' : saved.classId,
+      classId,
       game: params.get('game') || '',
     });
   } catch {

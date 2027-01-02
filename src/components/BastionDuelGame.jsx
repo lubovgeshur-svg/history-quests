@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { formatGradeLabel, matchesGrade, shortSubjectTag } from '../lib/clioSession';
 import { calculateGrade12, resolveGrade12 } from '../lib/grading';
 import { awardStudentElevation } from '../lib/elevationEngine';
 import OlympicCeremony from './OlympicCeremony';
@@ -297,6 +298,8 @@ function drawDetailedBastion(ctx, x, groundY, side, accent, recoil, hitFlash, ts
 export default function BastionDuelGame({
   mode = 'projector',
   teacherId = null,
+  activeClassId = '',
+  activeClass = null,
   initialPack = null,
   studentSession = null,
   onElevationAwarded,
@@ -307,7 +310,9 @@ export default function BastionDuelGame({
   const [phase, setPhase] = useState('lobby'); // 'lobby' | 'playing' | 'ceremony'
   const [packs, setPacks] = useState([]);
   const [loadingPacks, setLoadingPacks] = useState(!isSolo && !initialPack);
-  const [gradeFilter, setGradeFilter] = useState('ALL');
+  const [gradeFilter, setGradeFilter] = useState(() =>
+    activeClass?.grade ? Number(activeClass.grade) : 'ALL'
+  );
   const [selectedTopicId, setSelectedTopicId] = useState(() => initialPack?.meta?.id || '');
   const [worldId, setWorldId] = useState('cossack');
   const [leftName, setLeftName] = useState(() =>
@@ -319,7 +324,9 @@ export default function BastionDuelGame({
 
   // Режим поділу класу та авто-естафета пар (тільки mode="projector")
   const [projectorFormat, setProjectorFormat] = useState('class'); // 'class' | 'quick'
-  const [rosterGrade, setRosterGrade] = useState(6);
+  const [rosterGrade, setRosterGrade] = useState(() =>
+    activeClass?.grade ? Number(activeClass.grade) : 6
+  );
   const [rosterByGrade, setRosterByGrade] = useState({});
   const [loadingRoster, setLoadingRoster] = useState(!isSolo);
   const [absentIds, setAbsentIds] = useState(() => new Set());
@@ -425,7 +432,13 @@ export default function BastionDuelGame({
     fetchDuelPacksForGrade(null).then((list) => {
       if (!active) return;
       setPacks(list);
-      if (list.length > 0) setSelectedTopicId((prev) => prev || list[0].topicId);
+      if (list.length > 0) {
+        const preferred =
+          gradeFilter !== 'ALL'
+            ? list.find((p) => matchesGrade(p, gradeFilter)) || list[0]
+            : list[0];
+        setSelectedTopicId((prev) => prev || preferred.topicId);
+      }
       setLoadingPacks(false);
     });
     return () => {
@@ -433,13 +446,59 @@ export default function BastionDuelGame({
     };
   }, [isSolo, initialPack]);
 
-  // Завантаження реальних класів та учнів із Supabase (БЕЗ pin_hash) для поділу на 2 команди
+  // Завантаження учнів із Supabase (БЕЗ pin_hash): строго активний activeClassId,
+  // із безпечним fallback для автономного запуску без переданого activeClassId
   useEffect(() => {
     if (isSolo) return undefined;
     let active = true;
     (async () => {
       setLoadingRoster(true);
       try {
+        if (activeClassId) {
+          const { data: stData, error: stErr } = await supabase
+            .from('clio_students')
+            .select('id, class_id, display_name')
+            .eq('class_id', activeClassId)
+            .order('display_name', { ascending: true });
+
+          if (!active) return;
+          if (stErr || !Array.isArray(stData)) {
+            setRosterByGrade({});
+            setLeftTeamRoster([]);
+            setRightTeamRoster([]);
+            setHasSplitOnce(false);
+            setLoadingRoster(false);
+            return;
+          }
+
+          const targetGrade = Number(activeClass?.grade) || 6;
+          const seen = new Set();
+          const list = [];
+          stData.forEach((st) => {
+            const norm = String(st.display_name || '').trim().toLowerCase();
+            if (!norm || seen.has(norm)) return;
+            seen.add(norm);
+            list.push({ id: st.id, display_name: st.display_name });
+          });
+
+          setRosterGrade(targetGrade);
+          setRosterByGrade({ [targetGrade]: list });
+          setAbsentIds(new Set());
+          if (list.length > 0) {
+            const initSplit = splitIntoTwoTeams(list);
+            setLeftTeamRoster(initSplit.left);
+            setRightTeamRoster(initSplit.right);
+            setHasSplitOnce(true);
+          } else {
+            setLeftTeamRoster([]);
+            setRightTeamRoster([]);
+            setHasSplitOnce(false);
+          }
+          setLoadingRoster(false);
+          return;
+        }
+
+        // Безпечний fallback, якщо гру відкрили без переданого activeClassId
         let uid = teacherId;
         if (!uid) {
           const { data: userRes } = await supabase.auth.getUser();
@@ -512,7 +571,7 @@ export default function BastionDuelGame({
     return () => {
       active = false;
     };
-  }, [isSolo, teacherId]);
+  }, [isSolo, teacherId, activeClassId, activeClass?.grade]);
 
   const gradeStudents = useMemo(
     () => rosterByGrade[rosterGrade] || [],
@@ -574,7 +633,7 @@ export default function BastionDuelGame({
 
   const filteredPacks = useMemo(() => {
     if (gradeFilter === 'ALL') return packs;
-    return packs.filter((p) => Number(p.grade) === Number(gradeFilter));
+    return packs.filter((p) => matchesGrade(p, gradeFilter));
   }, [packs, gradeFilter]);
 
   const activePack = useMemo(() => {
@@ -1315,21 +1374,38 @@ export default function BastionDuelGame({
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <label htmlFor="duel-grade-select" className="text-xs font-bold text-slate-300">
-                      Клас:
-                    </label>
-                    <select
-                      id="duel-grade-select"
-                      value={rosterGrade}
-                      onChange={(e) => handleSelectRosterGrade(Number(e.target.value))}
-                      className="px-3 py-1.5 rounded-xl bg-slate-900 border border-white/20 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-amber-400"
-                    >
-                      {GRADES_LIST.map((g) => (
-                        <option key={g} value={g}>
-                          {g} клас ({(rosterByGrade[g] || []).length} уч.)
-                        </option>
-                      ))}
-                    </select>
+                    {activeClassId ? (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-emerald-400/40 text-xs sm:text-sm font-bold text-white">
+                        <span className="text-slate-300 font-medium">Клас:</span>
+                        <span>
+                          {formatGradeLabel(activeClass?.grade) || activeClass?.name || `${rosterGrade} клас`}
+                          {shortSubjectTag(activeClass?.subject)
+                            ? ` · ${shortSubjectTag(activeClass.subject)}`
+                            : ''}
+                        </span>
+                        <span className="text-emerald-300 font-mono">
+                          ({gradeStudents.length} уч.)
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        <label htmlFor="duel-grade-select" className="text-xs font-bold text-slate-300">
+                          Клас:
+                        </label>
+                        <select
+                          id="duel-grade-select"
+                          value={rosterGrade}
+                          onChange={(e) => handleSelectRosterGrade(Number(e.target.value))}
+                          className="px-3 py-1.5 rounded-xl bg-slate-900 border border-white/20 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-amber-400"
+                        >
+                          {GRADES_LIST.map((g) => (
+                            <option key={g} value={g}>
+                              {g} клас ({(rosterByGrade[g] || []).length} уч.)
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    )}
                   </div>
 
                   <button
