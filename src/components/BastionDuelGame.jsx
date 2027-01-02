@@ -1774,13 +1774,14 @@ export default function BastionDuelGame({
                   key={`M-${idx}`}
                   type="button"
                   disabled={hud.leftCooldown}
+                  title={opt}
                   onClick={() => handleSideAnswer('left', idx)}
-                  className="w-full min-h-[54px] h-auto px-3.5 py-3 rounded-xl border border-sky-400/45 bg-[#1E293B] hover:bg-sky-500/20 active:bg-sky-500/25 disabled:opacity-45 text-left flex items-start gap-3 transition"
+                  className="w-full min-h-[58px] min-w-0 px-3.5 py-2.5 rounded-xl border border-sky-400/45 bg-[#1E293B] hover:bg-sky-500/20 active:bg-sky-500/25 disabled:opacity-45 text-left flex items-center gap-3 transition"
                 >
-                  <span className="shrink-0 w-7 h-7 rounded-full bg-sky-500/25 border border-sky-400/45 text-sky-200 font-display text-xs font-black flex items-center justify-center mt-0.5">
+                  <span className="shrink-0 w-7 h-7 rounded-full bg-sky-500/25 border border-sky-400/45 text-sky-200 font-display text-xs font-black flex items-center justify-center">
                     {MOBILE_OPTION_LABELS[idx] || String(idx + 1)}
                   </span>
-                  <span className="flex-1 text-sm leading-snug whitespace-normal break-words font-semibold text-[#F1F5F9]">
+                  <span className="flex-1 min-w-0 text-sm leading-snug line-clamp-2 break-words font-semibold text-[#F1F5F9]">
                     {opt}
                   </span>
                 </button>
@@ -1930,19 +1931,20 @@ export default function BastionDuelGame({
                   <span className="font-bold text-rose-300 animate-pulse">Перезарядка 1.4 с…</span>
                 )}
               </div>
-              <div className={`grid gap-2 ${curRound.options.length === 2 ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'}`}>
+              <div className={`grid auto-rows-fr gap-2 ${curRound.options.length === 2 ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'}`}>
                 {curRound.options.map((opt, idx) => (
                   <button
                     key={idx}
                     type="button"
                     disabled={hud.leftCooldown}
+                    title={opt}
                     onClick={() => handleSideAnswer('left', idx)}
-                    className="min-h-[76px] px-3 py-2.5 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-45 text-left sm:text-center flex items-center gap-2 text-xs sm:text-sm leading-snug whitespace-normal break-words font-bold text-white transition"
+                    className="min-h-[76px] min-w-0 h-full px-3 py-2.5 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-45 text-left sm:text-center flex items-center gap-2 text-xs sm:text-sm leading-snug font-bold text-white transition"
                   >
                     <span className="hidden md:flex shrink-0 w-6 h-6 rounded-lg bg-sky-500/25 text-sky-200 font-display text-xs font-black items-center justify-center">
                       {LEFT_KEYS_LABELS[idx]}
                     </span>
-                    <span className="flex-1 leading-snug whitespace-normal break-words">{opt}</span>
+                    <span className="flex-1 min-w-0 leading-snug line-clamp-2 break-words">{opt}</span>
                   </button>
                 ))}
               </div>
@@ -1958,19 +1960,20 @@ export default function BastionDuelGame({
                     {hud.leftCooldown ? 'Осічка…' : `Серія ${hud.leftStreak}/3`}
                   </span>
                 </div>
-                <div className={`grid gap-2 ${curRound.options.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                <div className={`grid auto-rows-fr gap-2 ${curRound.options.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
                   {curRound.options.map((opt, idx) => (
                     <button
                       key={`L-${idx}`}
                       type="button"
                       disabled={hud.leftCooldown}
+                      title={opt}
                       onClick={() => handleSideAnswer('left', idx)}
-                      className="min-h-[76px] px-2.5 py-2.5 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
+                      className="min-h-[76px] min-w-0 h-full px-2.5 py-2.5 rounded-xl border border-sky-400/45 bg-[#0D1915]/92 hover:bg-sky-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
                     >
                       <span className="px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-200 font-display text-[10px] font-black">
                         {LEFT_KEYS_LABELS[idx]}
                       </span>
-                      <span className="text-xs sm:text-sm leading-snug whitespace-normal break-words font-bold text-white">
+                      <span className="w-full min-w-0 text-xs sm:text-sm leading-snug line-clamp-2 break-words font-bold text-white">
                         {opt}
                       </span>
                     </button>
@@ -1986,19 +1989,20 @@ export default function BastionDuelGame({
                   </span>
                   <span className="font-display font-extrabold text-orange-300">{rightName} (I/O/P)</span>
                 </div>
-                <div className={`grid gap-2 ${curRound.options.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                <div className={`grid auto-rows-fr gap-2 ${curRound.options.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
                   {curRound.options.map((opt, idx) => (
                     <button
                       key={`R-${idx}`}
                       type="button"
                       disabled={hud.rightCooldown}
+                      title={opt}
                       onClick={() => handleSideAnswer('right', idx)}
-                      className="min-h-[76px] px-2.5 py-2.5 rounded-xl border border-orange-400/45 bg-[#0D1915]/92 hover:bg-orange-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
+                      className="min-h-[76px] min-w-0 h-full px-2.5 py-2.5 rounded-xl border border-orange-400/45 bg-[#0D1915]/92 hover:bg-orange-500/20 disabled:opacity-40 flex flex-col items-center justify-center text-center gap-1 transition"
                     >
                       <span className="px-1.5 py-0.5 rounded bg-orange-500/25 text-orange-200 font-display text-[10px] font-black">
                         {RIGHT_KEYS_LABELS[idx]}
                       </span>
-                      <span className="text-xs sm:text-sm leading-snug whitespace-normal break-words font-bold text-white">
+                      <span className="w-full min-w-0 text-xs sm:text-sm leading-snug line-clamp-2 break-words font-bold text-white">
                         {opt}
                       </span>
                     </button>

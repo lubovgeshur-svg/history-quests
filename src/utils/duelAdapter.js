@@ -1,5 +1,6 @@
 // Адаптер раундів для 60 FPS екшн-гри «ДУЕЛЬ БАСТІОНІВ: Артилерія та Канат»
 import { fetchExpeditionPacks } from './expeditionAdapter';
+import { pickFlashcardDistractors, pickThreeCluesDistractors } from './distractorPicker';
 
 export const DUEL_WORLDS = [
   {
@@ -105,12 +106,13 @@ export function buildDuelRounds(pack) {
     else longRounds.push(round);
   };
 
-  // 1. flashcards (пріоритет коротким термінам)
-  if (Array.isArray(pack.flashcards) && pack.flashcards.length >= 3) {
-    const allFronts = pack.flashcards.map((c) => cleanText(c?.front)).filter(Boolean);
+  // 1. flashcards (пріоритет коротким термінам; однорідні дистрактори за category)
+  if (Array.isArray(pack.flashcards) && pack.flashcards.length > 0) {
     pack.flashcards.forEach((fc, idx) => {
       if (!fc || !cleanText(fc.front) || !cleanText(fc.back)) return;
-      const built = buildTriplet(fc.front, shuffle(allFronts));
+      const distractors = pickFlashcardDistractors(fc, pack.flashcards, 2);
+      if (distractors.length < 2) return;
+      const built = buildTriplet(fc.front, distractors);
       if (!built) return;
       const isShort = built.options.every((o) => o.length <= 52);
       pushRound(
@@ -129,13 +131,11 @@ export function buildDuelRounds(pack) {
 
   // 2. warmup.three_clues -> 3 кнопки (пріоритет)
   if (Array.isArray(pack.warmup?.three_clues)) {
-    const answersPool = pack.warmup.three_clues.map((c) => c?.answer).filter(Boolean);
-    const frontsPool = (pack.flashcards || []).map((c) => c?.front).filter(Boolean);
     pack.warmup.three_clues.forEach((tc, idx) => {
       if (!tc || !cleanText(tc.answer)) return;
       const distractors = Array.isArray(tc.options) && tc.options.length >= 2
         ? tc.options.filter((_, i) => i !== Number(tc.correct))
-        : shuffle([...answersPool, ...frontsPool]);
+        : pickThreeCluesDistractors(tc, pack.warmup.three_clues, pack.flashcards, 2);
       const built = buildTriplet(tc.answer, distractors);
       if (!built) return;
       const clueText = Array.isArray(tc.clues) ? tc.clues.slice(0, 2).map(cleanText).filter(Boolean).join(' · ') : '';

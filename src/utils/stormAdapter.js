@@ -1,5 +1,6 @@
 // Адаптер хвиль для аркадної екшн-гри «ХРОНО-ШТОРМ» (60 FPS Canvas)
 import { fetchExpeditionPacks } from './expeditionAdapter';
+import { pickFlashcardDistractors, pickThreeCluesDistractors } from './distractorPicker';
 
 export const STORM_WORLDS = [
   {
@@ -194,8 +195,6 @@ export function buildStormWaves(pack, maxWaves = 12) {
 
   // 5. warmup.three_clues
   if (Array.isArray(pack.warmup?.three_clues)) {
-    const clueAnswers = pack.warmup.three_clues.map((c) => c.answer).filter(Boolean);
-    const flashFronts = (pack.flashcards || []).map((c) => c.front).filter(Boolean);
     pack.warmup.three_clues.forEach((tc, idx) => {
       if (!tc || !tc.answer) return;
       const correct = clampCapsuleLabel(tc.answer, 36);
@@ -203,7 +202,9 @@ export function buildStormWaves(pack, maxWaves = 12) {
       if (Array.isArray(tc.options) && tc.options.length >= 2) {
         decoys = uniqueLabels(tc.options.filter((_, i) => i !== Number(tc.correct)));
       } else {
-        decoys = uniqueLabels(shuffle([...clueAnswers, ...flashFronts]));
+        decoys = uniqueLabels(
+          pickThreeCluesDistractors(tc, pack.warmup.three_clues, pack.flashcards, 3)
+        );
       }
       decoys = decoys
         .filter((d) => d.toLowerCase() !== correct.toLowerCase())
@@ -224,11 +225,10 @@ export function buildStormWaves(pack, maxWaves = 12) {
 
   // 6. Фолбек на flashcards, якщо хвиль замало
   if (waves.length < 4 && Array.isArray(pack.flashcards) && pack.flashcards.length >= 4) {
-    const allFronts = pack.flashcards.map((c) => c.front).filter(Boolean);
     pack.flashcards.forEach((fc, idx) => {
       if (!fc || !fc.front || !fc.back) return;
       const correct = clampCapsuleLabel(fc.front, 36);
-      const decoys = uniqueLabels(shuffle(allFronts))
+      const decoys = uniqueLabels(pickFlashcardDistractors(fc, pack.flashcards, 3))
         .filter((d) => d.toLowerCase() !== correct.toLowerCase())
         .slice(0, 3);
       if (correct && decoys.length >= 1) {

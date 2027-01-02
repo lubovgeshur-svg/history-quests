@@ -1,5 +1,6 @@
 // Адаптер коротких цілей для 60 FPS аркади «ХРОНО-ПОЛІТ» (ZERO обрізаного тексту «...» на воротах)
 import { fetchExpeditionPacks } from './expeditionAdapter';
+import { pickFlashcardDistractors, pickThreeCluesDistractors } from './distractorPicker';
 
 export const FLIGHT_TEMPOS = {
   comfort: {
@@ -106,47 +107,34 @@ export function buildFlightRounds(pack, maxRounds = 12) {
 
   // Пріоритет 1: flashcards (термін/дата <= 34 символи на воротах, визначення вгорі)
   if (Array.isArray(pack.flashcards)) {
-    const validCards = pack.flashcards.filter((fc) => {
+    const shortPoolCards = pack.flashcards.filter((fc) => {
       if (!fc) return false;
       const front = cleanText(fc.front);
-      const back = cleanText(fc.back);
-      return front.length > 0 && front.length <= 34 && back.length > 0;
+      return front.length > 0 && front.length <= 34;
     });
-    const allShortFronts = uniqueShortStrings(validCards.map((c) => c.front), 34);
+    const validCards = shortPoolCards.filter((fc) => cleanText(fc.back).length > 0);
 
-    if (allShortFronts.length >= 3) {
-      validCards.forEach((fc, idx) => {
-        const correctLabel = cleanText(fc.front);
-        const distractors = shuffle(
-          allShortFronts.filter((f) => f.toLowerCase() !== correctLabel.toLowerCase())
-        ).slice(0, 2);
-        if (distractors.length < 2) return;
-        const gates = shuffle([
-          { label: correctLabel, isCorrect: true },
-          ...distractors.map((label) => ({ label, isCorrect: false })),
-        ]);
-        pushRound({
-          id: `fl-${fc.id || idx}`,
-          sourceType: 'flashcards',
-          prompt: formatPromptText(fc.back, 165),
-          gates,
-          fullAnswer: correctLabel,
-          anchor: cleanText(fc.mnemonic || ''),
-        });
+    validCards.forEach((fc, idx) => {
+      const correctLabel = cleanText(fc.front);
+      const distractors = pickFlashcardDistractors(fc, shortPoolCards, 2, { maxLength: 34 });
+      if (distractors.length < 2) return;
+      const gates = shuffle([
+        { label: correctLabel, isCorrect: true },
+        ...distractors.map((label) => ({ label, isCorrect: false })),
+      ]);
+      pushRound({
+        id: `fl-${fc.id || idx}`,
+        sourceType: 'flashcards',
+        prompt: formatPromptText(fc.back, 165),
+        gates,
+        fullAnswer: correctLabel,
+        anchor: cleanText(fc.mnemonic || ''),
       });
-    }
+    });
   }
 
   // Пріоритет 2: warmup.three_clues (коротка відповідь <= 38 символів, 1–2 підказки)
   if (Array.isArray(pack.warmup?.three_clues)) {
-    const clueAnswersPool = uniqueShortStrings(
-      [
-        ...pack.warmup.three_clues.map((c) => c?.answer),
-        ...(Array.isArray(pack.flashcards) ? pack.flashcards.map((c) => c?.front) : []),
-      ],
-      38
-    );
-
     pack.warmup.three_clues.forEach((tc, idx) => {
       if (!tc) return;
       const correctLabel = cleanText(tc.answer);
@@ -162,12 +150,16 @@ export function buildFlightRounds(pack, maxRounds = 12) {
         distractors = shuffle(optDistractors).slice(0, 2);
       }
       if (distractors.length < 2) {
-        const extra = shuffle(
-          clueAnswersPool.filter(
-            (x) =>
-              x.toLowerCase() !== correctLabel.toLowerCase() &&
-              !distractors.some((d) => d.toLowerCase() === x.toLowerCase())
-          )
+        const extra = pickThreeCluesDistractors(
+          tc,
+          pack.warmup.three_clues,
+          pack.flashcards,
+          2,
+          { maxLength: 38 }
+        ).filter(
+          (x) =>
+            x.toLowerCase() !== correctLabel.toLowerCase() &&
+            !distractors.some((d) => d.toLowerCase() === x.toLowerCase())
         );
         distractors = [...distractors, ...extra].slice(0, 2);
       }

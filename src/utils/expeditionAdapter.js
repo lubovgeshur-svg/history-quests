@@ -2,6 +2,7 @@
 import { supabase } from '../lib/supabase';
 import { BUILTIN_MARKER_PACKS } from '../data/markerDetectorPacks';
 import { BUILTIN_LESSON_PACKS } from '../data/builtinLessons';
+import { pickFlashcardDistractors, pickThreeCluesDistractors } from './distractorPicker';
 
 export const EXPEDITION_ROUTES = [
   {
@@ -224,11 +225,6 @@ export function buildExpeditionPools(pack) {
     });
   }
 
-  // Збір пулу відповідей для дистракторів three_clues і flashcards
-  const clueAnswersPool = (pack.warmup?.three_clues || []).map((c) => c.answer).filter(Boolean);
-  const flashFrontPool = (pack.flashcards || []).map((c) => c.front).filter(Boolean);
-  const flashBackPool = (pack.flashcards || []).map((c) => c.back).filter(Boolean);
-
   // 6. warmup.three_clues
   if (Array.isArray(pack.warmup?.three_clues)) {
     pack.warmup.three_clues.forEach((tc, idx) => {
@@ -240,7 +236,13 @@ export function buildExpeditionPools(pack) {
           correct: Number(tc.correct) || 0,
         };
       } else {
-        optionsData = buildFourOptions(tc.answer, [...clueAnswersPool, ...flashFrontPool]);
+        const distractors = pickThreeCluesDistractors(
+          tc,
+          pack.warmup.three_clues,
+          pack.flashcards,
+          3
+        );
+        optionsData = buildFourOptions(tc.answer, distractors);
       }
       if (!optionsData) return;
       const cluesText = Array.isArray(tc.clues)
@@ -268,7 +270,11 @@ export function buildExpeditionPools(pack) {
   if (Array.isArray(pack.flashcards) && pack.flashcards.length >= 4) {
     pack.flashcards.forEach((fc, idx) => {
       if (!fc || !fc.front || !fc.back) return;
-      const built = buildFourOptions(fc.back, flashBackPool);
+      const distractors = pickFlashcardDistractors(fc, pack.flashcards, 3, {
+        field: 'back',
+        useCustomDistractors: false,
+      });
+      const built = buildFourOptions(fc.back, distractors);
       if (!built) return;
       pushQuestion(
         {
