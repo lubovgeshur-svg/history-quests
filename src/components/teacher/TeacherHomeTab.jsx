@@ -14,6 +14,8 @@ import {
   Copy,
   FileCheck2,
   Gamepad2,
+  Layers,
+  LayoutGrid,
   Monitor,
   Plus,
   QrCode,
@@ -21,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { formatGradeLabel } from '../../lib/clioSession';
+import { formatGradeLabel, shortSubjectTag } from '../../lib/clioSession';
 import { ASSESSMENT_STATUS_META } from '../../utils/assessmentPool';
 import {
   getTodayDateKey,
@@ -50,7 +52,10 @@ function pluralColumnsUk(count) {
 
 export default function TeacherHomeTab({
   teacherId,
+  classes = [],
   activeClass,
+  onSelectClass,
+  onOpenClassJournal,
   onOpenLessons,
   onNewAssessment,
   onLaunchLiveGame,
@@ -59,6 +64,11 @@ export default function TeacherHomeTab({
   onRequestCreateClass,
 }) {
   // Усі хуки суворо на початку компонента
+  const [viewMode, setViewMode] = useState('current');
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewError, setOverviewError] = useState('');
+  const [overviewStats, setOverviewStats] = useState(null);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [studentCount, setStudentCount] = useState(0);
@@ -77,6 +87,163 @@ export default function TeacherHomeTab({
   const [monitorAssessment, setMonitorAssessment] = useState(null);
 
   const copyTimerRef = useRef(null);
+  const overviewReqIdRef = useRef(0);
+
+  const showModeSwitcher = Array.isArray(classes) && classes.length > 1;
+  const isAllView = viewMode === 'all' && showModeSwitcher;
+
+  const sortedClasses = useMemo(() => {
+    const list = Array.isArray(classes) ? [...classes] : [];
+    return list.sort((a, b) => {
+      const gA = Number(a?.grade) || 99;
+      const gB = Number(b?.grade) || 99;
+      if (gA !== gB) return gA - gB;
+      return String(a?.name || '').localeCompare(String(b?.name || ''), 'uk-UA');
+    });
+  }, [classes]);
+
+  const classIdsKey = useMemo(
+    () => sortedClasses.map((c) => c?.id).filter(Boolean).join(','),
+    [sortedClasses]
+  );
+
+  const loadAllClassesOverview = useCallback(async () => {
+    const classIds = classIdsKey ? classIdsKey.split(',').filter(Boolean) : [];
+    if (classIds.length === 0) {
+      setOverviewStats(null);
+      setOverviewError('');
+      setOverviewLoading(false);
+      return;
+    }
+
+    const reqId = overviewReqIdRef.current + 1;
+    overviewReqIdRef.current = reqId;
+    setOverviewLoading(true);
+    setOverviewError('');
+
+    try {
+      const todayKey = getTodayDateKey();
+      const [stRes, topRes, assRes, liveRes, chkRes] = await Promise.all([
+        supabase
+          .from('clio_students')
+          .select('id, class_id')
+          .in('class_id', classIds)
+          .then((res) => (res.error ? { data: [] } : res)),
+        supabase
+          .from('clio_topic_access')
+          .select('id, class_id, is_unlocked')
+          .in('class_id', classIds)
+          .then((res) => (res.error ? { data: [] } : res)),
+        supabase
+          .from('clio_assessments')
+          .select('id, class_id, status')
+          .in('class_id', classIds)
+          .in('status', ['open', 'paused'])
+          .then((res) => (res.error ? { data: [] } : res)),
+        supabase
+          .from('clio_live_sessions')
+          .select('id, class_id, status')
+          .in('class_id', classIds)
+          .in('status', ['lobby', 'playing'])
+          .then((res) => (res.error ? { data: [] } : res)),
+        supabase
+          .from('clio_student_checkins')
+          .select('student_id, class_id')
+          .in('class_id', classIds)
+          .eq('checkin_date', todayKey)
+          .then((res) => (res.error ? { data: [] } : res)),
+      ]);
+
+      if (overviewReqIdRef.current !== reqId) return;
+
+      const byClassId = {};
+      const pulseSetsByClassId = {};
+      classIds.forEach((cid) => {
+        byClassId[cid] = {
+          studentsCount: 0,
+          topicsCount: 0,
+          unlockedTopicsCount: 0,
+          activeAssessmentsCount: 0,
+          activeLiveSessionsCount: 0,
+          pulseTodayCount: 0,
+        };
+        pulseSetsByClassId[cid] = new Set();
+      });
+
+      (Array.isArray(stRes?.data) ? stRes.data : []).forEach((row) => {
+        if (row?.class_id && byClassId[row.class_id]) {
+          byClassId[row.class_id].studentsCount += 1;
+        }
+      });
+
+      (Array.isArray(topRes?.data) ? topRes.data : []).forEach((row) => {
+        if (row?.class_id && byClassId[row.class_id]) {
+          byClassId[row.class_id].topicsCount += 1;
+          if (row.is_unlocked) byClassId[row.class_id].unlockedTopicsCount += 1;
+        }
+      });
+
+      (Array.isArray(assRes?.data) ? assRes.data : []).forEach((row) => {
+        if (row?.class_id && byClassId[row.class_id]) {
+          byClassId[row.class_id].activeAssessmentsCount += 1;
+        }
+      });
+
+      (Array.isArray(liveRes?.data) ? liveRes.data : []).forEach((row) => {
+        if (row?.class_id && byClassId[row.class_id]) {
+          byClassId[row.class_id].activeLiveSessionsCount += 1;
+        }
+      });
+
+      (Array.isArray(chkRes?.data) ? chkRes.data : []).forEach((row) => {
+        if (row?.class_id && row?.student_id && pulseSetsByClassId[row.class_id]) {
+          pulseSetsByClassId[row.class_id].add(row.student_id);
+        }
+      });
+
+      let totalStudents = 0;
+      let totalActiveLive = 0;
+      classIds.forEach((cid) => {
+        const entry = byClassId[cid];
+        entry.pulseTodayCount = pulseSetsByClassId[cid].size;
+        totalStudents += entry.studentsCount;
+        totalActiveLive += entry.activeAssessmentsCount + entry.activeLiveSessionsCount;
+      });
+
+      setOverviewStats({ byClassId, totalStudents, totalActiveLive });
+    } catch (e) {
+      if (overviewReqIdRef.current !== reqId) return;
+      setOverviewError(e?.message || 'Не вдалося завантажити зведення по класах.');
+    } finally {
+      if (overviewReqIdRef.current === reqId) {
+        setOverviewLoading(false);
+      }
+    }
+  }, [classIdsKey]);
+
+  useEffect(() => {
+    if (!isAllView) return undefined;
+    loadAllClassesOverview();
+    return () => {
+      overviewReqIdRef.current += 1;
+    };
+  }, [isAllView, loadAllClassesOverview]);
+
+  const handleOpenClassFromOverview = useCallback(
+    (classId) => {
+      onSelectClass?.(classId);
+      setViewMode('current');
+    },
+    [onSelectClass]
+  );
+
+  const handleOpenClassJournalFromOverview = useCallback(
+    (e, classId) => {
+      e.stopPropagation();
+      onOpenClassJournal?.(classId);
+    },
+    [onOpenClassJournal]
+  );
 
   useEffect(() => {
     return () => {
@@ -429,9 +596,268 @@ export default function TeacherHomeTab({
   }
 
   const classLabel = formatGradeLabel(activeClass.grade) || activeClass.name;
+  const totalActiveLive = overviewStats?.totalActiveLive ?? 0;
 
   return (
     <div className="space-y-4">
+      {showModeSwitcher && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="tablist"
+            aria-label="Режим головної вкладки"
+            className="inline-flex flex-wrap p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isAllView}
+              onClick={() => setViewMode('current')}
+              className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+                !isAllView
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+              }`}
+            >
+              <LayoutGrid size={15} strokeWidth={1.75} />
+              <span>Цей клас</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isAllView}
+              onClick={() => setViewMode('all')}
+              className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+                isAllView
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+              }`}
+            >
+              <Layers size={15} strokeWidth={1.75} />
+              <span>Усі класи</span>
+              <span
+                className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold ${
+                  isAllView
+                    ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {sortedClasses.length}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isAllView ? (
+        <div className="space-y-4">
+          {overviewError && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-2xl text-sm bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2"
+            >
+              <span className="inline-flex items-center gap-2">
+                <AlertCircle size={16} strokeWidth={1.75} className="shrink-0" />
+                <span>{overviewError}</span>
+              </span>
+              <button type="button" onClick={() => setOverviewError('')} aria-label="Закрити">
+                <X size={15} strokeWidth={1.75} />
+              </button>
+            </div>
+          )}
+
+          {/* Компактна верхня смужка (3 показники) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="clio-surface px-4 py-3 flex items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                  <Layers size={17} strokeWidth={1.75} />
+                </div>
+                <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 truncate">
+                  Всього класів
+                </span>
+              </div>
+              <span className="font-mono text-xl font-bold text-[#0F172A] dark:text-slate-50 shrink-0">
+                {sortedClasses.length}
+              </span>
+            </div>
+
+            <div className="clio-surface px-4 py-3 flex items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                  <Users size={17} strokeWidth={1.75} />
+                </div>
+                <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 truncate">
+                  Всього учнів
+                </span>
+              </div>
+              <span className="font-mono text-xl font-bold text-[#0F172A] dark:text-slate-50 shrink-0">
+                {overviewLoading && !overviewStats ? '…' : overviewStats?.totalStudents ?? 0}
+              </span>
+            </div>
+
+            <div
+              className={`rounded-2xl border px-4 py-3 shadow-sm flex items-center justify-between gap-3 ${
+                totalActiveLive > 0
+                  ? 'border-emerald-300 dark:border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-500/10'
+                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              <div className="inline-flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    totalActiveLive > 0
+                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Gamepad2 size={17} strokeWidth={1.75} />
+                </div>
+                <span
+                  className={`text-xs sm:text-sm font-medium truncate ${
+                    totalActiveLive > 0
+                      ? 'text-emerald-800 dark:text-emerald-200'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Активних ігор / КР
+                </span>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1.5 font-mono text-xl font-bold shrink-0 ${
+                  totalActiveLive > 0
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-[#0F172A] dark:text-slate-50'
+                }`}
+              >
+                {totalActiveLive > 0 && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                )}
+                <span>{overviewLoading && !overviewStats ? '…' : totalActiveLive}</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Сітка карток усіх класів */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {sortedClasses.map((cls) => {
+              const isCurrent = cls.id === activeClass?.id;
+              const stats = overviewStats?.byClassId?.[cls.id];
+              const gradeLabel = formatGradeLabel(cls.grade) || cls.name;
+              const subjTag = shortSubjectTag(cls.subject);
+              const title = subjTag ? `${gradeLabel} · ${subjTag}` : gradeLabel;
+              const studentsCount = stats?.studentsCount ?? 0;
+              const topicsCount = stats?.topicsCount ?? 0;
+              const unlockedTopicsCount = stats?.unlockedTopicsCount ?? 0;
+              const liveCount =
+                (stats?.activeAssessmentsCount ?? 0) + (stats?.activeLiveSessionsCount ?? 0);
+              const pulseTodayCount = stats?.pulseTodayCount ?? 0;
+
+              return (
+                <div
+                  key={cls.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleOpenClassFromOverview(cls.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleOpenClassFromOverview(cls.id);
+                    }
+                  }}
+                  className={`bg-white dark:bg-slate-800 border rounded-2xl p-4 shadow-sm transition cursor-pointer flex flex-col justify-between gap-3 min-w-0 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                    isCurrent
+                      ? 'border-emerald-500/40 dark:border-emerald-500/40 ring-1 ring-emerald-500/15'
+                      : 'border-slate-200 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-500/50'
+                  }`}
+                >
+                  {/* Сигнал 1: Заголовок + код класу */}
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-50 truncate">
+                        {title}
+                      </h3>
+                      {isCurrent && (
+                        <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          Активний
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                      Код: {cls.join_code || '—'}
+                    </div>
+                  </div>
+
+                  {/* Сигнал 2: Учні та теми */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users size={14} strokeWidth={1.75} className="text-slate-500 dark:text-slate-400 shrink-0" />
+                      <span className="font-semibold">
+                        {overviewLoading && !overviewStats ? '…' : studentsCount}
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400">учн.</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <BookOpen size={14} strokeWidth={1.75} className="text-slate-500 dark:text-slate-400 shrink-0" />
+                      <span className="font-semibold">
+                        {overviewLoading && !overviewStats ? '…' : topicsCount}
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400">тем</span>
+                    </span>
+                  </div>
+
+                  {/* Сигнал 3: Релевантний статус уваги */}
+                  <div className="min-h-[24px] flex flex-wrap items-center gap-1.5">
+                    {overviewLoading && !overviewStats ? (
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        Оновлюємо…
+                      </span>
+                    ) : (
+                      <>
+                        {liveCount > 0 && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <span>Live · {liveCount}</span>
+                          </span>
+                        )}
+                        {pulseTodayCount > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/35 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                            <Activity size={12} strokeWidth={1.75} />
+                            <span>Пульс сьогодні: {pulseTodayCount}</span>
+                          </span>
+                        )}
+                        {liveCount === 0 && pulseTodayCount === 0 && unlockedTopicsCount > 0 && (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/80 border border-slate-200 dark:border-slate-600 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                            Відкрито тем: {unlockedTopicsCount}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  {/* Дії в 1 клік */}
+                  <div className="pt-2.5 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span>Відкрити клас</span>
+                      <ArrowRight size={14} strokeWidth={1.75} />
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={(e) => handleOpenClassJournalFromOverview(e, cls.id)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-500/50 text-xs font-semibold text-slate-700 dark:text-slate-200 transition shrink-0"
+                    >
+                      <ClipboardList size={13} strokeWidth={1.75} />
+                      <span>Журнал</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <>
       {error && (
         <div
           role="alert"
@@ -958,6 +1384,8 @@ export default function TeacherHomeTab({
           </div>
         );
       })()}
+        </>
+      )}
     </div>
   );
 }

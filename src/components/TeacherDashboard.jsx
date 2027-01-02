@@ -373,7 +373,12 @@ export default function TeacherDashboard({
       {nav.tab === 'home' ? (
         <TeacherHomeTab
           teacherId={teacherId}
+          classes={classes}
           activeClass={activeClass}
+          onSelectClass={selectClass}
+          onOpenClassJournal={(classId) =>
+            applyNav({ tab: 'journal', sub: '', classId, game: '' })
+          }
           onOpenLessons={() => applyNav({ tab: 'lessons', sub: 'topics', game: '' })}
           onNewAssessment={() => {
             setNewAssessmentNonce((n) => n + 1);
