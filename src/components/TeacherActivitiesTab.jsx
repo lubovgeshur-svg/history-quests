@@ -36,7 +36,7 @@ import { supabase } from '../lib/supabase';
 import { CLIO_SUBJECTS, formatGradeLabel, generateJoinCode, matchesGrade, shortSubjectTag } from '../lib/clioSession';
 import { parseAndValidateLessonPack } from '../lib/lessonPack';
 import { extractLiveQuestions, generateLivePin } from '../lib/liveGame';
-import { BUILTIN_LESSON_BY_ID, getBuiltinLessonsForGrade } from '../data/builtinLessons';
+import { BUILTIN_LESSON_BY_ID, BUILTIN_LESSON_PACKS } from '../data/builtinLessons';
 import ProjectorQrModal from './ProjectorQrModal';
 import TopicAccessModal from './TopicAccessModal';
 import LessonMediaModal from './LessonMediaModal';
@@ -80,6 +80,65 @@ const ARCADE_GAMES = [
     Icon: Mountain,
   },
 ];
+
+function extractPackCover(pack, fallbackPack = null) {
+  const candidates = [
+    pack?.meta?.cover,
+    pack?.meta?.coverImage,
+    pack?.meta?.cover_url,
+    pack?.meta?.image,
+    pack?.cover,
+    pack?.coverImage,
+    pack?.cover_url,
+    pack?.image,
+    fallbackPack?.meta?.cover,
+    fallbackPack?.meta?.coverImage,
+    fallbackPack?.meta?.cover_url,
+    fallbackPack?.meta?.image,
+    fallbackPack?.cover,
+    fallbackPack?.coverImage,
+    fallbackPack?.cover_url,
+    fallbackPack?.image,
+  ];
+  for (const val of candidates) {
+    if (typeof val === 'string' && val.trim()) return val.trim();
+  }
+  return null;
+}
+
+function TopicCoverThumb({ src, title, sortOrder }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (src && !failed) {
+    return (
+      <img
+        src={src}
+        alt={title || 'Обкладинка уроку'}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(true)}
+        draggable={false}
+        className="w-24 h-14 sm:w-28 sm:h-16 rounded-lg object-cover object-[50%_20%] shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 block"
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className="w-24 h-14 sm:w-28 sm:h-16 rounded-lg shrink-0 border border-emerald-200/70 dark:border-slate-700 bg-gradient-to-br from-emerald-50 to-slate-100 dark:from-slate-800 dark:to-slate-900 flex flex-col items-center justify-center gap-0.5 text-emerald-700 dark:text-emerald-400"
+    >
+      <BookOpen size={16} strokeWidth={1.75} />
+      <span className="text-[11px] font-bold font-mono text-slate-600 dark:text-slate-300 leading-none">
+        {sortOrder ? `#${sortOrder}` : 'Урок'}
+      </span>
+    </div>
+  );
+}
 
 export default function TeacherActivitiesTab({
   teacherId,
@@ -127,6 +186,7 @@ export default function TeacherActivitiesTab({
   };
   const isGloballyControlled = controlledClassId !== undefined;
   const [showAllClasses, setShowAllClasses] = useState(false);
+  const [showAllReadyLessons, setShowAllReadyLessons] = useState(false);
   const [otherRoomsOpen, setOtherRoomsOpen] = useState(false);
   const [warmupsRefreshKey, setWarmupsRefreshKey] = useState(0);
   const [jsonModalMode, setJsonModalMode] = useState('lesson'); // 'lesson' | 'warmup'
@@ -205,7 +265,7 @@ export default function TeacherActivitiesTab({
       const mMap = {};
       Object.entries(BUILTIN_LESSON_BY_ID).forEach(([id, bp]) => {
         mMap[id] = {
-          cover: bp?.meta?.cover || null,
+          cover: extractPackCover(bp),
           paragraph: bp?.meta?.paragraph || '',
           grade: bp?.meta?.grade ?? null,
           subject: bp?.meta?.subject || '',
@@ -216,7 +276,7 @@ export default function TeacherActivitiesTab({
         pMap[p.topic_id] = p.title;
         const bp = BUILTIN_LESSON_BY_ID[p.topic_id];
         mMap[p.topic_id] = {
-          cover: p.pack_json?.meta?.cover || bp?.meta?.cover || null,
+          cover: extractPackCover(p.pack_json, bp),
           paragraph: p.pack_json?.meta?.paragraph || bp?.meta?.paragraph || '',
           grade: p.pack_json?.meta?.grade ?? bp?.meta?.grade ?? null,
           subject: p.pack_json?.meta?.subject || bp?.meta?.subject || '',
@@ -313,6 +373,7 @@ export default function TeacherActivitiesTab({
   // При зміні активного класу в шапці автоматично скидаємо «Усі класи» та згортаємо «Інші класи»
   useEffect(() => {
     setShowAllClasses(false);
+    setShowAllReadyLessons(false);
     setOtherRoomsOpen(false);
   }, [activeClass?.id]);
 
@@ -628,6 +689,18 @@ export default function TeacherActivitiesTab({
 
       setPackTopicIds((prev) => new Set([...prev, topicId]));
       setPackTitleByTopic((prev) => ({ ...prev, [topicId]: title }));
+      setPackMetaByTopic((prev) => {
+        const bp = BUILTIN_LESSON_BY_ID[topicId];
+        return {
+          ...prev,
+          [topicId]: {
+            cover: extractPackCover(pack, bp),
+            paragraph: pack.meta?.paragraph || bp?.meta?.paragraph || '',
+            grade: pack.meta?.grade ?? bp?.meta?.grade ?? null,
+            subject: pack.meta?.subject || bp?.meta?.subject || '',
+          },
+        };
+      });
 
       if (isInteractiveWarmup) {
         setWarmupsRefreshKey((k) => k + 1);
@@ -1159,51 +1232,50 @@ export default function TeacherActivitiesTab({
                       const coverSrc = topicMeta.cover || null;
                       const isMenuOpen = openMenuTopicId === topic.id;
                       return (
-                        <div key={topic.id} className={coverSrc ? 'p-3' : ''}>
                         <div
-                          className={
-                            coverSrc
-                              ? 'group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm'
-                              : ''
-                          }
+                          key={topic.id}
+                          className="px-3 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3"
                         >
-                          {coverSrc && (
-                            <LessonCoverBanner
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <TopicCoverThumb
                               src={coverSrc}
                               title={topic.title}
-                              paragraph={topicMeta.paragraph}
-                              grade={topicMeta.grade}
-                              variant="card"
+                              sortOrder={topic.sort_order}
                             />
-                          )}
-                          <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
-                              <span className="text-slate-400 mr-1.5 font-mono">
-                                {topic.sort_order}.
-                              </span>
-                              {topic.title}
-                            </div>
-                            {((topic.track_level && topic.track_level !== 'standard') ||
-                              Array.isArray(topic.target_student_ids)) && (
-                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                                {topic.track_level && topic.track_level !== 'standard' && (
-                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 font-semibold">
-                                    {TRACK_LABELS[topic.track_level] || topic.track_level}
-                                  </span>
-                                )}
-                                {Array.isArray(topic.target_student_ids) && (
-                                  <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 font-semibold">
-                                    <Target size={11} strokeWidth={1.75} />
-                                    <span>Учнів: {topic.target_student_ids.length}</span>
-                                  </span>
-                                )}
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 leading-snug line-clamp-2 sm:truncate">
+                                <span className="text-slate-400 mr-1.5 font-mono">
+                                  {topic.sort_order}.
+                                </span>
+                                {topic.title}
                               </div>
-                            )}
+                              {(topicMeta.paragraph ||
+                                (topic.track_level && topic.track_level !== 'standard') ||
+                                Array.isArray(topic.target_student_ids)) && (
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                  {topicMeta.paragraph && (
+                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 font-semibold">
+                                      {topicMeta.paragraph}
+                                    </span>
+                                  )}
+                                  {topic.track_level && topic.track_level !== 'standard' && (
+                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 font-semibold">
+                                      {TRACK_LABELS[topic.track_level] || topic.track_level}
+                                    </span>
+                                  )}
+                                  {Array.isArray(topic.target_student_ids) && (
+                                    <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 font-semibold">
+                                      <Target size={11} strokeWidth={1.75} />
+                                      <span>Учнів: {topic.target_student_ids.length}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           </div>
 
                           {confirmDeleteTopic === topic.id ? (
-                            <div className="flex items-center gap-1.5 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl px-2.5 py-1">
+                            <div className="shrink-0 flex items-center gap-1.5 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl px-2.5 py-1">
                               <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
                                 Видалити?
                               </span>
@@ -1223,7 +1295,7 @@ export default function TeacherActivitiesTab({
                               </button>
                             </div>
                           ) : (
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="shrink-0 flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => toggleTopicUnlock(topic)}
@@ -1326,75 +1398,125 @@ export default function TeacherActivitiesTab({
                               </div>
                             </div>
                           )}
-                          </div>
-                        </div>
                         </div>
                       );
                     })}
                   </div>
                 )}
 
-                {/* Вбудовані уроки Clio.UA для обраного класу, які ще не додані до списку тем */}
-                {(() => {
+                {/* Готові інтерактивні уроки (відфільтровані за поточним класом без дублів із темами) */}
+                {BUILTIN_LESSON_PACKS.length > 0 && (() => {
                   const activeIds = new Set(activeTopics.map((t) => t.topic_id));
-                  const pendingBuiltins = getBuiltinLessonsForGrade(cls.grade).filter(
+                  const availableBuiltins = BUILTIN_LESSON_PACKS.filter(
                     (bp) => bp?.meta?.id && !activeIds.has(bp.meta.id)
                   );
-                  if (pendingBuiltins.length === 0) return null;
+                  const visibleBuiltins = showAllReadyLessons
+                    ? availableBuiltins
+                    : availableBuiltins.filter((bp) => matchesGrade(bp, cls.grade));
+
                   return (
-                    <div className="space-y-2.5 pt-2">
-                      <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Вбудовані уроки Clio.UA ({pendingBuiltins.length})
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50">
+                          <BookOpen
+                            size={15}
+                            strokeWidth={1.75}
+                            className="text-emerald-600 dark:text-emerald-400"
+                          />
+                          <span>Готові інтерактивні уроки ({visibleBuiltins.length})</span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-pressed={showAllReadyLessons}
+                          onClick={() => setShowAllReadyLessons((v) => !v)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                            showAllReadyLessons
+                              ? 'bg-slate-900 dark:bg-slate-100 border-slate-900 dark:border-slate-100 text-white dark:text-slate-900 shadow-sm'
+                              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50'
+                          }`}
+                        >
+                          <Layers size={14} strokeWidth={1.75} />
+                          <span>Усі класи</span>
+                        </button>
                       </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {pendingBuiltins.map((bp) => (
-                          <div
-                            key={bp.meta.id}
-                            className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm flex flex-col"
-                          >
-                            <LessonCoverBanner
-                              src={bp.meta.cover}
-                              title={bp.meta.title}
-                              paragraph={bp.meta.paragraph}
-                              grade={bp.meta.grade}
-                              variant="card"
-                            />
-                            <div className="p-4 flex flex-col justify-between gap-3 flex-1">
-                              <div className="space-y-1">
-                                <div className="text-sm font-bold text-slate-900 dark:text-slate-50 leading-snug">
-                                  {bp.meta.title}
-                                </div>
-                                <div className="text-xs text-slate-500 dark:text-slate-400">
-                                  {bp.meta.subject} · {bp.meta.grade} клас
-                                </div>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                {onOpenProjector && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onOpenProjector(bp.meta.id)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 hover:opacity-90 text-white dark:text-slate-900 text-xs font-semibold transition"
-                                  >
-                                    <Monitor size={14} strokeWidth={1.75} />
-                                    <span>Проєктор</span>
-                                  </button>
+
+                      {visibleBuiltins.length === 0 ? (
+                        <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
+                          {availableBuiltins.length === 0
+                            ? 'Усі готові інтерактивні уроки вже додані до тем цього класу.'
+                            : `Для ${formatGradeLabel(cls.grade) || cls.name} поки немає нових готових уроків. Увімкніть «Усі класи», щоб переглянути інші.`}
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                          {visibleBuiltins.map((bp) => {
+                            const bpCover = extractPackCover(bp);
+                            const isSameGrade = matchesGrade(bp, cls.grade);
+                            return (
+                              <div
+                                key={bp.meta.id}
+                                className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm flex flex-col"
+                              >
+                                {bpCover && (
+                                  <LessonCoverBanner
+                                    src={bpCover}
+                                    title={bp.meta.title}
+                                    paragraph={bp.meta.paragraph}
+                                    grade={bp.meta.grade}
+                                    variant="card"
+                                  />
                                 )}
-                                <button
-                                  type="button"
-                                  disabled={addingBuiltinId === bp.meta.id}
-                                  onClick={() => handleOpenBuiltinForClass(cls, bp)}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition"
-                                >
-                                  <Eye size={14} strokeWidth={1.75} />
-                                  <span>
-                                    {addingBuiltinId === bp.meta.id ? 'Додаємо…' : 'Відкрити класу'}
-                                  </span>
-                                </button>
+                                <div className="p-3.5 flex flex-col justify-between gap-3 flex-1">
+                                  <div className="space-y-1.5">
+                                    {(bp.meta.paragraph || bp.meta.grade) && (
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        {bp.meta.paragraph && (
+                                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+                                            {bp.meta.paragraph}
+                                          </span>
+                                        )}
+                                        {bp.meta.grade && (
+                                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                                            {bp.meta.grade} клас
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+                                    <div className="text-sm font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                                      {bp.meta.title}
+                                    </div>
+                                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                                      {bp.meta.subject}
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenProjector?.(bp.meta.id)}
+                                      className="flex-1 min-w-[160px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition"
+                                    >
+                                      <Monitor size={14} strokeWidth={1.75} />
+                                      <span>Запустити на проєкторі</span>
+                                    </button>
+                                    {isSameGrade && (
+                                      <button
+                                        type="button"
+                                        disabled={addingBuiltinId === bp.meta.id}
+                                        onClick={() => handleOpenBuiltinForClass(cls, bp)}
+                                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-50 text-slate-700 dark:text-slate-100 text-xs font-semibold transition"
+                                      >
+                                        <Eye size={14} strokeWidth={1.75} />
+                                        <span>
+                                          {addingBuiltinId === bp.meta.id ? 'Додаємо…' : 'Відкрити класу'}
+                                        </span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })()}

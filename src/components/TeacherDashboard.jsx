@@ -18,7 +18,6 @@ import {
   pushTeacherNavToUrl,
   readTeacherNavFromUrl,
 } from '../lib/teacherNav';
-import { BUILTIN_LESSON_PACKS } from '../data/builtinLessons';
 import TeacherHomeTab from './teacher/TeacherHomeTab';
 import TeacherJournalTab from './TeacherJournalTab';
 import TeacherActivitiesTab from './TeacherActivitiesTab';
@@ -28,7 +27,6 @@ import ChronoExpeditionGame from './ChronoExpeditionGame';
 import ChronoStormGame from './ChronoStormGame';
 import BastionDuelGame from './BastionDuelGame';
 import ChronoFlightGame from './ChronoFlightGame';
-import LessonCoverBanner from './LessonCoverBanner';
 
 const TEACHER_TABS = [
   { key: 'home', label: 'Головна', shortLabel: 'Головна', Icon: Home },
@@ -40,7 +38,6 @@ const TEACHER_TABS = [
 const PROJECTOR_TOOLS = [
   { key: 'map', label: '3D-карта', Icon: Map },
   { key: 'wheel', label: 'Колесо вибору', Icon: Disc3 },
-  { key: 'presentations', label: 'Готові уроки', Icon: BookOpen },
 ];
 
 export default function TeacherDashboard({
@@ -266,11 +263,6 @@ export default function TeacherDashboard({
     }
   }
 
-  const readyLessons = useMemo(
-    () => BUILTIN_LESSON_PACKS.filter((p) => p?.meta?.cover),
-    []
-  );
-
   return (
     <div className="space-y-4 pb-20 md:pb-4">
       {/* Рівень 1: 3 головні вкладки + 1 глобальний перемикач класу */}
@@ -435,7 +427,7 @@ export default function TeacherDashboard({
         />
       ) : (
         <div className="space-y-4">
-          {/* Рівень 2 (Проєктор): 3 чисті інструменти для дошки */}
+          {/* Рівень 2 (Проєктор): 2 чисті інструменти для дошки */}
           <div className="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
             {PROJECTOR_TOOLS.map(({ key, label, Icon }) => {
               const active = (nav.sub || 'map') === key;
@@ -463,53 +455,6 @@ export default function TeacherDashboard({
               globalGrade={activeClass?.grade ?? null}
               globalClassId={activeClassId}
             />
-          ) : (nav.sub || 'map') === 'presentations' ? (
-            <section className="clio-surface p-4 sm:p-5 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50">
-                <BookOpen size={16} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
-                <span>Готові уроки</span>
-              </div>
-              {readyLessons.length === 0 ? (
-                <p className="text-sm text-slate-600 dark:text-slate-300 py-4">
-                  Поки немає готових уроків для показу на дошці.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {readyLessons.map((pack) => (
-                    <div
-                      key={pack.meta.id}
-                      className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm flex flex-col"
-                    >
-                      <LessonCoverBanner
-                        src={pack.meta.cover}
-                        title={pack.meta.title}
-                        paragraph={pack.meta.paragraph}
-                        grade={pack.meta.grade}
-                        variant="card"
-                      />
-                      <div className="p-3.5 flex flex-col justify-between gap-2.5 flex-1">
-                        <div className="space-y-0.5">
-                          <div className="text-sm font-bold text-slate-900 dark:text-slate-50 leading-snug">
-                            {pack.meta.title}
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400">
-                            {pack.meta.subject} · {pack.meta.grade} клас
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onOpenProjector?.(pack.meta.id)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white text-xs font-semibold transition"
-                        >
-                          <Monitor size={14} strokeWidth={1.75} />
-                          <span>Запустити на проєкторі</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
           ) : (
             <TeacherWorldProjectorTab
               teacherId={teacherId}

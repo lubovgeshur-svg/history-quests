@@ -9,7 +9,7 @@ export const SUB_TABS_BY_TAB = {
   home: [],
   lessons: ['topics', 'assessments', 'quests', 'warmups', 'games'],
   journal: [],
-  projector: ['map', 'wheel', 'presentations'],
+  projector: ['map', 'wheel'],
 };
 
 export const ARCADE_GAME_KEYS = ['flight', 'duel', 'storm', 'expedition'];
