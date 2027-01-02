@@ -23,7 +23,8 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { formatGradeLabel, shortSubjectTag } from '../../lib/clioSession';
+import { extractGradeNumber, formatGradeLabel } from '../../lib/clioSession';
+import { getSubjectTheme } from '../../utils/subjectTheme';
 import { ASSESSMENT_STATUS_META } from '../../utils/assessmentPool';
 import {
   getTodayDateKey,
@@ -65,6 +66,7 @@ export default function TeacherHomeTab({
 }) {
   // Усі хуки суворо на початку компонента
   const [viewMode, setViewMode] = useState('current');
+  const [subjectFilter, setSubjectFilter] = useState('all');
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [overviewError, setOverviewError] = useState('');
   const [overviewStats, setOverviewStats] = useState(null);
@@ -95,12 +97,54 @@ export default function TeacherHomeTab({
   const sortedClasses = useMemo(() => {
     const list = Array.isArray(classes) ? [...classes] : [];
     return list.sort((a, b) => {
-      const gA = Number(a?.grade) || 99;
-      const gB = Number(b?.grade) || 99;
+      const gA = extractGradeNumber(a?.grade) ?? extractGradeNumber(a?.name) ?? 99;
+      const gB = extractGradeNumber(b?.grade) ?? extractGradeNumber(b?.name) ?? 99;
       if (gA !== gB) return gA - gB;
+      const tA = getSubjectTheme(a);
+      const tB = getSubjectTheme(b);
+      if (tA.order !== tB.order) return tA.order - tB.order;
+      const lblCmp = tA.label.localeCompare(tB.label, 'uk-UA');
+      if (lblCmp !== 0) return lblCmp;
       return String(a?.name || '').localeCompare(String(b?.name || ''), 'uk-UA');
     });
   }, [classes]);
+
+  const subjectFilters = useMemo(() => {
+    const map = new Map();
+    sortedClasses.forEach((cls) => {
+      const theme = getSubjectTheme(cls);
+      const existing = map.get(theme.key);
+      if (existing) {
+        existing.count += 1;
+        existing.labels.add(theme.label);
+      } else {
+        map.set(theme.key, {
+          key: theme.key,
+          theme,
+          count: 1,
+          labels: new Set([theme.label]),
+        });
+      }
+    });
+    return [...map.values()]
+      .map((entry) => ({
+        key: entry.key,
+        theme: entry.theme,
+        count: entry.count,
+        label: entry.labels.size === 1 ? [...entry.labels][0] : 'Інші',
+      }))
+      .sort((a, b) => a.theme.order - b.theme.order);
+  }, [sortedClasses]);
+
+  const activeSubjectFilter = useMemo(() => {
+    if (subjectFilter === 'all') return 'all';
+    return subjectFilters.some((f) => f.key === subjectFilter) ? subjectFilter : 'all';
+  }, [subjectFilter, subjectFilters]);
+
+  const filteredClasses = useMemo(() => {
+    if (activeSubjectFilter === 'all') return sortedClasses;
+    return sortedClasses.filter((cls) => getSubjectTheme(cls).key === activeSubjectFilter);
+  }, [sortedClasses, activeSubjectFilter]);
 
   const classIdsKey = useMemo(
     () => sortedClasses.map((c) => c?.id).filter(Boolean).join(','),
@@ -738,20 +782,71 @@ export default function TeacherHomeTab({
             </div>
           </div>
 
+          {/* Рядок швидких фільтрів за предметами */}
+          <div
+            role="group"
+            aria-label="Фільтр за предметами"
+            className="flex flex-nowrap md:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setSubjectFilter('all')}
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition ${
+                activeSubjectFilter === 'all'
+                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+              }`}
+            >
+              <span>Усі</span>
+              <span className="tabular-nums opacity-80">{sortedClasses.length}</span>
+            </button>
+
+            {subjectFilters.map((item) => {
+              const isSelected = activeSubjectFilter === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setSubjectFilter(item.key)}
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition ${
+                    isSelected
+                      ? `${item.theme.pillActiveCls} shadow-sm`
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${item.theme.dotCls}`} />
+                  <span>{item.label}</span>
+                  <span className="tabular-nums opacity-75">{item.count}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Сітка карток усіх класів */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {sortedClasses.map((cls) => {
+            {filteredClasses.map((cls) => {
               const isCurrent = cls.id === activeClass?.id;
               const stats = overviewStats?.byClassId?.[cls.id];
               const gradeLabel = formatGradeLabel(cls.grade) || cls.name;
-              const subjTag = shortSubjectTag(cls.subject);
-              const title = subjTag ? `${gradeLabel} · ${subjTag}` : gradeLabel;
+              const theme = getSubjectTheme(cls);
+              const SubjectIcon = theme.Icon;
+              const gradeNum =
+                extractGradeNumber(cls.grade) ??
+                extractGradeNumber(cls.name) ??
+                (String(cls.name || '').match(/\d+/)?.[0] || '—');
               const studentsCount = stats?.studentsCount ?? 0;
               const topicsCount = stats?.topicsCount ?? 0;
               const unlockedTopicsCount = stats?.unlockedTopicsCount ?? 0;
               const liveCount =
                 (stats?.activeAssessmentsCount ?? 0) + (stats?.activeLiveSessionsCount ?? 0);
               const pulseTodayCount = stats?.pulseTodayCount ?? 0;
+              const isEmptyClass =
+                Boolean(overviewStats) &&
+                !overviewLoading &&
+                studentsCount === 0 &&
+                topicsCount === 0 &&
+                liveCount === 0 &&
+                !isCurrent;
 
               return (
                 <div
@@ -765,26 +860,42 @@ export default function TeacherHomeTab({
                       handleOpenClassFromOverview(cls.id);
                     }
                   }}
-                  className={`bg-white dark:bg-slate-800 border rounded-2xl p-4 shadow-sm transition cursor-pointer flex flex-col justify-between gap-3 min-w-0 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                  className={`bg-white dark:bg-slate-800 border-y border-r border-l-4 ${theme.borderLeftCls} rounded-2xl p-4 shadow-sm cursor-pointer flex flex-col justify-between gap-3 min-w-0 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
                     isCurrent
-                      ? 'border-emerald-500/40 dark:border-emerald-500/40 ring-1 ring-emerald-500/15'
-                      : 'border-slate-200 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-500/50'
-                  }`}
+                      ? 'border-y-emerald-400/70 border-r-emerald-400/70 dark:border-y-emerald-500/50 dark:border-r-emerald-500/50 ring-1 ring-emerald-400/70'
+                      : 'border-y-slate-200 border-r-slate-200 dark:border-y-slate-700 dark:border-r-slate-700 hover:border-y-slate-300 hover:border-r-slate-300 dark:hover:border-y-slate-600 dark:hover:border-r-slate-600'
+                  } ${isEmptyClass ? 'opacity-75 hover:opacity-100 transition-opacity' : 'transition'}`}
                 >
-                  {/* Сигнал 1: Заголовок + код класу */}
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2 min-w-0">
-                      <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-50 truncate">
-                        {title}
-                      </h3>
-                      {isCurrent && (
-                        <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                          Активний
-                        </span>
-                      )}
+                  {/* Сигнал 1: Номер-якір + назва класу + бейдж предмета + код */}
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div
+                      className={`shrink-0 w-9 h-9 rounded-xl border font-bold text-base tabular-nums flex items-center justify-center ${theme.gradeAnchorCls}`}
+                    >
+                      {gradeNum}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                      Код: {cls.join_code || '—'}
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-50 leading-tight truncate">
+                            {gradeLabel}
+                          </h3>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold leading-tight shrink-0 ${theme.badgeCls}`}
+                          >
+                            <SubjectIcon size={12} strokeWidth={1.75} className="shrink-0" />
+                            <span>{theme.label}</span>
+                          </span>
+                        </div>
+                        {isCurrent && (
+                          <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            Активний
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                        Код: {cls.join_code || '—'}
+                      </div>
                     </div>
                   </div>
 

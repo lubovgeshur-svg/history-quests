@@ -18,6 +18,7 @@ import {
   pushTeacherNavToUrl,
   readTeacherNavFromUrl,
 } from '../lib/teacherNav';
+import { getSubjectTheme } from '../utils/subjectTheme';
 import TeacherHomeTab from './teacher/TeacherHomeTab';
 import TeacherJournalTab from './TeacherJournalTab';
 import TeacherActivitiesTab from './TeacherActivitiesTab';
@@ -303,6 +304,11 @@ export default function TeacherDashboard({
             onClick={() => setClassMenuOpen((o) => !o)}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-500/60 text-sm font-semibold text-slate-900 dark:text-slate-50 shadow-sm transition"
           >
+            {!loadingClasses && activeClass && (
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${getSubjectTheme(activeClass).dotCls}`}
+              />
+            )}
             <span className="max-w-[200px] truncate">
               {loadingClasses ? 'Завантаження…' : activeClass ? formatClassBadge(activeClass) : 'Додати клас'}
             </span>
@@ -342,7 +348,12 @@ export default function TeacherDashboard({
                             : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60'
                         }`}
                       >
-                        <span className="truncate">{formatClassBadge(cls)}</span>
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${getSubjectTheme(cls).dotCls}`}
+                          />
+                          <span className="truncate">{formatClassBadge(cls)}</span>
+                        </span>
                         {selected && <Check size={15} strokeWidth={2} className="shrink-0" />}
                       </button>
                     );

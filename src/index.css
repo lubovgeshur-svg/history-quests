@@ -16,6 +16,14 @@
   @apply bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm text-slate-900 dark:text-slate-50;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* ===== 4 СКІНИ CLIO.UA ===== */
 .clio-skin-root {
   --clio-bg: #faf7f2;
